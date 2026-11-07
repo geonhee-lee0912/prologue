@@ -49,12 +49,7 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <View style={s.intro}>
-          <Text accessibilityRole="header" style={s.title}>나에 대해 알려주세요</Text>
-          <Text style={s.copy}>필수 항목을 채우면 홈으로 갈 수 있어요. 선택 항목은 나중에 이어서 작성해도 돼요.</Text>
-        </View>
-        <Field title="프로필 사진" required><ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} /></Field>
-        <View style={s.space} />
+        <ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />
         <Group title="기본 정보">
           <Text style={s.copy}>본인인증 예시 · 만 {age}세 · 남성</Text>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
@@ -140,9 +135,9 @@ export default function WriteProfileScreen() {
 
 const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
-  body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl }, intro: { paddingVertical: 30, gap: SPACE.s },
-  title: { ...TYPE.hero, color: c.ink }, copy: { ...TYPE.supporting, color: c.sub },
+  body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
+  copy: { ...TYPE.supporting, color: c.sub },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
-  space: { height: SPACE.xl }, smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
 });
