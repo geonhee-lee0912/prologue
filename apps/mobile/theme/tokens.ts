@@ -15,10 +15,8 @@ export const COLORS = {
   onInk: '#FFFFFF',
   /** 콘텐츠 설명과 보조 문구에 쓰는 공통 그레이 */
   sub: '#5A5A5A',
-  /** 갈피의 코랄 책갈피 */
+  /** 갈피의 책갈피와 주 버튼에 쓰는 코랄 */
   mark: '#C8603C',
-  /** 흰 본문 크기 글자와 4.5:1 이상의 대비를 갖는 버튼용 코랄 */
-  primaryButtonBg: '#BC5A38',
   onMark: '#FFFFFF',
   /** 되돌릴 수 없는 동작의 글자 */
   danger: '#C8372D',

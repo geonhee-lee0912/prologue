@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   checkboxOn: { backgroundColor: '#1A1A1A', borderColor: '#1A1A1A' },
   checkboxLabel: { ...TYPE.supporting, color: '#333' },
   primaryButton: {
-    backgroundColor: COLORS.primaryButtonBg,
+    backgroundColor: COLORS.mark,
     borderRadius: 8,
     paddingVertical: 12,
     marginTop: 16,
