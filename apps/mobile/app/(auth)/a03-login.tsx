@@ -177,7 +177,7 @@ export default function A03Login() {
                 <Text style={styles.previewText}>이 단계에서 외부 본인인증 페이지로 이동해요.</Text>
               </View>
               <View style={styles.previewFooter}>
-                <Button label="다음" onPress={() => { closeIdentity(); router.replace('/galpi/chat'); }} />
+                <Button label="다음" onPress={() => { closeIdentity(); router.push('/me/write-profile'); }} />
               </View>
             </View>
           </Screen>

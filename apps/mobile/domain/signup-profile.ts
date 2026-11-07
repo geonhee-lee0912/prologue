@@ -1,0 +1,75 @@
+export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'] as const;
+export const marriageOptions = ['결혼 경험 없음', '이혼', '사별', '현재 혼인 중'];
+export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
+export const detailLabels = {
+  body: '체형', company: '회사명', position: '직급', school: '학교명', major: '전공',
+  degree: '학위', enrollment: '재학·졸업 상태', salary: '계약 연봉 구간', annualIncome: '실제 연간 소득 구간·해당 연도',
+  household: '현재 생활 형태', housing: '주거 보유·계약 형태', strength: '강점·경험',
+} as const;
+export type DetailKey = keyof typeof detailLabels;
+export type Detail = { value: string; visible: boolean };
+
+export interface SignupProfile {
+  photos: string[];
+  area: string;
+  height: string;
+  showHeight: boolean;
+  activity: string;
+  field: string;
+  marriage: string;
+  smoking: string;
+  drinking: string;
+  hobbies: string[];
+  hobbyNote: string;
+  showHobbies: boolean;
+  children: string;
+  livesWithChildren: string;
+  raisesChildren: string;
+  meetingAreas: string[];
+  longDistance: string;
+  activities: Detail[];
+  details: Partial<Record<DetailKey, Detail>>;
+  targetGender: string;
+  anyAge: boolean;
+  minAge: string;
+  maxAge: string;
+}
+
+export const emptyProfile: SignupProfile = {
+  photos: [], area: '', height: '', showHeight: false, activity: '', field: '', marriage: '',
+  smoking: '', drinking: '', hobbies: [], hobbyNote: '', showHobbies: false, children: '',
+  livesWithChildren: '', raisesChildren: '', meetingAreas: [], longDistance: '',
+  activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',
+};
+
+export function works(activity: string) {
+  return ['직장인', '자영업', '프리랜서'].includes(activity);
+}
+
+function adultAge(value: string) {
+  return /^\d{2,3}$/.test(value) && Number(value) >= 19;
+}
+
+export function profileIssues(p: SignupProfile): string[] {
+  const issues: string[] = [];
+  if (!p.photos.length) issues.push('대표 사진');
+  if (!p.area.trim()) issues.push('주 생활권');
+  if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
+  if (!p.activity) issues.push('현재 활동');
+  if (works(p.activity) && !p.field.trim()) issues.push('일의 분야');
+  if (!p.smoking) issues.push('흡연 여부');
+  if (!p.marriage) issues.push('혼인 상태');
+  if (!p.targetGender) issues.push('상대 성별');
+  if (!p.anyAge && !(adultAge(p.minAge) && adultAge(p.maxAge) && Number(p.minAge) <= Number(p.maxAge))) issues.push('상대 연령 범위');
+  return issues;
+}
+
+export function letterDetails(p: SignupProfile): string[] {
+  const details = (Object.keys(detailLabels) as DetailKey[]).flatMap(key => {
+    const item = p.details[key];
+    return item?.visible && item.value.trim() ? [detailLabels[key] + ' · ' + item.value.trim()] : [];
+  });
+  if (p.showHeight) details.push(p.height + 'cm');
+  if (p.showHobbies) details.push(...p.hobbies, p.hobbyNote.trim());
+  return [...details, ...p.activities.filter(item => item.visible).map(item => item.value.trim())].filter(Boolean);
+}

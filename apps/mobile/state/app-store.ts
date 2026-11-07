@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import * as A from '../domain/actions';
 import type { AppState } from '../domain/types';
+import { letterDetails, type SignupProfile } from '../domain/signup-profile';
 import { SCENARIOS, type ScenarioKey } from '../mock/scenarios';
 
 let seq = 0;
@@ -13,6 +14,8 @@ function ctx(): A.Ctx {
 }
 
 export interface AppStore extends AppState {
+  signupProfile: SignupProfile | null;
+  saveSignupProfile: (profile: SignupProfile) => void;
   scenario: ScenarioKey;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
@@ -39,7 +42,18 @@ const INITIAL: ScenarioKey = 'firstRun';
 export const useAppStore = create<AppStore>()((set) => ({
   ...SCENARIOS[INITIAL](new Date()),
   scenario: INITIAL,
-  loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key }),
+  signupProfile: null,
+  saveSignupProfile: (profile) => set((s) => ({
+    signupProfile: profile,
+    me: {
+      ...s.me, area: profile.area, badges: [], allowedConditions: letterDetails(profile),
+      practical: [profile.activity, profile.field, profile.marriage, profile.smoking, profile.drinking,
+        profile.children && '자녀 ' + profile.children,
+        profile.livesWithChildren && '자녀 동거 · ' + profile.livesWithChildren,
+        profile.raisesChildren && '직접 양육 · ' + profile.raisesChildren].filter(Boolean),
+    },
+  })),
+  loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key, signupProfile: null }),
   beginSession: () => set((s) => A.beginSession(s, ctx())),
   startFirstRun: () => set((s) => A.startFirstRun(s, ctx())),
   sendToGalpi: (text, opts) => set((s) => A.sendToGalpi(s, text, ctx(), opts)),

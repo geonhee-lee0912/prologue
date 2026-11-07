@@ -1,0 +1,148 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { AreaSelect, Check, Choices, Field, Group, Input } from '../../components/ProfileFields';
+import { ProfilePhotos } from '../../components/ProfilePhotos';
+import { Button, Header, Screen } from '../../components/ui';
+import { activityOptions, detailLabels, emptyProfile, marriageOptions, profileIssues, smokingOptions, works,
+  type DetailKey, type SignupProfile } from '../../domain/signup-profile';
+import { useAppStore } from '../../state/app-store';
+import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
+
+const industries = ['교육', '의료·보건', 'IT·개발', '연구·기술', '사무·경영', '영업·서비스', '문화·예술', '제조·생산', '공공', '기타'];
+const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
+const detailKeys = Object.keys(detailLabels) as DetailKey[];
+
+function toggle(list: string[], item: string) {
+  return list.includes(item) ? list.filter(value => value !== item) : [...list, item];
+}
+
+export default function WriteProfileScreen() {
+  const router = useRouter();
+  const saved = useAppStore(s => s.signupProfile);
+  const save = useAppStore(s => s.saveSignupProfile);
+  const age = useAppStore(s => s.me.age);
+  const [p, setProfile] = useState<SignupProfile>(saved ?? emptyProfile);
+  const [addingChildInfo, setAddingChildInfo] = useState(Boolean(p.children));
+  const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(Object.keys(p.details) as DetailKey[]);
+  const issues = profileIssues(p);
+  function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
+  function finish() {
+    if (issues.length) return;
+    save(p);
+    router.dismissTo('/friends');
+  }
+  function smallAction(label: string, action: () => void) {
+    return <Pressable accessibilityRole="button" onPress={action} style={s.smallAction}><Text style={s.action}>{label}</Text></Pressable>;
+  }
+  function sharedDetail(key: DetailKey) {
+    const detail = p.details[key] ?? { value: '', visible: false };
+    function change(value: string, visible: boolean) { update({ details: { ...p.details, [key]: { value, visible } } }); }
+    return <Field title={detailLabels[key]} key={key}>
+      <Input accessibilityLabel={detailLabels[key]} value={detail.value} maxLength={100}
+        placeholder={key === 'annualIncome' ? '예: 2025년, 4천만~5천만 원' : detailLabels[key] + ' 입력'} onChangeText={v => change(v, detail.visible)} />
+      <Check label={detailLabels[key] + ' 편지에 공개'} value={detail.visible} onChange={v => change(detail.value, v)} />
+    </Field>;
+  }
+  return <Screen edges={['top', 'bottom']}>
+    <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <Header title="내 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+        <View style={s.intro}>
+          <Text accessibilityRole="header" style={s.title}>나에 대해 알려주세요</Text>
+          <Text style={s.copy}>필수 항목을 채우면 홈으로 갈 수 있어요. 선택 항목은 나중에 이어서 작성해도 돼요.</Text>
+        </View>
+        <Field title="프로필 사진" required><ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} /></Field>
+        <View style={s.space} />
+        <Group title="기본 정보">
+          <Text style={s.copy}>본인인증 예시 · 만 {age}세 · 남성</Text>
+          <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
+          <Field title="키" required>
+            <View style={s.line}><Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5}
+              style={s.number} placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text></View>
+            <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
+          </Field>
+          <Field title="현재 활동" required><Choices options={activityOptions} selected={p.activity}
+            onSelect={activity => update({ activity, field: works(activity) ? p.field : '' })} /></Field>
+          {works(p.activity) && <Field title="일의 분야" required><Choices options={industries} selected={p.field} onSelect={field => update({ field })} /></Field>}
+        </Group>
+        <Group title="생활과 취향">
+          <Field title="흡연 여부" required><Choices options={smokingOptions} selected={p.smoking} onSelect={smoking => update({ smoking })} /></Field>
+          <Field title="음주 빈도"><Choices options={['마시지 않아요', '가끔 마셔요', '주 1~2회', '주 3회 이상']} selected={p.drinking}
+            onSelect={v => update({ drinking: p.drinking === v ? '' : v })} /></Field>
+          <Field title="취미·관심사"><Choices options={interests} selected={p.hobbies} onSelect={v => update({ hobbies: toggle(p.hobbies, v) })} />
+            <Input accessibilityLabel="취미 한 줄 설명" placeholder="더 들려주고 싶은 취미 이야기" value={p.hobbyNote} onChangeText={hobbyNote => update({ hobbyNote })} />
+            <Check label="고른 취미와 설명을 편지에 공개" value={p.showHobbies} onChange={showHobbies => update({ showHobbies })} />
+          </Field>
+        </Group>
+        <Group title="만남에 필요한 정보">
+          <Field title="혼인 상태" required><Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} /></Field>
+          {p.marriage === '현재 혼인 중' && <Text style={s.copy}>새로운 소개는 혼인 관계가 종료된 뒤 받을 수 있어요.</Text>}
+          {!!p.marriage && (p.marriage !== '결혼 경험 없음' || addingChildInfo || p.children
+            ? <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
+              const children = p.children === v ? '' : v;
+              update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
+            }} /></Field>
+            : smallAction('자녀 정보 추가', () => setAddingChildInfo(true)))}
+          {p.children === '있음' && <>
+            <Field title="자녀와 함께 사나요?"><Choices options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
+              onSelect={v => update({ livesWithChildren: v === p.livesWithChildren ? '' : v })} /></Field>
+            <Field title="직접 양육하나요?"><Choices options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
+              onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
+          </>}
+          <Field title="추가로 만날 수 있는 지역">
+            <Choices options={p.meetingAreas} selected={p.meetingAreas} onSelect={area => update({ meetingAreas: toggle(p.meetingAreas, area) })} />
+            <AreaSelect label="만남 지역 추가" onSelect={area => update({ meetingAreas: [...new Set([...p.meetingAreas, area])] })} />
+          </Field>
+          <Field title="장거리 연애"><Choices options={['괜찮아요', '상황에 따라 달라요', '어려워요']} selected={p.longDistance}
+            onSelect={v => update({ longDistance: v === p.longDistance ? '' : v })} /></Field>
+        </Group>
+        <Group title="더 소개하고 싶은 정보" optional>
+          <Choices options={detailKeys.map(key => detailLabels[key])}
+            selected={chosenDetails.map(key => detailLabels[key])} onSelect={label => {
+              const key = detailKeys.find(item => detailLabels[item] === label)!;
+              if (chosenDetails.includes(key)) {
+                const details = { ...p.details }; delete details[key]; update({ details });
+                setChosenDetails(chosenDetails.filter(item => item !== key));
+              } else setChosenDetails([...chosenDetails, key]);
+            }} />
+          {chosenDetails.map(key => sharedDetail(key))}
+          {p.activities.map((item, index) => <Field key={index} title={'추가 활동 ' + (index + 1)}>
+            <Input accessibilityLabel={'추가 활동 ' + (index + 1)} value={item.value} placeholder="부업이나 다른 활동"
+              onChangeText={value => update({ activities: p.activities.map((a, i) => i === index ? { ...a, value } : a) })} />
+            <Check label="이 활동을 편지에 공개" value={item.visible}
+              onChange={visible => update({ activities: p.activities.map((a, i) => i === index ? { ...a, visible } : a) })} />
+            {smallAction('이 활동 삭제', () => update({ activities: p.activities.filter((_, i) => i !== index) }))}
+          </Field>)}
+          {smallAction('＋ 부업·다른 활동 추가', () => update({ activities: [...p.activities, { value: '', visible: false }] }))}
+        </Group>
+        <Group title="소개받고 싶은 상대">
+          <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
+          <Field title="상대 성별" required><Choices options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
+            onSelect={value => update({ targetGender: value === '여성 (기본)' ? '여성' : value })} />
+          </Field>
+          <Field title="상대 연령 범위" required>
+            <Check label="나이는 크게 상관없어요" value={p.anyAge} onChange={anyAge => update({ anyAge })} />
+            {!p.anyAge && <View style={s.line}>
+              <Input accessibilityLabel="최소 만 나이" keyboardType="number-pad" maxLength={3} style={s.number} placeholder="최소 만 나이" value={p.minAge} onChangeText={minAge => update({ minAge })} />
+              <Text>~</Text>
+              <Input accessibilityLabel="최대 만 나이" keyboardType="number-pad" maxLength={3} style={s.number} placeholder="최대 만 나이" value={p.maxAge} onChangeText={maxAge => update({ maxAge })} />
+            </View>}
+          </Field>
+        </Group>
+        {!!issues.length && <Text style={s.copy}>입력을 확인해 주세요 · {issues.join(', ')}</Text>}
+        <View style={s.footer}><Button label="저장하고 홈으로" disabled={issues.length > 0} onPress={finish} /></View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </Screen>;
+}
+
+const s = StyleSheet.create({
+  page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
+  body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl }, intro: { paddingVertical: 30, gap: SPACE.s },
+  title: { ...TYPE.hero, color: c.ink }, copy: { ...TYPE.supporting, color: c.sub },
+  line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
+  space: { height: SPACE.xl }, smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
+});

@@ -11,6 +11,7 @@ import { EventCard } from '../../components/EventCard';
 import { FeedCard } from '../../components/FeedCard';
 import { GalpiAvatar } from '../../components/GalpiAvatar';
 import { Screen, SectionLabel, TabTitle } from '../../components/ui';
+import { Photo } from '../../components/Photo';
 import { buildFeed } from '../../domain/feed';
 import { type HomeEvent, selectHome } from '../../domain/home';
 import { useAppStore } from '../../state/app-store';
@@ -36,9 +37,9 @@ export default function FriendsTab() {
         <TabTitle title="친구" />
 
         <Pressable accessibilityRole="button" onPress={() => router.push('/me/letter-preview')} style={styles.me}>
-          <View style={[styles.meAvatar, { backgroundColor: t.line }]}>
+          {state.signupProfile ? <Photo uri={state.signupProfile.photos[0]} name="나" width={46} height={46} rounded={17} /> : <View style={[styles.meAvatar, { backgroundColor: t.line }]}>
             <Text style={[styles.meInitial, { color: t.sub }]}>{state.userName.slice(0, 1)}</Text>
-          </View>
+          </View>}
           <View style={styles.flex}>
             <Text style={[styles.meName, { color: t.ink }]}>{state.userName}</Text>
             <Text style={[styles.meSub, { color: t.sub }]}>내 편지 미리보기 — 상대에게 이렇게 소개돼요</Text>
