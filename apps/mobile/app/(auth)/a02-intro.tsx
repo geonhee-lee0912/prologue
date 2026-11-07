@@ -24,14 +24,14 @@ const PAGES = [
   {
     title: '갈피가 나와 잘 맞을 만한 사람을\n편지로 소개해요',
     body: '편지에는 상대의 프로필과\n갈피가 두 사람을 소개하고 싶은 이유가 담겨요.\n서로 이야기해 보고 싶으면 대화가 시작돼요.',
-    image: require('../../../../docs/previews/onboarding/intro-3.png'),
-    imageLabel: '봉투에서 꺼내 펼친 크림색 편지',
+    image: require('../../assets/onboarding/first-hello.png'),
+    imageLabel: '코랄색 니트를 입은 사람이 손을 들자 맞은편 사람이 미소로 인사하는 모습',
   },
   {
-    title: '만나고 난 뒤에도\n갈피와 이야기해요',
-    body: '편했던 순간도, 아쉬웠던 점도\n갈피에게만 들려줄 수 있어요.\n다음 소개에는 내가\n반영하고 싶은 점만 담아요.',
-    image: require('../../../../docs/previews/onboarding/intro-4.png'),
-    imageLabel: '외투가 걸린 의자 옆에 앉아 있는 갈피',
+    title: '만나고 나면, 어땠는지\n갈피에게 들려주세요',
+    body: '편했던 순간도, 아쉬웠던 점도\n갈피에게만 이야기할 수 있어요.\n다음 소개에는 내가\n반영하고 싶은 점만 담아요.',
+    image: require('../../assets/onboarding/after-the-meeting.png'),
+    imageLabel: '코랄색 소매를 입은 사람이 머그잔 옆에서 휴대폰에 이야기를 적는 모습',
   },
 ] as const;
 
@@ -122,9 +122,6 @@ export default function A02Intro() {
               <Image source={item.image} accessibilityLabel={item.imageLabel} contentFit="contain" style={{ width: imageSize, height: imageSize }} />
               <Text accessibilityRole="header" style={[styles.title, { color: t.ink }]}>{item.title}</Text>
               <Text style={[styles.body, { color: t.sub }]}>{item.body}</Text>
-              {index === 3 && (
-                <Text style={[styles.privacy, { color: t.sub }]}>내 프로필은 소개 편지를 받는 상대에게만 보여요.</Text>
-              )}
               <View
                 accessible
                 accessibilityRole="progressbar"
@@ -173,7 +170,6 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
   indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginTop: SPACE.l },
   dot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1 },
-  privacy: { ...TYPE.caption, textAlign: 'center', marginTop: SPACE.m },
   buttonRow: { flexDirection: 'row' },
   skipSlot: { height: 44 },
   skip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
