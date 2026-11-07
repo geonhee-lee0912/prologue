@@ -1,19 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { signupDocuments } from '../domain/signup-documents';
 import { Text } from './AppText';
 import { Button, Header, Screen } from './ui';
 
 type RowProps = {
-  label: string;
-  summary: string;
+  document: keyof typeof signupDocuments;
   checked: boolean;
   onToggle: () => void;
 };
 
-function ConsentRow({ label, summary, checked, onToggle }: RowProps) {
-  const [expanded, setExpanded] = useState(false);
+function ConsentRow({ document, checked, onToggle }: RowProps) {
+  const label = signupDocuments[document].title;
   return (
     <View style={styles.item}>
       <View style={styles.row}>
@@ -22,12 +22,12 @@ function ConsentRow({ label, summary, checked, onToggle }: RowProps) {
           <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? COLORS.mark : COLORS.sub} />
           <Text style={styles.label}>[필수] {label}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${label} 내용 ${expanded ? '닫기' : '보기'}`}
-          aria-expanded={expanded} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.details}>
-          <Text style={styles.detailsLabel}>{expanded ? '닫기' : '내용 보기'}</Text>
-        </Pressable>
+        <Link href={{ pathname: '/signup-documents/[document]', params: { document } }} asChild>
+          <Pressable accessibilityRole="link" accessibilityLabel={`${label} 상세 보기`} style={styles.details}>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
+          </Pressable>
+        </Link>
       </View>
-      {expanded && <Text style={styles.summary}>{summary}</Text>}
     </View>
   );
 }
@@ -45,14 +45,12 @@ export function SignupConsent({ terms, privacy, toggleTerms, togglePrivacy, onBa
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
-        <Header title="가입하기" onBack={onBack} />
+        <Header title="약관 동의" onBack={onBack} />
         <ScrollView contentContainerStyle={styles.body}>
           <Text accessibilityRole="header" style={styles.title}>{'가입에 필요한 약관을\n확인해 주세요'}</Text>
           <Text style={styles.intro}>동의 후 본인인증으로 성인 여부를 확인해요.</Text>
-          <ConsentRow label="서비스 이용약관" summary="미리보기용 요약이에요. 프롤로그의 이용 기준과 회원 간에 지켜야 할 약속을 안내하는 항목이에요."
-            checked={terms} onToggle={toggleTerms} />
-          <ConsentRow label="개인정보 수집·이용 동의" summary="미리보기용 요약이에요. 가입과 본인·성인 확인을 위해 어떤 정보를 수집하고 사용하는지 안내하는 항목이에요."
-            checked={privacy} onToggle={togglePrivacy} />
+          <ConsentRow document="terms" checked={terms} onToggle={toggleTerms} />
+          <ConsentRow document="privacy" checked={privacy} onToggle={togglePrivacy} />
         </ScrollView>
         <View style={styles.footer}>
           <Button label="본인인증으로 계속" disabled={!terms || !privacy} onPress={onContinue} />
@@ -71,8 +69,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   choice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, minHeight: 56 },
   label: { ...TYPE.label, flexShrink: 1, color: COLORS.ink },
-  details: { minHeight: 44, justifyContent: 'center' },
-  detailsLabel: { ...TYPE.supporting, color: COLORS.sub, textDecorationLine: 'underline' },
-  summary: { ...TYPE.supporting, color: COLORS.sub, paddingBottom: SPACE.l },
+  details: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
 });
