@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS, SPACE, TYPE } from '../theme/tokens';
 import { signupDocuments } from '../domain/signup-documents';
@@ -42,6 +43,8 @@ type SignupConsentProps = {
 };
 
 export function SignupConsent({ terms, privacy, toggleTerms, togglePrivacy, onBack, onContinue }: SignupConsentProps) {
+  // 상세 문안은 검토 중이다. 미리보기의 체크를 서버의 민감정보 처리 동의로 기록하지 않는다.
+  const [sensitive, setSensitive] = useState(false);
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
@@ -51,9 +54,10 @@ export function SignupConsent({ terms, privacy, toggleTerms, togglePrivacy, onBa
           <Text style={styles.intro}>동의 후 본인인증으로 성인 여부를 확인해요.</Text>
           <ConsentRow document="terms" checked={terms} onToggle={toggleTerms} />
           <ConsentRow document="privacy" checked={privacy} onToggle={togglePrivacy} />
+          <ConsentRow document="sensitive" checked={sensitive} onToggle={() => setSensitive((checked) => !checked)} />
         </ScrollView>
         <View style={styles.footer}>
-          <Button label="본인인증으로 계속" disabled={!terms || !privacy} onPress={onContinue} />
+          <Button label="본인인증으로 계속" disabled={!terms || !privacy || !sensitive} onPress={onContinue} />
         </View>
       </View>
     </Screen>
