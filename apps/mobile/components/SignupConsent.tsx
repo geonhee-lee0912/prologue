@@ -20,10 +20,10 @@ function ConsentRow({ document, checked, onToggle }: RowProps) {
         <Pressable accessibilityRole="checkbox" accessibilityLabel={`필수, ${label}`}
           aria-checked={checked} accessibilityState={{ checked }} onPress={onToggle} style={styles.choice}>
           <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? COLORS.mark : COLORS.sub} />
-          <Text style={styles.label}>[필수] {label}</Text>
         </Pressable>
         <Link href={{ pathname: '/signup-documents/[document]', params: { document } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`${label} 상세 보기`} style={styles.details}>
+            <Text style={styles.label}>[필수] {label}</Text>
             <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
           </Pressable>
         </Link>
@@ -66,9 +66,9 @@ const styles = StyleSheet.create({
   title: { ...TYPE.hero, color: COLORS.ink },
   intro: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s, marginBottom: 32 },
   item: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
-  choice: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, minHeight: 56 },
-  label: { ...TYPE.label, flexShrink: 1, color: COLORS.ink },
-  details: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', minHeight: 56 },
+  choice: { width: 44, alignItems: 'center', justifyContent: 'center' },
+  label: { ...TYPE.label, flex: 1, color: COLORS.ink },
+  details: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: SPACE.s, gap: SPACE.s },
   footer: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
 });
