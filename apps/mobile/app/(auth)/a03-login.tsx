@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { SignupConsent } from '../../components/SignupConsent';
-import { Header, Screen } from '../../components/ui';
-import { TYPE, COLORS } from '../../theme/tokens';
+import { Button, Header, Screen } from '../../components/ui';
+import { TYPE, COLORS, SPACE } from '../../theme/tokens';
 import { ApiError, api, type IdentityInput } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
 import { routeForStep } from '../../lib/onboarding-route';
@@ -159,12 +159,37 @@ export default function A03Login() {
     }
   }
 
-  const authForm = (
-    <ScrollView contentContainerStyle={[styles.container, mode === 'signup' && styles.identityContainer]}>
-      {mode !== 'signup' && <>
+  if (mode === 'signup') {
+    const closeIdentity = () => setShowIdentity(false);
+    return (
+      <>
+        <SignupConsent
+          terms={agreeTos} privacy={agreePrivacy}
+          toggleTerms={() => setAgreeTos(!agreeTos)} togglePrivacy={() => setAgreePrivacy(!agreePrivacy)}
+          onBack={() => router.canGoBack() ? router.back() : router.replace('/a02-intro')}
+          onContinue={() => setShowIdentity(true)}
+        />
+        <Modal visible={showIdentity} onRequestClose={closeIdentity} animationType="fade">
+          <Screen edges={['top', 'bottom']}>
+            <View style={styles.preview}>
+              <Header title="본인인증" onBack={closeIdentity} />
+              <View style={styles.previewBody}>
+                <Text style={styles.previewText}>이 단계에서 외부 본인인증 페이지로 이동해요.</Text>
+              </View>
+              <View style={styles.previewFooter}>
+                <Button label="다음" onPress={() => { closeIdentity(); router.replace('/galpi/chat'); }} />
+              </View>
+            </View>
+          </Screen>
+        </Modal>
+      </>
+    );
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.title}>{mode === 'login' ? '프롤로그 로그인' : '프롤로그 시작하기'}</Text>
       <Text style={styles.subtitle}>본인 인증으로 시작하세요</Text>
-      </>}
 
       {/* 1. 가입 폼 (mock 본인 인증 입력) */}
       {mode !== 'login' ? <View style={styles.section}>
@@ -203,7 +228,6 @@ export default function A03Login() {
           />
         </View>
 
-        {mode !== 'signup' && <>
         <Pressable style={styles.checkboxRow} onPress={() => setAgreeTos(!agreeTos)}>
           <View style={[styles.checkbox, agreeTos && styles.checkboxOn]} />
           <Text style={styles.checkboxLabel}>[필수] 서비스 이용약관 동의</Text>
@@ -212,7 +236,6 @@ export default function A03Login() {
           <View style={[styles.checkbox, agreePrivacy && styles.checkboxOn]} />
           <Text style={styles.checkboxLabel}>[필수] 개인정보 처리방침 동의</Text>
         </Pressable>
-        </>}
 
         <Pressable
           style={[styles.primaryButton, busy === 'signup-phone' && styles.disabled]}
@@ -240,7 +263,7 @@ export default function A03Login() {
       </View> : null}
 
       {/* 2. 로그인 - OTP */}
-      {mode !== 'signup' ? <View style={styles.section}>
+      <View style={styles.section}>
         <Text style={styles.sectionTitle}>이미 회원이신가요?</Text>
         <Text style={styles.label}>휴대폰 번호</Text>
         <TextInput
@@ -288,31 +311,12 @@ export default function A03Login() {
         <Pressable style={[styles.kakaoButton, { marginTop: 12 }]} onPress={onLoginKakao}>
           <Text style={styles.kakaoButtonText}>카카오로 로그인 (mock)</Text>
         </Pressable>
-      </View> : null}
+      </View>
 
       <Text style={styles.footer}>
         ※ 이 화면은 MVP 모의(mock) 모드입니다. PASS/NICE 계약 후엔 외부 본인 인증 페이지로 대체됩니다.
       </Text>
     </ScrollView>
-  );
-  if (mode !== 'signup') return authForm;
-
-  const closeIdentity = () => { if (!busy) setShowIdentity(false); };
-  return (
-    <>
-      <SignupConsent
-        terms={agreeTos} privacy={agreePrivacy}
-        toggleTerms={() => setAgreeTos(!agreeTos)} togglePrivacy={() => setAgreePrivacy(!agreePrivacy)}
-        onBack={() => router.canGoBack() ? router.back() : router.replace('/a02-intro')}
-        onContinue={() => { if (agreeTos && agreePrivacy) setShowIdentity(true); }}
-      />
-      <Modal visible={showIdentity} onRequestClose={closeIdentity} animationType="fade">
-        <Screen edges={['top', 'bottom']}>
-          <Header title="본인인증" onBack={busy ? undefined : closeIdentity} />
-          {authForm}
-        </Screen>
-      </Modal>
-    </>
   );
 }
 
@@ -339,7 +343,10 @@ function GenderButton({
 
 const styles = StyleSheet.create({
   container: { padding: 20, paddingTop: 60, paddingBottom: 40, backgroundColor: '#FAFAFA' },
-  identityContainer: { paddingTop: 16 },
+  preview: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  previewBody: { flex: 1, justifyContent: 'center', paddingHorizontal: SPACE.xl },
+  previewText: { ...TYPE.body, color: COLORS.sub, textAlign: 'center' },
+  previewFooter: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
   title: { ...TYPE.hero, color: '#1A1A1A', marginBottom: 4 },
   subtitle: { ...TYPE.supporting, color: '#666', marginBottom: 24 },
   section: {
