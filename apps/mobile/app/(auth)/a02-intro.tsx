@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Button, Screen } from '../../components/ui';
 import { TYPE, SPACE } from '../../theme/tokens';
@@ -63,12 +63,40 @@ export default function A02Intro() {
     if (width) scroll.current?.scrollTo({ x: pageRef.current * width, animated: false });
   }, [width]);
 
+  // Touch and trackpads use the horizontal ScrollView. Mouse drags page the web preview too.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !width) return;
+    const pager = scroll.current?.getScrollableNode();
+    if (!(pager instanceof HTMLElement)) return;
+    let origin: { x: number; y: number; id: number } | undefined;
+    const begin = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      event.preventDefault();
+      pager.setPointerCapture(event.pointerId);
+      origin = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    };
+    const reset = () => { origin = undefined; };
+    const finish = (event: PointerEvent) => {
+      if (!origin || event.pointerId !== origin.id) return;
+      const dx = event.clientX - origin.x;
+      const dy = event.clientY - origin.y;
+      reset();
+      if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+      const index = Math.max(0, Math.min(PAGES.length - 1, pageRef.current - Math.sign(dx)));
+      scroll.current?.scrollTo({ x: index * width, animated: !reduceMotion });
+    };
+    pager.addEventListener('pointerdown', begin);
+    pager.addEventListener('pointerup', finish);
+    pager.addEventListener('lostpointercapture', reset);
+    return () => {
+      pager.removeEventListener('pointerdown', begin);
+      pager.removeEventListener('pointerup', finish);
+      pager.removeEventListener('lostpointercapture', reset);
+    };
+  }, [width, reduceMotion]);
+
   const start = () => router.push({ pathname: '/a03-login', params: { mode: 'signup' } });
   const next = () => {
-    if (last) {
-      start();
-      return;
-    }
     const index = Math.min(PAGES.length - 1, pageRef.current + 1);
     scroll.current?.scrollTo({ x: index * width, animated: !reduceMotion });
   };
@@ -141,7 +169,7 @@ export default function A02Intro() {
         </ScrollView>
 
         <View style={styles.footer}>
-          <View style={styles.buttonRow}><Button label={last ? '시작하기' : '다음'} onPress={next} /></View>
+          <View style={styles.buttonRow}><Button label={last ? '시작하기' : '다음'} onPress={last ? start : next} /></View>
           <View style={styles.skipSlot}>
             {!last ? (
               <Pressable accessibilityRole="button" onPress={start} style={styles.skip}>
