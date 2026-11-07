@@ -161,7 +161,9 @@ export default function A02Intro() {
                 style={styles.indicator}
               >
                 {PAGES.map((step, stepIndex) => (
-                  <View key={step.title} style={[styles.dot, { borderColor: t.sub }, stepIndex === index && { backgroundColor: t.sub }]} />
+                  <View key={step.title} style={[styles.dot, stepIndex === index
+                    ? { width: 20, backgroundColor: t.ink, borderColor: t.ink }
+                    : { borderColor: t.sub }]} />
                 ))}
               </View>
             </ScrollView>

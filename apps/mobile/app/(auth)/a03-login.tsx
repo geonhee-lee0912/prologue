@@ -1,7 +1,9 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
+import { SignupConsent } from '../../components/SignupConsent';
+import { Header, Screen } from '../../components/ui';
 import { TYPE, COLORS } from '../../theme/tokens';
 import { ApiError, api, type IdentityInput } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
@@ -30,6 +32,7 @@ export default function A03Login() {
   const [gender, setGender] = useState<'male' | 'female'>('male');
   const [agreeTos, setAgreeTos] = useState(false);
   const [agreePrivacy, setAgreePrivacy] = useState(false);
+  const [showIdentity, setShowIdentity] = useState(false);
 
   // === OTP 로그인 ===
   const [otpPhone, setOtpPhone] = useState('+821012345678');
@@ -156,10 +159,12 @@ export default function A03Login() {
     }
   }
 
-  return (
-    <ScrollView contentContainerStyle={styles.container}>
+  const authForm = (
+    <ScrollView contentContainerStyle={[styles.container, mode === 'signup' && styles.identityContainer]}>
+      {mode !== 'signup' && <>
       <Text style={styles.title}>{mode === 'login' ? '프롤로그 로그인' : '프롤로그 시작하기'}</Text>
       <Text style={styles.subtitle}>본인 인증으로 시작하세요</Text>
+      </>}
 
       {/* 1. 가입 폼 (mock 본인 인증 입력) */}
       {mode !== 'login' ? <View style={styles.section}>
@@ -198,6 +203,7 @@ export default function A03Login() {
           />
         </View>
 
+        {mode !== 'signup' && <>
         <Pressable style={styles.checkboxRow} onPress={() => setAgreeTos(!agreeTos)}>
           <View style={[styles.checkbox, agreeTos && styles.checkboxOn]} />
           <Text style={styles.checkboxLabel}>[필수] 서비스 이용약관 동의</Text>
@@ -206,6 +212,7 @@ export default function A03Login() {
           <View style={[styles.checkbox, agreePrivacy && styles.checkboxOn]} />
           <Text style={styles.checkboxLabel}>[필수] 개인정보 처리방침 동의</Text>
         </Pressable>
+        </>}
 
         <Pressable
           style={[styles.primaryButton, busy === 'signup-phone' && styles.disabled]}
@@ -288,6 +295,25 @@ export default function A03Login() {
       </Text>
     </ScrollView>
   );
+  if (mode !== 'signup') return authForm;
+
+  const closeIdentity = () => { if (!busy) setShowIdentity(false); };
+  return (
+    <>
+      <SignupConsent
+        terms={agreeTos} privacy={agreePrivacy}
+        toggleTerms={() => setAgreeTos(!agreeTos)} togglePrivacy={() => setAgreePrivacy(!agreePrivacy)}
+        onBack={() => router.canGoBack() ? router.back() : router.replace('/a02-intro')}
+        onContinue={() => { if (agreeTos && agreePrivacy) setShowIdentity(true); }}
+      />
+      <Modal visible={showIdentity} onRequestClose={closeIdentity} animationType="fade">
+        <Screen edges={['top', 'bottom']}>
+          <Header title="본인인증" onBack={busy ? undefined : closeIdentity} />
+          {authForm}
+        </Screen>
+      </Modal>
+    </>
+  );
 }
 
 function GenderButton({
@@ -313,6 +339,7 @@ function GenderButton({
 
 const styles = StyleSheet.create({
   container: { padding: 20, paddingTop: 60, paddingBottom: 40, backgroundColor: '#FAFAFA' },
+  identityContainer: { paddingTop: 16 },
   title: { ...TYPE.hero, color: '#1A1A1A', marginBottom: 4 },
   subtitle: { ...TYPE.supporting, color: '#666', marginBottom: 24 },
   section: {
