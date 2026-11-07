@@ -99,7 +99,7 @@ export function Button({
 }) {
   const t = useTheme();
   const colors = {
-    primary: { backgroundColor: t.mark, borderColor: t.mark, text: t.onMark },
+    primary: { backgroundColor: t.primaryButtonBg, borderColor: t.primaryButtonBg, text: t.onMark },
     secondary: { backgroundColor: t.bg, borderColor: t.line, text: t.ink },
   }[variant];
   return (

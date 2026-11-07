@@ -39,9 +39,8 @@ describe('색 토큰 — 흰 바탕 모노톤 (앱 IA 10.6)', () => {
     expect(contrast(COLORS.mark, COLORS.fill)).toBeGreaterThanOrEqual(3);
   });
 
-  it('코랄 주 버튼은 큰 볼드 글자와 3:1 이상의 대비를 함께 사용한다', () => {
-    expect(TYPE.primaryButton.fontSize).toBeGreaterThanOrEqual(19);
-    expect(TYPE.primaryButton.fontWeight).toBe('700');
-    expect(contrast(COLORS.onMark, COLORS.mark)).toBeGreaterThanOrEqual(3);
+  it('코랄 주 버튼은 본문 크기의 흰 글자와 4.5:1 이상의 대비를 사용한다', () => {
+    expect(TYPE.primaryButton.fontSize).toBe(TYPE.body.fontSize);
+    expect(contrast(COLORS.onMark, COLORS.primaryButtonBg)).toBeGreaterThanOrEqual(4.5);
   });
 });

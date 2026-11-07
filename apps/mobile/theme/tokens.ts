@@ -15,8 +15,10 @@ export const COLORS = {
   onInk: '#FFFFFF',
   /** 콘텐츠 설명과 보조 문구에 쓰는 공통 그레이 */
   sub: '#5A5A5A',
-  /** 갈피의 코랄 책갈피와 앱 주 버튼 */
+  /** 갈피의 코랄 책갈피 */
   mark: '#C8603C',
+  /** 흰 본문 크기 글자와 4.5:1 이상의 대비를 갖는 버튼용 코랄 */
+  primaryButtonBg: '#BC5A38',
   onMark: '#FFFFFF',
   /** 되돌릴 수 없는 동작의 글자 */
   danger: '#C8372D',
@@ -47,7 +49,7 @@ export const TYPE = {
   supporting: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
   action: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   caption: { fontSize: 12, lineHeight: 18, fontWeight: '400' },
-  primaryButton: { fontSize: 19, lineHeight: 26, fontWeight: '700' },
+  primaryButton: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
 } as const;
 
 export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;
