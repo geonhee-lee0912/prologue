@@ -16,8 +16,8 @@ const PAGES = [
     imageLabel: '살짝 열린 봉투 속 크림색 편지 한 장',
   },
   {
-    title: '갈피는 대화 속에서\n나를 알아가요',
-    body: '나를 잘 아는 친구에게 소개팅을 받듯이,\nAI 친구 갈피가 내 이야기를 듣고\n잘 맞을 만한 사람을 소개해요.',
+    title: '소개팅을 주선하는\nAI 친구, 갈피예요',
+    body: '어떤 사람과 있을 때 편한지,\n친구에게 말하듯 갈피에게 들려주세요.\n그 이야기를 바탕으로\n잘 맞을 만한 사람을 소개해요.',
     image: require('../../../../docs/previews/onboarding/intro-2.png'),
     imageLabel: '고개를 기울여 이야기를 듣는 갈피',
   },
@@ -122,7 +122,7 @@ export default function A02Intro() {
               <Image source={item.image} accessibilityLabel={item.imageLabel} contentFit="contain" style={{ width: imageSize, height: imageSize }} />
               <Text accessibilityRole="header" style={[styles.title, { color: t.ink }]}>{item.title}</Text>
               <Text style={[styles.body, { color: t.sub }]}>{item.body}</Text>
-              {index > 0 && (
+              {index >= 2 && (
                 <Text style={[styles.privacy, { color: t.sub }]}>내 프로필은 소개 편지를 받는 상대에게만 보여요.</Text>
               )}
               <View
