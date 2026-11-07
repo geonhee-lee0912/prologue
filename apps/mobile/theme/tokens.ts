@@ -47,7 +47,7 @@ export const TYPE = {
   supporting: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
   action: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   caption: { fontSize: 12, lineHeight: 18, fontWeight: '400' },
-  primaryButton: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  primaryButton: { fontSize: 16, lineHeight: 24, fontWeight: '700' },
 } as const;
 
 export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;
