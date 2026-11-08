@@ -12,6 +12,9 @@ export type Detail = { value: string; visible: boolean };
 export interface SignupProfile {
   photos: string[];
   area: string;
+  email: string;
+  mbti: string;
+  politicalView: Detail | null;
   height: string;
   showHeight: boolean;
   activity: string;
@@ -36,7 +39,7 @@ export interface SignupProfile {
 }
 
 export const emptyProfile: SignupProfile = {
-  photos: [], area: '', height: '', showHeight: false, activity: '', field: '', marriage: '',
+  photos: [], area: '', email: '', mbti: '', politicalView: null, height: '', showHeight: false, activity: '', field: '', marriage: '',
   smoking: '', drinking: '', hobbies: [], hobbyNote: '', showHobbies: false, children: '',
   livesWithChildren: '', raisesChildren: '', meetingAreas: [], longDistance: '',
   activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',
@@ -54,6 +57,8 @@ export function profileIssues(p: SignupProfile): string[] {
   const issues: string[] = [];
   if (!p.photos.length) issues.push('대표 사진');
   if (!p.area.trim()) issues.push('주 생활권');
+  if (p.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) issues.push('이메일');
+  if (p.mbti && !/^[EI][NS][FT][JP]$/.test(p.mbti)) issues.push('MBTI');
   if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
   if (!p.activity) issues.push('현재 활동');
   if (works(p.activity) && !p.field.trim()) issues.push('일의 분야');
@@ -70,6 +75,9 @@ export function letterDetails(p: SignupProfile): string[] {
     return item?.visible && item.value.trim() ? [detailLabels[key] + ' · ' + item.value.trim()] : [];
   });
   if (p.showHeight) details.push(p.height + 'cm');
+  if (p.politicalView?.visible && p.politicalView.value.trim()) {
+    details.push('정치 성향 · ' + p.politicalView.value.trim());
+  }
   if (p.showHobbies) details.push(...p.hobbies, p.hobbyNote.trim());
   return [...details, ...p.activities.filter(item => item.visible).map(item => item.value.trim())].filter(Boolean);
 }

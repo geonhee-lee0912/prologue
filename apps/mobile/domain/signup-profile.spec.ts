@@ -24,6 +24,20 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...range, minAge: '33' })).toEqual(['상대 연령 범위']);
   });
 
+  it('이메일과 MBTI는 비워 둘 수 있고 입력해도 자동으로 편지에 실리지 않는다', () => {
+    const profile = { ...complete, email: 'profile@example.org', mbti: 'INFP' };
+    expect(profileIssues(profile)).toEqual([]);
+    expect(letterDetails(profile)).toEqual([]);
+    expect(profileIssues({ ...profile, email: 'invalid', mbti: 'XXXX' })).toEqual(['이메일', 'MBTI']);
+  });
+
+  it('정치 성향은 등록과 편지 공개를 모두 선택한 경우에만 담긴다', () => {
+    const value = '직접 작성한 설명';
+    expect(letterDetails({ ...complete, politicalView: { value, visible: false } })).toEqual([]);
+    expect(letterDetails({ ...complete, politicalView: { value, visible: true } })).toEqual(['정치 성향 · ' + value]);
+    expect(letterDetails({ ...complete, politicalView: null })).toEqual([]);
+  });
+
   it('키와 추가 정보는 편지에 공개한 항목만 담긴다', () => {
     const profile = {
       ...complete, details: { company: { value: '회사', visible: false } },

@@ -25,14 +25,15 @@ export default function WriteProfileScreen() {
   const isSignup = mode !== 'edit' || !saved;
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
-  const [p, setProfile] = useState<SignupProfile>(saved ?? emptyProfile);
+  const [p, setProfile] = useState<SignupProfile>({ ...emptyProfile, ...saved });
+  const [touched, setTouched] = useState({ email: false, mbti: false });
   const [addingChildInfo, setAddingChildInfo] = useState(Boolean(p.children));
   const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(Object.keys(p.details) as DetailKey[]);
   const issues = profileIssues(p);
   function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
   function finish() {
     if (issues.length) return;
-    save(p);
+    save({ ...p, email: p.email.trim() });
     router.dismissTo('/friends');
   }
   function smallAction(label: string, action: () => void) {
@@ -68,6 +69,29 @@ export default function WriteProfileScreen() {
             <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
           </Field>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
+          <Field title="이메일">
+            <Input accessibilityLabel="이메일" placeholder="이메일 주소 (선택)" value={p.email} keyboardType="email-address"
+              autoCapitalize="none" autoCorrect={false} onChangeText={email => update({ email })}
+              onBlur={() => setTouched(prev => ({ ...prev, email: true }))} />
+            <Text style={s.copy}>{touched.email && issues.includes('이메일') ? '이메일 주소의 형식을 확인해 주세요.' : '나만 볼 수 있어요.'}</Text>
+          </Field>
+          <Field title="MBTI">
+            <Input accessibilityLabel="MBTI" placeholder="예: INFP (선택)" value={p.mbti} maxLength={4}
+              autoCapitalize="characters" autoCorrect={false} onChangeText={value => update({ mbti: value.toUpperCase() })}
+              onBlur={() => setTouched(prev => ({ ...prev, mbti: true }))} />
+            {touched.mbti && issues.includes('MBTI') && <Text style={s.copy}>MBTI 유형을 네 글자로 입력해 주세요.</Text>}
+          </Field>
+          <Field title="정치 성향">
+            <Text style={s.copy}>원하면 내 프로필에 기록할 수 있어요. 입력한 내용은 이번 앱 실행 동안만 보관해요. 건너뛰어도 가입과 소개를 이용할 수 있어요.</Text>
+            <Check label="정치 성향을 내 프로필에 등록하는 데 동의해요" value={!!p.politicalView}
+              onChange={consented => update({ politicalView: consented ? { value: '', visible: false } : null })} />
+            {p.politicalView && <>
+              <Input accessibilityLabel="정치 성향" placeholder="내 말로 짧게 적어 주세요" value={p.politicalView.value} maxLength={80}
+                onChangeText={value => update({ politicalView: { value, visible: !!value.trim() && !!p.politicalView?.visible } })} />
+              {!!p.politicalView.value.trim() && <Check label="내 소개 편지를 받는 상대에게 정치 성향을 공개해요"
+                value={p.politicalView.visible} onChange={visible => update({ politicalView: { value: p.politicalView!.value, visible } })} />}
+            </>}
+          </Field>
         </Group>
         <Group>
           <Field title="흡연 여부" required><Choices options={smokingOptions} selected={p.smoking} onSelect={smoking => update({ smoking })} /></Field>
