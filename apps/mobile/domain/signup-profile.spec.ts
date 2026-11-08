@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityLine, emptyProfile, introductionFacts, letterDetails, profileIssues, type SignupProfile } from './signup-profile';
+import { activityLine, emptyProfile, introductionFacts, letterDetails, profileIssues, reorderProfilePhotos, type SignupProfile } from './signup-profile';
 
 const complete: SignupProfile = {
   ...emptyProfile, photos: ['local-photo'], area: '서울 마포구', height: '170.5',
@@ -8,6 +8,15 @@ const complete: SignupProfile = {
 };
 
 describe('홈 진입 전 프로필', () => {
+  it('프로필 사진은 세 장까지 저장하고 놓은 위치를 기준으로 대표와 순서를 정한다', () => {
+    const photos = ['a', 'b', 'c'];
+    expect(profileIssues({ ...complete, photos })).toEqual([]);
+    expect(profileIssues({ ...complete, photos: [...photos, 'd'] })).toEqual(['프로필 사진 수']);
+    expect(reorderProfilePhotos(photos, 2, 0)).toEqual(['c', 'a', 'b']);
+    expect(reorderProfilePhotos(photos, 1, 2)).toEqual(['a', 'c', 'b']);
+    expect(reorderProfilePhotos(photos, 0, -1)).toBe(photos);
+    expect(photos).toEqual(['a', 'b', 'c']);
+  });
   it('필수 정보만 작성해도 저장할 수 있고 키와 사진은 필요하다', () => {
     expect(profileIssues(complete)).toEqual([]);
     expect(profileIssues({ ...complete, height: '', photos: [] })).toEqual(['대표 사진', '키(cm)']);

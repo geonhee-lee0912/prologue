@@ -1,5 +1,13 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별', '현재 혼인 중'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
+export const profilePhotoLimit = 3;
+
+export function reorderProfilePhotos(photos: string[], from: number, to: number) {
+  if (from < 0 || to < 0 || from >= photos.length || to >= photos.length || from === to) return photos;
+  const ordered = [...photos];
+  ordered.splice(to, 0, ...ordered.splice(from, 1));
+  return ordered;
+}
 export const mbtiOptions = [
   'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
   'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ', '모르겠어요',
@@ -66,6 +74,7 @@ function adultAge(value: string) {
 export function profileIssues(p: SignupProfile): string[] {
   const issues: string[] = [];
   if (!p.photos.length) issues.push('대표 사진');
+  if (p.photos.length > profilePhotoLimit) issues.push('프로필 사진 수');
   if (!p.area.trim()) issues.push('주 생활권');
   if (p.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) issues.push('이메일');
   if (!mbtiOptions.includes(p.mbti)) issues.push('MBTI');
