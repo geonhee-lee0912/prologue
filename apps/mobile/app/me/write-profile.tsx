@@ -55,7 +55,7 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 소개 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <IntroductionPaper age={age} photo={<ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />}>
+        <IntroductionPaper age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
           <View style={s.workCard}>
             <Text style={s.prompt}>요즘 어떤 일을 하고 있나요?</Text>
             <Input accessibilityLabel="하는 일" placeholder="하는 일을 한 줄로 적어 주세요" maxLength={100} multiline
@@ -157,7 +157,7 @@ export default function WriteProfileScreen() {
         </Group>
         </>}
         <View style={s.footer}><Button label={isSignup ? "저장하고 홈으로" : "수정한 내용 저장"} disabled={issues.length > 0} onPress={finish} /></View>
-        {isSignup && <Text style={s.footerNote}>취향과 추가 사진 그리고 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
+        {isSignup && <Text style={s.footerNote}>취향과 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
       </ScrollView>
     </KeyboardAvoidingView>
   </Screen>;

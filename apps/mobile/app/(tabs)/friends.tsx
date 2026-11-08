@@ -37,7 +37,7 @@ export default function FriendsTab() {
         <TabTitle title="친구" />
 
         <Pressable accessibilityRole="button" onPress={() => router.push('/me/letter-preview')} style={styles.me}>
-          {state.signupProfile ? <Photo uri={state.signupProfile.photos[0]} name="나" width={46} height={46} rounded={17} /> : <View style={[styles.meAvatar, { backgroundColor: t.line }]}>
+          {state.signupProfile ? <Photo uri={state.signupProfile.photos[0]} name="나" width={72} height={72} rounded={17} /> : <View style={[styles.meAvatar, { backgroundColor: t.line }]}>
             <Text style={[styles.meInitial, { color: t.sub }]}>{state.userName.slice(0, 1)}</Text>
           </View>}
           <View style={styles.flex}>
