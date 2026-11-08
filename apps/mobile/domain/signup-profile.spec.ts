@@ -37,6 +37,14 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...profile, email: 'invalid', mbti: 'XXXX' })).toEqual(['이메일', 'MBTI']);
   });
 
+  it('학력은 일부만 등록해도 되고 편지에는 공개한 항목만 담긴다', () => {
+    const profile = { ...complete, details: {
+      school: { value: '예시 학교', visible: false }, major: { value: '디자인', visible: true },
+    } };
+    expect(profileIssues(profile)).toEqual([]);
+    expect(letterDetails(profile)).toEqual(['전공 · 디자인']);
+  });
+
   it('정치 성향은 등록과 편지 공개를 모두 선택한 경우에만 담긴다', () => {
     const value = '직접 작성한 설명';
     expect(letterDetails({ ...complete, politicalView: { value, visible: false } })).toEqual([]);

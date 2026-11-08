@@ -12,7 +12,8 @@ import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
 
 const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
-const detailKeys = Object.keys(detailLabels) as DetailKey[];
+const educationKeys: readonly DetailKey[] = ['school', 'major', 'degree', 'enrollment'];
+const detailKeys = (Object.keys(detailLabels) as DetailKey[]).filter(key => !educationKeys.includes(key));
 
 function toggle(list: string[], item: string) {
   return list.includes(item) ? list.filter(value => value !== item) : [...list, item];
@@ -29,7 +30,8 @@ export default function WriteProfileScreen() {
     activity: saved ? activityLine(saved) : '', field: undefined }));
   const [touched, setTouched] = useState({ email: false, mbti: false });
   const [addingChildInfo, setAddingChildInfo] = useState(Boolean(p.children));
-  const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(Object.keys(p.details) as DetailKey[]);
+  const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(() => detailKeys.filter(key => p.details[key]));
+  const educationCount = educationKeys.filter(key => p.details[key]?.value.trim()).length;
   const issues = profileIssues(p);
   function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
   function finish() {
@@ -43,11 +45,11 @@ export default function WriteProfileScreen() {
   }
   function sharedDetail(key: DetailKey) {
     const detail = p.details[key] ?? { value: '', visible: false };
-    function change(value: string, visible: boolean) { update({ details: { ...p.details, [key]: { value, visible } } }); }
+    function change(value: string, visible: boolean) { update({ details: { ...p.details, [key]: { value, visible: !!value.trim() && visible } } }); }
     return <Field title={detailLabels[key]} key={key}>
       <Input accessibilityLabel={detailLabels[key]} value={detail.value} maxLength={100}
         placeholder={key === 'annualIncome' ? '예: 2025년, 4천만~5천만 원' : detailLabels[key] + ' 입력'} onChangeText={v => change(v, detail.visible)} />
-      <Check label={detailLabels[key] + ' 편지에 공개'} value={detail.visible} onChange={v => change(detail.value, v)} />
+      {!!detail.value.trim() && <Check label={detailLabels[key] + ' 편지에 공개'} value={detail.visible} onChange={v => change(detail.value, v)} />}
     </Field>;
   }
   return <Screen edges={['top', 'bottom']}>
@@ -83,6 +85,15 @@ export default function WriteProfileScreen() {
               style={s.number} placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text></View>
             <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
           </Field>
+          <Field title="MBTI">
+            <Input accessibilityLabel="MBTI" placeholder="예: INFP (선택)" value={p.mbti} maxLength={4}
+              autoCapitalize="characters" autoCorrect={false} onChangeText={value => update({ mbti: value.toUpperCase() })}
+              onBlur={() => setTouched(prev => ({ ...prev, mbti: true }))} />
+            {touched.mbti && issues.includes('MBTI') && <Text style={s.copy}>MBTI 유형을 네 글자로 입력해 주세요.</Text>}
+          </Field>
+        </Group>
+        <Group title="학력 (선택)" summary={educationCount ? `${educationCount}개 입력` : undefined}>
+          {educationKeys.map(sharedDetail)}
         </Group>
         <Group title="소개받고 싶은 상대" summary={[p.targetGender, p.anyAge ? '연령 무관' : (p.minAge && p.maxAge ? p.minAge + '~' + p.maxAge + '세' : '')].filter(Boolean).join(' · ') || '필수 설정'}>
           <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
@@ -106,12 +117,6 @@ export default function WriteProfileScreen() {
         </Group>
         {!isSignup && <>
         <Group title="내 프로필 더 채우기">
-          <Field title="MBTI">
-            <Input accessibilityLabel="MBTI" placeholder="예: INFP (선택)" value={p.mbti} maxLength={4}
-              autoCapitalize="characters" autoCorrect={false} onChangeText={value => update({ mbti: value.toUpperCase() })}
-              onBlur={() => setTouched(prev => ({ ...prev, mbti: true }))} />
-            {touched.mbti && issues.includes('MBTI') && <Text style={s.copy}>MBTI 유형을 네 글자로 입력해 주세요.</Text>}
-          </Field>
           <Field title="정치 성향">
             <Text style={s.copy}>원하면 내 프로필에 기록할 수 있어요. 입력한 내용은 이번 앱 실행 동안만 보관해요. 건너뛰어도 가입과 소개를 이용할 수 있어요.</Text>
             <Check label="정치 성향을 내 프로필에 등록하는 데 동의해요" value={!!p.politicalView}
