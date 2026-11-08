@@ -34,7 +34,7 @@ export function ProfilePhotos({ photos, single, onChange }: { photos: string[]; 
     </View>;
   }
   const hasPhoto = photos.length > 0;
-  const label = hasPhoto ? '사진 더하기' : '대표 사진 추가';
+  const label = hasPhoto ? '사진 더하기' : '내 얼굴 사진 추가';
   return <View style={s.block}>
     {hasPhoto && (single
       ? <Pressable accessibilityRole="button" accessibilityLabel="대표 사진 변경" onPress={pick}>
@@ -49,12 +49,11 @@ export function ProfilePhotos({ photos, single, onChange }: { photos: string[]; 
       <Ionicons name={hasPhoto ? 'add' : 'camera-outline'} size={hasPhoto ? 18 : 30} color={c.sub} />
       <Text style={s.mainLabel}>{label}</Text>
     </Pressable>}
-    {!hasPhoto && <Text style={s.hint}>얼굴이 잘 보이는 내 사진을 한 장 골라주세요.</Text>}
     {!!error && <Text accessibilityRole="alert" style={s.hint}>{error}</Text>}
   </View>;
 }
 const s = StyleSheet.create({
-  block: { alignItems: 'center', gap: SPACE.m, paddingVertical: SPACE.xl },
+  block: { alignItems: 'center', gap: SPACE.m },
   gallery: { alignSelf: 'stretch', flexGrow: 0 }, strip: { flexGrow: 1, justifyContent: 'center', gap: SPACE.m },
   main: { width: 152, height: 152, borderRadius: RADIUS.card }, small: { width: 84, height: 84, borderRadius: RADIUS.chip },
   image: { backgroundColor: c.fill }, mainLabel: { ...TYPE.action, color: c.ink },

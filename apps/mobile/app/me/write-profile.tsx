@@ -51,10 +51,16 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        {isSignup && <Text style={s.guidance}>{'지금은 기본 정보만 알려주세요.\n나머지는 갈피와 이야기하며 천천히 채워가요.'}</Text>}
-        <ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />
         <Group title="기본 정보">
-          <Text style={s.copy}>본인인증 예시 · 만 {age}세 · 남성</Text>
+          {isSignup && <Text style={s.copy}>취향과 자세한 이야기는 나중에 갈피와 채워가요.</Text>}
+          <View style={s.identity}>
+            <ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />
+            <View style={s.identityText}>
+              <Text style={s.name}>홍길동</Text>
+              <Text style={s.copy}>만 {age}세 · 남성</Text>
+              <Text style={s.example}>본인인증 예시</Text>
+            </View>
+          </View>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
           <Field title="키" required>
             <View style={s.line}><Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5}
@@ -140,7 +146,9 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
-  guidance: { ...TYPE.body, color: c.sub, textAlign: 'center', marginTop: SPACE.xl },
+  identity: { gap: SPACE.m, paddingVertical: SPACE.s },
+  identityText: { alignItems: 'center', gap: SPACE.xs },
+  name: { ...TYPE.heading, color: c.ink }, example: { ...TYPE.caption, color: c.sub },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
