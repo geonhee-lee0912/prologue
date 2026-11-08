@@ -51,15 +51,15 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
+        <View style={s.identity}>
+          <ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />
+          <View style={s.identityText}>
+            <Text style={s.name}>홍길동</Text>
+            <Text style={s.copy}>만 {age}세 · 남성</Text>
+          </View>
+        </View>
         <Group title="기본 정보">
           {isSignup && <Text style={s.copy}>취향과 자세한 이야기는 나중에 갈피와 채워가요.</Text>}
-          <View style={s.identity}>
-            <ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />
-            <View style={s.identityText}>
-              <Text style={s.name}>홍길동</Text>
-              <Text style={s.copy}>만 {age}세 · 남성</Text>
-            </View>
-          </View>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
           <Field title="키" required>
             <View style={s.line}><Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5}
@@ -145,7 +145,7 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
-  identity: { gap: SPACE.m, paddingVertical: SPACE.s },
+  identity: { gap: SPACE.m, paddingVertical: SPACE.xl },
   identityText: { alignItems: 'center', gap: SPACE.xs },
   name: { ...TYPE.heading, color: c.ink },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
