@@ -54,7 +54,7 @@ export function ProfilePhotos({ photos, single, onChange }: { photos: string[]; 
 const s = StyleSheet.create({
   block: { alignItems: 'center', gap: SPACE.m },
   gallery: { alignSelf: 'stretch', flexGrow: 0 }, strip: { flexGrow: 1, justifyContent: 'center', gap: SPACE.m },
-  main: { width: 152, height: 152, borderRadius: RADIUS.card }, small: { width: 84, height: 84, borderRadius: RADIUS.chip },
+  main: { width: 144, height: 144, borderRadius: 72 }, small: { width: 84, height: 84, borderRadius: RADIUS.chip },
   image: { backgroundColor: c.fill }, mainLabel: { ...TYPE.action, color: c.ink },
   add: { alignItems: 'center', justifyContent: 'center', gap: SPACE.s, backgroundColor: c.fill },
   more: { flexDirection: 'row', minHeight: 44, paddingHorizontal: SPACE.l, borderRadius: RADIUS.chip, gap: SPACE.xs },

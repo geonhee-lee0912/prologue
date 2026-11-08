@@ -3,7 +3,8 @@ import { activityLine, emptyProfile, introductionFacts, letterDetails, profileIs
 
 const complete: SignupProfile = {
   ...emptyProfile, photos: ['local-photo'], area: '서울 마포구', height: '170.5',
-  activity: '학생', marriage: '결혼 경험 없음', smoking: '비흡연', targetGender: '여성', anyAge: true,
+  activity: '학생', marriage: '결혼 경험 없음', smoking: '비흡연',
+  mbti: '모르겠어요', details: { major: { value: '디자인', visible: false } },
 };
 
 describe('홈 진입 전 프로필', () => {
@@ -14,7 +15,7 @@ describe('홈 진입 전 프로필', () => {
 
   it('하는 일 한 줄로 작성하고, 이전에 고른 분야도 다시 편집할 수 있다', () => {
     expect(profileIssues({ ...complete, activity: '초등학생을 가르쳐요' })).toEqual([]);
-    expect(profileIssues({ ...complete, activity: '   ', targetGender: '' })).toEqual(['하는 일', '상대 성별']);
+    expect(profileIssues({ ...complete, activity: '   ' })).toEqual(['하는 일']);
     expect(activityLine({ ...complete, activity: '직장인', field: '교육' })).toBe('직장인 · 교육');
   });
 
@@ -30,7 +31,13 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...range, minAge: '33' })).toEqual(['상대 연령 범위']);
   });
 
-  it('이메일과 MBTI는 비워 둘 수 있고 입력해도 자동으로 편지에 실리지 않는다', () => {
+  it('MBTI는 모름을 허용하고 학력은 공백이 아닌 답 한 가지가 필요하다', () => {
+    expect(profileIssues({ ...complete, mbti: '', details: { school: { value: ' ', visible: false } } })).toEqual(['MBTI', '학력']);
+    expect(profileIssues({ ...complete, marriage: '이혼' })).toEqual(['자녀 여부']);
+    expect(profileIssues({ ...complete, children: '있음' })).toEqual(['자녀 동거 여부', '직접 양육 여부']);
+  });
+
+  it('이메일과 MBTI는 입력해도 자동으로 편지에 실리지 않는다', () => {
     const profile = { ...complete, email: 'profile@example.org', mbti: 'INFP' };
     expect(profileIssues(profile)).toEqual([]);
     expect(letterDetails(profile)).toEqual([]);

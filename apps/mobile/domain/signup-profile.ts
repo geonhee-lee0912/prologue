@@ -1,5 +1,10 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별', '현재 혼인 중'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
+export const mbtiOptions = [
+  'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
+  'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ', '모르겠어요',
+];
+export const educationKeys = ['school', 'major', 'degree', 'enrollment'] as const;
 export const detailLabels = {
   body: '체형', company: '회사명', position: '직급', school: '학교명', major: '전공',
   degree: '학위', enrollment: '재학·졸업 상태', salary: '계약 연봉 구간', annualIncome: '실제 연간 소득 구간·해당 연도',
@@ -63,13 +68,16 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!p.photos.length) issues.push('대표 사진');
   if (!p.area.trim()) issues.push('주 생활권');
   if (p.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) issues.push('이메일');
-  if (p.mbti && !/^[EI][NS][FT][JP]$/.test(p.mbti)) issues.push('MBTI');
+  if (!mbtiOptions.includes(p.mbti)) issues.push('MBTI');
+  if (!educationKeys.some(key => p.details[key]?.value.trim())) issues.push('학력');
   if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
   if (!p.activity.trim()) issues.push('하는 일');
   if (!p.smoking) issues.push('흡연 여부');
   if (!p.marriage) issues.push('혼인 상태');
-  if (!p.targetGender) issues.push('상대 성별');
-  if (!p.anyAge && !(adultAge(p.minAge) && adultAge(p.maxAge) && Number(p.minAge) <= Number(p.maxAge))) issues.push('상대 연령 범위');
+  if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');
+  if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');
+  if (p.children === '있음' && !p.raisesChildren) issues.push('직접 양육 여부');
+  if (!p.anyAge && (p.minAge || p.maxAge) && !(adultAge(p.minAge) && adultAge(p.maxAge) && Number(p.minAge) <= Number(p.maxAge))) issues.push('상대 연령 범위');
   return issues;
 }
 

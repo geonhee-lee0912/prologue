@@ -16,9 +16,8 @@ export function IntroductionPaper({ photo, age, children }: { photo: ReactNode; 
 }
 
 const s = StyleSheet.create({
-  paper: { backgroundColor: c.bg, borderWidth: 1, borderColor: c.line, borderRadius: 16,
-    paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, gap: SPACE.l },
+  paper: { backgroundColor: c.bg, paddingTop: SPACE.l, gap: SPACE.l },
   photo: { alignItems: 'stretch' }, identity: { alignItems: 'center', gap: SPACE.xs },
-  age: { ...TYPE.heading, color: c.ink }, note: { ...TYPE.caption, color: c.sub, textAlign: 'center' },
-  content: { gap: SPACE.m },
+  age: { ...TYPE.title, color: c.ink }, note: { ...TYPE.caption, color: c.sub, textAlign: 'center' },
+  content: { marginTop: SPACE.s, paddingTop: SPACE.s, gap: SPACE.xs, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
 });

@@ -6,14 +6,13 @@ import { AreaSelect, Check, ChoiceRow, Choices, Field, Group, Input } from '../.
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityLine, detailLabels, emptyProfile, marriageOptions, profileIssues, smokingOptions,
+import { activityLine, detailLabels, educationKeys, emptyProfile, marriageOptions, mbtiOptions, profileIssues, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
 
 const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
-const educationKeys: readonly DetailKey[] = ['school', 'major', 'degree', 'enrollment'];
-const detailKeys = (Object.keys(detailLabels) as DetailKey[]).filter(key => !educationKeys.includes(key));
+const detailKeys = (Object.keys(detailLabels) as DetailKey[]).filter(key => !educationKeys.some(education => education === key));
 
 function toggle(list: string[], item: string) {
   return list.includes(item) ? list.filter(value => value !== item) : [...list, item];
@@ -28,10 +27,10 @@ export default function WriteProfileScreen() {
   const age = useAppStore(s => s.me.age);
   const [p, setProfile] = useState<SignupProfile>(() => ({ ...emptyProfile, ...saved,
     activity: saved ? activityLine(saved) : '', field: undefined }));
-  const [touched, setTouched] = useState({ email: false, mbti: false });
+  const [emailTouched, setEmailTouched] = useState(false);
   const [addingChildInfo, setAddingChildInfo] = useState(Boolean(p.children));
   const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(() => detailKeys.filter(key => p.details[key]));
-  const educationCount = educationKeys.filter(key => p.details[key]?.value.trim()).length;
+  const educationSummary = educationKeys.map(key => p.details[key]?.value.trim()).filter(Boolean).join(' · ');
   const issues = profileIssues(p);
   function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
   function finish() {
@@ -61,7 +60,13 @@ export default function WriteProfileScreen() {
             <Input accessibilityLabel="하는 일" placeholder="예: 초등학생을 가르치고 있어요" maxLength={100}
               style={s.workLine} value={p.activity} onChangeText={activity => update({ activity })} />
           </Field>
-          <AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} />
+          <View style={s.statLine}>
+            <Text style={s.statLabel}>키</Text>
+            <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
+              placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text>
+          </View>
+          <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
+          <AreaSelect label="주 생활권" value={p.area} onSelect={area => update({ area })} />
           <ChoiceRow title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
           <ChoiceRow title="혼인 상태" options={marriageOptions} value={p.marriage} onChange={marriage => update({ marriage })} />
           {p.marriage === '현재 혼인 중' && <Text style={s.copy}>새로운 소개는 혼인 관계가 종료된 뒤 받을 수 있어요.</Text>}
@@ -77,30 +82,19 @@ export default function WriteProfileScreen() {
             <Field title="직접 양육하나요?"><Choices options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
               onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
           </>}
-          {p.showHeight && !!p.height && <Text style={s.copy}>{p.height}cm</Text>}
+          <ChoiceRow title="MBTI" options={mbtiOptions} value={p.mbti} onChange={mbti => update({ mbti })} />
         </IntroductionPaper>
-        <Group>
-          <Field title="키" required>
-            <View style={s.line}><Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5}
-              style={s.number} placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text></View>
-            <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
-          </Field>
-          <Field title="MBTI">
-            <Input accessibilityLabel="MBTI" placeholder="예: INFP (선택)" value={p.mbti} maxLength={4}
-              autoCapitalize="characters" autoCorrect={false} onChangeText={value => update({ mbti: value.toUpperCase() })}
-              onBlur={() => setTouched(prev => ({ ...prev, mbti: true }))} />
-            {touched.mbti && issues.includes('MBTI') && <Text style={s.copy}>MBTI 유형을 네 글자로 입력해 주세요.</Text>}
-          </Field>
-        </Group>
-        <Group title="학력 (선택)" summary={educationCount ? `${educationCount}개 입력` : undefined}>
+        <Group title="학력" summary={educationSummary}>
+          <Text style={s.copy}>한 가지 이상 적어 주세요. 편지에 담을 내용은 직접 고를 수 있어요.</Text>
           {educationKeys.map(sharedDetail)}
         </Group>
-        <Group title="소개받고 싶은 상대" summary={[p.targetGender, p.anyAge ? '연령 무관' : (p.minAge && p.maxAge ? p.minAge + '~' + p.maxAge + '세' : '')].filter(Boolean).join(' · ') || '필수 설정'}>
+        {!isSignup && <>
+        <Group title="소개받고 싶은 상대" summary={[p.targetGender, p.anyAge ? '연령 무관' : (p.minAge && p.maxAge ? p.minAge + '~' + p.maxAge + '세' : '')].filter(Boolean).join(' · ')}>
           <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
-          <Field title="상대 성별" required><Choices options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
+          <Field title="상대 성별"><Choices options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
             onSelect={value => update({ targetGender: value === '여성 (기본)' ? '여성' : value })} />
           </Field>
-          <Field title="상대 연령 범위" required>
+          <Field title="상대 연령 범위">
             <Check label="나이는 크게 상관없어요" value={p.anyAge} onChange={anyAge => update({ anyAge })} />
             {!p.anyAge && <View style={s.line}>
               <Input accessibilityLabel="최소 만 나이" keyboardType="number-pad" maxLength={3} style={s.number} placeholder="최소 만 나이" value={p.minAge} onChangeText={minAge => update({ minAge })} />
@@ -115,7 +109,6 @@ export default function WriteProfileScreen() {
           <Field title="장거리 연애"><Choices options={['괜찮아요', '상황에 따라 달라요', '어려워요']} selected={p.longDistance}
             onSelect={v => update({ longDistance: v === p.longDistance ? '' : v })} /></Field>
         </Group>
-        {!isSignup && <>
         <Group title="내 프로필 더 채우기">
           <Field title="정치 성향">
             <Text style={s.copy}>원하면 내 프로필에 기록할 수 있어요. 입력한 내용은 이번 앱 실행 동안만 보관해요. 건너뛰어도 가입과 소개를 이용할 수 있어요.</Text>
@@ -156,8 +149,8 @@ export default function WriteProfileScreen() {
           <Field title="이메일">
             <Input accessibilityLabel="이메일" placeholder="이메일 주소 (선택)" value={p.email} keyboardType="email-address"
               autoCapitalize="none" autoCorrect={false} onChangeText={email => update({ email })}
-              onBlur={() => setTouched(prev => ({ ...prev, email: true }))} />
-            <Text style={s.copy}>{touched.email && issues.includes('이메일') ? '이메일 주소의 형식을 확인해 주세요.' : '나만 볼 수 있어요.'}</Text>
+              onBlur={() => setEmailTouched(true)} />
+            <Text style={s.copy}>{emailTouched && issues.includes('이메일') ? '이메일 주소의 형식을 확인해 주세요.' : '나만 볼 수 있어요.'}</Text>
           </Field>
         </Group>
         </>}
@@ -173,6 +166,9 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
   workLine: { borderWidth: 0, borderBottomWidth: 1, borderRadius: 0, paddingHorizontal: 0 },
+  statLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  statLabel: { ...TYPE.label, color: c.ink, flex: 1 },
+  height: { width: 76, textAlign: 'right', borderWidth: 0, paddingHorizontal: 0 },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
