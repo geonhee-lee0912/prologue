@@ -5,13 +5,16 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
 
-export function ProfilePhotos({ photos, onChange }: { photos: string[]; onChange: (photos: string[]) => void }) {
+export function ProfilePhotos({ photos, single, onChange }: { photos: string[]; single: boolean; onChange: (photos: string[]) => void }) {
   const [error, setError] = useState('');
   async function pick() {
     setError('');
     try {
-      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 0, quality: 0.8 });
-      if (!result.canceled) onChange([...new Set([...photos, ...result.assets.map(asset => asset.uri)])]);
+      const result = await launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: !single, selectionLimit: single ? 1 : 0, quality: 0.8 });
+      if (result.canceled || !result.assets.length) return;
+      const selected = result.assets.map(asset => asset.uri);
+      const next = single ? [selected[0], ...photos.slice(1)] : [...photos, ...selected];
+      onChange([...new Set(next)]);
     } catch {
       setError('사진을 열 수 없어요. 사진 접근 권한을 확인하고 다시 시도해 주세요.');
     }
@@ -33,14 +36,19 @@ export function ProfilePhotos({ photos, onChange }: { photos: string[]; onChange
   const hasPhoto = photos.length > 0;
   const label = hasPhoto ? '사진 더하기' : '대표 사진 추가';
   return <View style={s.block}>
-    {hasPhoto && photo(photos[0], 0)}
-    {photos.length > 1 && <ScrollView horizontal keyboardShouldPersistTaps="handled" style={s.gallery} contentContainerStyle={s.strip}>
+    {hasPhoto && (single
+      ? <Pressable accessibilityRole="button" accessibilityLabel="대표 사진 변경" onPress={pick}>
+          <Image source={{ uri: photos[0] }} resizeMode="cover" style={[s.image, s.main]} />
+          <Text style={s.badge}>사진 변경</Text>
+        </Pressable>
+      : photo(photos[0], 0))}
+    {!single && photos.length > 1 && <ScrollView horizontal keyboardShouldPersistTaps="handled" style={s.gallery} contentContainerStyle={s.strip}>
       {photos.slice(1).map((uri, index) => photo(uri, index + 1))}
     </ScrollView>}
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={pick} style={[s.add, hasPhoto ? s.more : s.main]}>
+    {(!single || !hasPhoto) && <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={pick} style={[s.add, hasPhoto ? s.more : s.main]}>
       <Ionicons name={hasPhoto ? 'add' : 'camera-outline'} size={hasPhoto ? 18 : 30} color={c.sub} />
       <Text style={s.mainLabel}>{label}</Text>
-    </Pressable>
+    </Pressable>}
     {!hasPhoto && <Text style={s.hint}>얼굴이 잘 보이는 내 사진을 한 장 골라주세요.</Text>}
     {!!error && <Text accessibilityRole="alert" style={s.hint}>{error}</Text>}
   </View>;

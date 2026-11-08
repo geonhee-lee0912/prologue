@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -20,7 +20,9 @@ function toggle(list: string[], item: string) {
 
 export default function WriteProfileScreen() {
   const router = useRouter();
+  const { mode } = useLocalSearchParams<{ mode?: string }>();
   const saved = useAppStore(s => s.signupProfile);
+  const isSignup = mode !== 'edit' || !saved;
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
   const [p, setProfile] = useState<SignupProfile>(saved ?? emptyProfile);
@@ -49,7 +51,8 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />
+        {isSignup && <Text style={s.guidance}>{'지금은 기본 정보만 알려주세요.\n나머지는 갈피와 이야기하며 천천히 채워가요.'}</Text>}
+        <ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />
         <Group title="기본 정보">
           <Text style={s.copy}>본인인증 예시 · 만 {age}세 · 남성</Text>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
@@ -137,6 +140,7 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
+  guidance: { ...TYPE.body, color: c.sub, textAlign: 'center', marginTop: SPACE.xl },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },

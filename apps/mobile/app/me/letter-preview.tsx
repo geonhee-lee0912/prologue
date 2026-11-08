@@ -29,7 +29,7 @@ export default function LetterPreviewScreen() {
   return (
     <Screen edges={['top', 'bottom']}>
       <Header title="내 편지 미리보기" onBack={() => (router.canGoBack() ? router.back() : router.replace('/friends'))}
-        right={saved && <IconButton name="pencil-outline" label="내 프로필 수정" onPress={() => router.push('/me/write-profile')} />} />
+        right={saved && <IconButton name="pencil-outline" label="내 프로필 수정" onPress={() => router.push({ pathname: '/me/write-profile', params: { mode: 'edit' } })} />} />
       <ScrollView contentContainerStyle={styles.pad}>
         <Text style={[styles.note, { color: t.sub }]}>
           상대에게는 이렇게 소개돼요. 갈피에게 한 말은 그대로 실리지 않고, 조건 정보는 허락한 것만 담겨요.
