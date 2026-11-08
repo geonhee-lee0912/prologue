@@ -4,15 +4,23 @@ import { Pressable, StyleSheet, View, type TextInputProps } from 'react-native';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
 
-export function Group({ children, title, summary }: { children: ReactNode; title?: string; summary?: string }) {
+type RowProps = { title: string; summary?: string; expanded: boolean; onPress: () => void };
+
+function ProfileRow({ title, summary, expanded, onPress }: RowProps) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={onPress} style={s.row}>
+    <View style={s.rowText}>
+      <Text style={s.label}>{title}</Text>
+      {!!summary && <Text numberOfLines={2} style={s.meta}>{summary}</Text>}
+    </View>
+    <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={c.sub} />
+  </Pressable>;
+}
+
+export function Group({ children, title, summary }: { children: ReactNode; title: string; summary?: string }) {
   const [expanded, setExpanded] = useState(false);
   return <View style={s.group}>
-    {title && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={s.choiceRow}>
-      <Text style={s.toggle}>{title}</Text>
-      {summary && <Text numberOfLines={1} style={s.summary}>{summary}</Text>}
-      <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.sub} />
-    </Pressable>}
-    {(!title || expanded) && children}
+    <ProfileRow title={title} summary={summary} expanded={expanded} onPress={() => setExpanded(!expanded)} />
+    {expanded && <View style={s.editor}>{children}</View>}
   </View>;
 }
 
@@ -39,12 +47,9 @@ export function Choices({ options, selected, onSelect }: { options: readonly str
 
 export function ChoiceRow({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
-  return <View style={s.field}>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.choiceRow}>
-      <Text style={s.toggle}>{title}</Text>{!!value && <Text style={s.meta}>{value}</Text>}
-      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.sub} />
-    </Pressable>
-    {open && <Choices options={options} selected={value} onSelect={v => { onChange(v); setOpen(false); }} />}
+  return <View style={s.group}>
+    <ProfileRow title={title} summary={value} expanded={open} onPress={() => setOpen(!open)} />
+    {open && <View style={s.editor}><Choices options={options} selected={value} onSelect={v => { onChange(v); setOpen(false); }} /></View>}
   </View>;
 }
 
@@ -63,22 +68,20 @@ export function AreaSelect({ label, value, onSelect }: { label: string; value?: 
   const options = ['서울 강남구', '서울 마포구', '경기 수원시', '인천 연수구', '부산 해운대구'].filter(area => area.includes(term));
   if (term && !options.includes(term)) options.push(term);
   function choose(area: string) { onSelect(area); setQuery(''); setOpen(false); }
-  return <View style={s.field}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.choiceRow}>
-      <Text style={s.toggle}>{label}</Text>{!!value && <Text style={s.summary} numberOfLines={1}>{value}</Text>}
-      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={c.sub} />
-    </Pressable>
-    {open && <><Input accessibilityLabel={label + ' 검색'} placeholder="시·군·구 입력" value={query} maxLength={32} onChangeText={setQuery} />
-      <Choices options={options} selected={value || ''} onSelect={choose} /></>}
+  return <View style={s.group}>
+    <ProfileRow title={label} summary={value} expanded={open} onPress={() => setOpen(!open)} />
+    {open && <View style={s.editor}><Input accessibilityLabel={label + ' 검색'} placeholder="시·군·구 입력" value={query} maxLength={32} onChangeText={setQuery} />
+      <Choices options={options} selected={value || ''} onSelect={choose} /></View>}
   </View>;
 }
 
 const s = StyleSheet.create({
-  choiceRow: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center', minHeight: 44 },
-  group: { paddingVertical: SPACE.s, gap: SPACE.l, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+  row: { flexDirection: 'row', gap: SPACE.l, alignItems: 'center', minHeight: 52, paddingVertical: SPACE.m },
+  rowText: { flex: 1, gap: SPACE.xs }, editor: { gap: SPACE.m, paddingBottom: SPACE.l },
+  group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   field: { gap: SPACE.s },
-  toggle: { ...TYPE.label, color: c.ink, flex: 1 }, label: { ...TYPE.label, color: c.ink },
-  meta: { ...TYPE.supporting, color: c.sub }, summary: { ...TYPE.supporting, color: c.sub, maxWidth: '60%' },
+  label: { ...TYPE.label, color: c.ink },
+  meta: { ...TYPE.supporting, color: c.sub },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
   chip: { paddingHorizontal: SPACE.m, paddingVertical: SPACE.s, borderRadius: RADIUS.chip, borderWidth: 1, borderColor: c.line },
   chipText: { ...TYPE.supporting, color: c.sub }, activeChip: { backgroundColor: c.ink, borderColor: c.ink }, activeText: { color: c.bg },

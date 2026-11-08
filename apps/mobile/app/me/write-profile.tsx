@@ -9,7 +9,7 @@ import { Button, Header, Screen } from '../../components/ui';
 import { activityLine, detailLabels, educationKeys, emptyProfile, marriageOptions, mbtiOptions, profileIssues, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
-import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS as c, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
 const detailKeys = (Object.keys(detailLabels) as DetailKey[]).filter(key => !educationKeys.some(education => education === key));
@@ -56,16 +56,18 @@ export default function WriteProfileScreen() {
       <Header title="내 소개 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
         <IntroductionPaper age={age} photo={<ProfilePhotos photos={p.photos} single={isSignup} onChange={photos => update({ photos })} />}>
-          <Field title="하는 일">
-            <Input accessibilityLabel="하는 일" placeholder="예: 초등학생을 가르치고 있어요" maxLength={100}
+          <View style={s.workCard}>
+            <Text style={s.prompt}>요즘 어떤 일을 하고 있나요?</Text>
+            <Input accessibilityLabel="하는 일" placeholder="하는 일을 한 줄로 적어 주세요" maxLength={100} multiline
               style={s.workLine} value={p.activity} onChangeText={activity => update({ activity })} />
-          </Field>
-          <View style={s.statLine}>
-            <Text style={s.statLabel}>키</Text>
-            <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
-              placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text>
           </View>
-          <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
+          <Group title="키" summary={p.height.trim() && p.height.trim() + ' cm'}>
+            <View style={s.line}>
+              <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
+                placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text>
+            </View>
+            <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
+          </Group>
           <AreaSelect label="주 생활권" value={p.area} onSelect={area => update({ area })} />
           <ChoiceRow title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
           <ChoiceRow title="혼인 상태" options={marriageOptions} value={p.marriage} onChange={marriage => update({ marriage })} />
@@ -165,10 +167,10 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
-  workLine: { borderWidth: 0, borderBottomWidth: 1, borderRadius: 0, paddingHorizontal: 0 },
-  statLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-  statLabel: { ...TYPE.label, color: c.ink, flex: 1 },
-  height: { width: 76, textAlign: 'right', borderWidth: 0, paddingHorizontal: 0 },
+  workCard: { backgroundColor: c.fill, borderRadius: RADIUS.card, padding: SPACE.l, marginBottom: SPACE.s },
+  prompt: { ...TYPE.label, color: c.ink },
+  workLine: { borderWidth: 0, paddingHorizontal: 0, paddingBottom: 0, minHeight: 52, textAlignVertical: 'top' },
+  height: { width: 96 },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
