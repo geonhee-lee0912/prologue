@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import * as A from '../domain/actions';
 import type { AppState } from '../domain/types';
-import { letterDetails, type SignupProfile } from '../domain/signup-profile';
+import { activityLine, introductionFacts, letterDetails, type SignupProfile } from '../domain/signup-profile';
 import { SCENARIOS, type ScenarioKey } from '../mock/scenarios';
 
 let seq = 0;
@@ -47,10 +47,7 @@ export const useAppStore = create<AppStore>()((set) => ({
     signupProfile: profile,
     me: {
       ...s.me, area: profile.area, badges: [], allowedConditions: letterDetails(profile),
-      practical: [profile.activity, profile.field, profile.marriage, profile.smoking, profile.drinking,
-        profile.children && '자녀 ' + profile.children,
-        profile.livesWithChildren && '자녀 동거 · ' + profile.livesWithChildren,
-        profile.raisesChildren && '직접 양육 · ' + profile.raisesChildren].filter(Boolean),
+      practical: [activityLine(profile), ...introductionFacts(profile)],
     },
   })),
   loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key, signupProfile: null }),

@@ -4,14 +4,15 @@ import { Pressable, StyleSheet, View, type TextInputProps } from 'react-native';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
 
-export function Group({ children, optional = false }: { children: ReactNode; optional?: boolean }) {
+export function Group({ children, title, summary }: { children: ReactNode; title?: string; summary?: string }) {
   const [expanded, setExpanded] = useState(false);
   return <View style={s.group}>
-    {optional && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={s.row}>
-      <Text style={s.toggle}>{expanded ? '선택 정보 접기' : '선택 정보 펼치기'}</Text>
+    {title && <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={s.row}>
+      <Text style={s.toggle}>{title}</Text>
+      {summary && <Text style={s.meta}>{summary}</Text>}
       <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.sub} />
     </Pressable>}
-    {(!optional || expanded) && children}
+    {(!title || expanded) && children}
   </View>;
 }
 
@@ -34,6 +35,17 @@ export function Choices({ options, selected, onSelect }: { options: readonly str
       <Text style={[s.chipText, active && s.activeText]}>{label}</Text>
     </Pressable>;
   })}</View>;
+}
+
+export function ChoiceRow({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return <View style={s.field}>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.choiceRow}>
+      <Text style={s.toggle}>{title}</Text><Text style={s.meta}>{value || '선택'}</Text>
+      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.sub} />
+    </Pressable>
+    {open && <Choices options={options} selected={value} onSelect={v => { onChange(v); setOpen(false); }} />}
+  </View>;
 }
 
 export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
@@ -61,6 +73,7 @@ export function AreaSelect({ label, value, onSelect }: { label: string; value?: 
 }
 
 const s = StyleSheet.create({
+  choiceRow: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center', minHeight: 44 },
   group: { paddingVertical: SPACE.xl, gap: SPACE.l, borderTopWidth: 1, borderColor: c.line },
   field: { gap: SPACE.s }, row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   toggle: { ...TYPE.action, color: c.ink, flex: 1 }, label: { ...TYPE.label, color: c.ink },

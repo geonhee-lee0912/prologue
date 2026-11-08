@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProfile, letterDetails, profileIssues, type SignupProfile } from './signup-profile';
+import { activityLine, emptyProfile, introductionFacts, letterDetails, profileIssues, type SignupProfile } from './signup-profile';
 
 const complete: SignupProfile = {
   ...emptyProfile, photos: ['local-photo'], area: '서울 마포구', height: '170.5',
@@ -12,9 +12,15 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...complete, height: '', photos: [] })).toEqual(['대표 사진', '키(cm)']);
   });
 
-  it('일하는 사람은 분야를 선택하고 소개 대상은 직접 확인한다', () => {
-    expect(profileIssues({ ...complete, activity: '직장인', targetGender: '' })).toEqual(['일의 분야', '상대 성별']);
-    expect(profileIssues({ ...complete, activity: '직장인', field: '교육' })).toEqual([]);
+  it('하는 일 한 줄로 작성하고, 이전에 고른 분야도 다시 편집할 수 있다', () => {
+    expect(profileIssues({ ...complete, activity: '초등학생을 가르쳐요' })).toEqual([]);
+    expect(profileIssues({ ...complete, activity: '   ', targetGender: '' })).toEqual(['하는 일', '상대 성별']);
+    expect(activityLine({ ...complete, activity: '직장인', field: '교육' })).toBe('직장인 · 교육');
+  });
+
+  it('최소 프로필의 공개 사실에는 선호, 비공개 키, 계정 정보가 없다', () => {
+    expect(introductionFacts({ ...complete, longDistance: '어려워요', email: 'me@example.org' }))
+      .toEqual(['비흡연', '결혼 경험 없음']);
   });
 
   it('직접 정한 나이 범위는 양쪽 모두 성인이며 순서가 맞아야 한다', () => {

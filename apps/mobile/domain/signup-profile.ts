@@ -1,4 +1,3 @@
-export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'] as const;
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별', '현재 혼인 중'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
 export const detailLabels = {
@@ -18,7 +17,7 @@ export interface SignupProfile {
   height: string;
   showHeight: boolean;
   activity: string;
-  field: string;
+  field?: string; // 이전 편집 화면에서 별도로 선택한 일의 분야
   marriage: string;
   smoking: string;
   drinking: string;
@@ -45,8 +44,14 @@ export const emptyProfile: SignupProfile = {
   activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',
 };
 
-export function works(activity: string) {
-  return ['직장인', '자영업', '프리랜서'].includes(activity);
+export function activityLine(p: SignupProfile) {
+  return [p.activity.trim(), p.field?.trim()].filter(Boolean).join(' · ');
+}
+
+export function introductionFacts(p: SignupProfile) {
+  return [p.smoking, p.marriage, p.children && '자녀 ' + p.children,
+    p.children === '있음' && p.livesWithChildren && '자녀 동거 · ' + p.livesWithChildren,
+    p.children === '있음' && p.raisesChildren && '직접 양육 · ' + p.raisesChildren, p.drinking].filter((v): v is string => !!v);
 }
 
 function adultAge(value: string) {
@@ -60,8 +65,7 @@ export function profileIssues(p: SignupProfile): string[] {
   if (p.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email.trim())) issues.push('이메일');
   if (p.mbti && !/^[EI][NS][FT][JP]$/.test(p.mbti)) issues.push('MBTI');
   if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
-  if (!p.activity) issues.push('현재 활동');
-  if (works(p.activity) && !p.field.trim()) issues.push('일의 분야');
+  if (!p.activity.trim()) issues.push('하는 일');
   if (!p.smoking) issues.push('흡연 여부');
   if (!p.marriage) issues.push('혼인 상태');
   if (!p.targetGender) issues.push('상대 성별');

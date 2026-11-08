@@ -42,7 +42,7 @@ export default function FriendsTab() {
           </View>}
           <View style={styles.flex}>
             <Text style={[styles.meName, { color: t.ink }]}>{state.userName}</Text>
-            <Text style={[styles.meSub, { color: t.sub }]}>내 편지 미리보기 — 상대에게 이렇게 소개돼요</Text>
+            <Text style={[styles.meSub, { color: t.sub }]}>{state.signupProfile ? '내 소개 프로필 보기·수정' : '내 편지 미리보기 — 상대에게 이렇게 소개돼요'}</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={t.sub} />
         </Pressable>
