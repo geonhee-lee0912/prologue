@@ -58,7 +58,6 @@ export default function WriteProfileScreen() {
             <View style={s.identityText}>
               <Text style={s.name}>홍길동</Text>
               <Text style={s.copy}>만 {age}세 · 남성</Text>
-              <Text style={s.example}>본인인증 예시</Text>
             </View>
           </View>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
@@ -148,7 +147,7 @@ const s = StyleSheet.create({
   copy: { ...TYPE.supporting, color: c.sub },
   identity: { gap: SPACE.m, paddingVertical: SPACE.s },
   identityText: { alignItems: 'center', gap: SPACE.xs },
-  name: { ...TYPE.heading, color: c.ink }, example: { ...TYPE.caption, color: c.sub },
+  name: { ...TYPE.heading, color: c.ink },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
