@@ -58,7 +58,7 @@ export default function WriteProfileScreen() {
             <Text style={s.copy}>만 {age}세 · 남성</Text>
           </View>
         </View>
-        <Group title="기본 정보" description={isSignup ? '취향과 추가 사진 그리고 나에 대한 이야기는 나중에 갈피와 채워가요.' : undefined}>
+        <Group>
           <Field title="현재 활동" required><Choices options={activityOptions} selected={p.activity}
             onSelect={activity => update({ activity, field: works(activity) ? p.field : '' })} /></Field>
           {works(p.activity) && <Field title="일의 분야" required><Choices options={industries} selected={p.field} onSelect={field => update({ field })} /></Field>}
@@ -69,7 +69,7 @@ export default function WriteProfileScreen() {
           </Field>
           <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
         </Group>
-        <Group title="생활과 취향">
+        <Group>
           <Field title="흡연 여부" required><Choices options={smokingOptions} selected={p.smoking} onSelect={smoking => update({ smoking })} /></Field>
           <Field title="음주 빈도"><Choices options={['마시지 않아요', '가끔 마셔요', '주 1~2회', '주 3회 이상']} selected={p.drinking}
             onSelect={v => update({ drinking: p.drinking === v ? '' : v })} /></Field>
@@ -78,7 +78,7 @@ export default function WriteProfileScreen() {
             <Check label="고른 취미와 설명을 편지에 공개" value={p.showHobbies} onChange={showHobbies => update({ showHobbies })} />
           </Field>
         </Group>
-        <Group title="만남에 필요한 정보">
+        <Group>
           <Field title="혼인 상태" required><Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} /></Field>
           {p.marriage === '현재 혼인 중' && <Text style={s.copy}>새로운 소개는 혼인 관계가 종료된 뒤 받을 수 있어요.</Text>}
           {!!p.marriage && (p.marriage !== '결혼 경험 없음' || addingChildInfo || p.children
@@ -100,7 +100,7 @@ export default function WriteProfileScreen() {
           <Field title="장거리 연애"><Choices options={['괜찮아요', '상황에 따라 달라요', '어려워요']} selected={p.longDistance}
             onSelect={v => update({ longDistance: v === p.longDistance ? '' : v })} /></Field>
         </Group>
-        <Group title="더 소개하고 싶은 정보" optional>
+        <Group optional>
           <Choices options={detailKeys.map(key => detailLabels[key])}
             selected={chosenDetails.map(key => detailLabels[key])} onSelect={label => {
               const key = detailKeys.find(item => detailLabels[item] === label)!;
@@ -119,7 +119,7 @@ export default function WriteProfileScreen() {
           </Field>)}
           {smallAction('＋ 부업·다른 활동 추가', () => update({ activities: [...p.activities, { value: '', visible: false }] }))}
         </Group>
-        <Group title="소개받고 싶은 상대">
+        <Group>
           <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
           <Field title="상대 성별" required><Choices options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
             onSelect={value => update({ targetGender: value === '여성 (기본)' ? '여성' : value })} />
@@ -133,8 +133,8 @@ export default function WriteProfileScreen() {
             </View>}
           </Field>
         </Group>
-        {!!issues.length && <Text style={s.copy}>입력을 확인해 주세요 · {issues.join(', ')}</Text>}
         <View style={s.footer}><Button label="저장하고 홈으로" disabled={issues.length > 0} onPress={finish} /></View>
+        {isSignup && <Text style={s.footerNote}>취향과 추가 사진 그리고 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
       </ScrollView>
     </KeyboardAvoidingView>
   </Screen>;
@@ -150,4 +150,5 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
+  footerNote: { ...TYPE.supporting, color: c.sub, textAlign: 'center', marginTop: SPACE.s },
 });
