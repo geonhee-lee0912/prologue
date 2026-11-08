@@ -58,17 +58,16 @@ export default function WriteProfileScreen() {
             <Text style={s.copy}>만 {age}세 · 남성</Text>
           </View>
         </View>
-        <Group title="기본 정보">
-          {isSignup && <Text style={s.copy}>취향과 자세한 이야기는 나중에 갈피와 채워가요.</Text>}
-          <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
+        <Group title="기본 정보" description={isSignup ? '취향과 추가 사진 그리고 나에 대한 이야기는 나중에 갈피와 채워가요.' : undefined}>
+          <Field title="현재 활동" required><Choices options={activityOptions} selected={p.activity}
+            onSelect={activity => update({ activity, field: works(activity) ? p.field : '' })} /></Field>
+          {works(p.activity) && <Field title="일의 분야" required><Choices options={industries} selected={p.field} onSelect={field => update({ field })} /></Field>}
           <Field title="키" required>
             <View style={s.line}><Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5}
               style={s.number} placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text></View>
             <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
           </Field>
-          <Field title="현재 활동" required><Choices options={activityOptions} selected={p.activity}
-            onSelect={activity => update({ activity, field: works(activity) ? p.field : '' })} /></Field>
-          {works(p.activity) && <Field title="일의 분야" required><Choices options={industries} selected={p.field} onSelect={field => update({ field })} /></Field>}
+          <Field title="주 생활권" required><AreaSelect label="주 생활권 선택" value={p.area} onSelect={area => update({ area })} /></Field>
         </Group>
         <Group title="생활과 취향">
           <Field title="흡연 여부" required><Choices options={smokingOptions} selected={p.smoking} onSelect={smoking => update({ smoking })} /></Field>

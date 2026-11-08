@@ -4,13 +4,16 @@ import { Pressable, StyleSheet, View, type TextInputProps } from 'react-native';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
 
-export function Group({ title, children, optional = false }: { title: string; children: ReactNode; optional?: boolean }) {
+export function Group({ title, children, optional = false, description }: { title: string; children: ReactNode; optional?: boolean; description?: string }) {
   const [expanded, setExpanded] = useState(false);
   return <View style={s.group}>
     {optional ? <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={s.row}>
       <Text style={s.heading}>{title}</Text><Text style={s.meta}>선택</Text>
       <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={c.sub} />
-    </Pressable> : <Text accessibilityRole="header" style={s.heading}>{title}</Text>}
+    </Pressable> : <View style={s.groupHeading}>
+      <Text accessibilityRole="header" style={s.heading}>{title}</Text>
+      {description && <Text style={s.meta}>{description}</Text>}
+    </View>}
     {(!optional || expanded) && children}
   </View>;
 }
@@ -62,6 +65,7 @@ export function AreaSelect({ label, value, onSelect }: { label: string; value?: 
 
 const s = StyleSheet.create({
   group: { paddingVertical: SPACE.xl, gap: SPACE.l, borderTopWidth: 1, borderColor: c.line },
+  groupHeading: { gap: SPACE.s },
   field: { gap: SPACE.s }, row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   heading: { ...TYPE.heading, color: c.ink, flex: 1 }, label: { ...TYPE.label, color: c.ink },
   meta: { ...TYPE.supporting, color: c.sub }, required: { ...TYPE.caption, color: c.mark },
