@@ -55,7 +55,7 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 소개 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <IntroductionPaper age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
+        <IntroductionPaper photoTitle="소개 편지 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
           <View style={s.workCard}>
             <Text style={s.prompt}>요즘 어떤 일을 하고 있나요?</Text>
             <Input accessibilityLabel="하는 일" placeholder="하는 일을 한 줄로 적어 주세요" maxLength={100} multiline

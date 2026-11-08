@@ -38,9 +38,7 @@ export function ProfilePhotos({ photos, onChange }: { photos: string[]; onChange
   }
   return <View style={s.block}>
     <ProfilePhotoGrid photos={photos} onChange={onChange} onEdit={setEditing} onAdd={() => pick()} />
-    {photos.length < 2 ? <Text style={s.hint}>대표 사진 한 장부터, 최대 세 장까지 담을 수 있어요.</Text>
-      : <Text style={s.hint}>사진을 끌어 순서를 바꿔요. 왼쪽이 대표 사진이에요.</Text>}
-    <Text style={s.hint}>등록한 사진은 소개 편지에 함께 담겨요.</Text>
+    {photos.length >= 2 && <Text style={s.hint}>끌어서 순서 변경</Text>}
     {photos.length > profilePhotoLimit && <View>
       <Text style={s.hint}>기존 사진 중 프로필에 남길 세 장을 골라 주세요.</Text>
       {photos.slice(profilePhotoLimit).map((uri, i) => <Pressable key={uri} accessibilityRole="button"
