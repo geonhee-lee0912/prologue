@@ -46,7 +46,7 @@ export default function RootLayout() {
   // The local preview draws its camera outside the iframe, so the browser reports no inset.
   if (__DEV__ && Platform.OS === 'web' && typeof window !== 'undefined' && window.name === 'prologue-device-frame') {
     // Camera bottom (26 + 32) minus the frame bezel (14), in unscaled frame pixels.
-    const frameInsets = { ...insets, top: Math.max(insets.top, 44), bottom: Math.max(insets.bottom, 34) };
+    const frameInsets = { ...insets, top: Math.max(insets.top, 44), bottom: Math.max(insets.bottom, 12) };
     return <SafeAreaInsetsContext.Provider value={frameInsets}>{screens}</SafeAreaInsetsContext.Provider>;
   }
   return screens;
