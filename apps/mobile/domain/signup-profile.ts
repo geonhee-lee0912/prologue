@@ -1,11 +1,11 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
-export const drinkingOptions = ['마시지 않아요', '특별한 날에만 마셔요', '가끔 한잔하는 걸 좋아해요', '평소에도 즐겨 마셔요'];
+export const drinkingOptions = ['술은 마시지 않아요', '특별한 날에만 마셔요', '가끔 마시는 편이에요', '자주 마시는 편이에요'];
 export const relationshipOptions = [
   '가볍게 데이트하고 싶어요', '친구처럼 천천히 가까워지고 싶어요', '설레는 연애를 시작하고 싶어요',
   '오래 함께할 연인을 만나고 싶어요', '편하게 만나며 알아가고 싶어요', '아직 정하지 않았어요',
 ];
-const previousDrinkingOptions = ['가끔 마셔요', '주 1~2회', '주 3회 이상'];
+const previousDrinkingOptions = ['가끔 마셔요', '주 1~2회', '주 3회 이상', '마시지 않아요', '가끔 한잔하는 걸 좋아해요', '평소에도 즐겨 마셔요'];
 const previousRelationshipOptions = ['연인으로 발전할 만남을 원해요'];
 
 function profileOptions(options: string[], previous: string[], value: string) {
