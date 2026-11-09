@@ -5,7 +5,7 @@ import { Text } from './AppText';
 
 /** 가입 시 작성하고 홈에서도 다시 보는 소개 편지의 프로필 부분. */
 export function IntroductionPaper({ photo, photoTitle, age, children }: { photo: ReactNode; photoTitle?: string; age: number; children: ReactNode }) {
-  return <View style={s.paper}>
+  return <View style={[s.paper, photoTitle && s.editorSpacing]}>
     <View style={s.photo}>
       <View style={s.meta}>
         {photoTitle && <Text accessibilityRole="header" style={s.label}>{photoTitle}</Text>}
@@ -19,6 +19,7 @@ export function IntroductionPaper({ photo, photoTitle, age, children }: { photo:
 
 const s = StyleSheet.create({
   paper: { backgroundColor: c.bg, paddingTop: SPACE.l, gap: SPACE.l },
+  editorSpacing: { paddingTop: SPACE.xl, gap: SPACE.xl },
   photo: { gap: SPACE.s },
   meta: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: SPACE.s },
   label: { ...TYPE.label, color: c.ink }, age: { ...TYPE.supporting, color: c.sub },

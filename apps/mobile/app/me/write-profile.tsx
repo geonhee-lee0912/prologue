@@ -53,9 +53,10 @@ export default function WriteProfileScreen() {
   }
   return <Screen edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Header title="내 소개 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
+      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <IntroductionPaper photoTitle="소개 편지 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
+        <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
+          <Text accessibilityRole="header" style={s.sectionTitle}>내 정보</Text>
           <View style={s.workCard}>
             <Text style={s.prompt}>요즘 어떤 일을 하고 있나요?</Text>
             <Input accessibilityLabel="하는 일" placeholder="하는 일을 한 줄로 적어 주세요" maxLength={100} multiline
@@ -85,11 +86,11 @@ export default function WriteProfileScreen() {
               onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
           </>}
           <ChoiceRow title="MBTI" options={mbtiOptions} value={p.mbti} onChange={mbti => update({ mbti })} />
+          <Group title="학력" summary={educationSummary}>
+            <Text style={s.copy}>한 가지 이상 적어 주세요. 편지에 담을 내용은 직접 고를 수 있어요.</Text>
+            {educationKeys.map(sharedDetail)}
+          </Group>
         </IntroductionPaper>
-        <Group title="학력" summary={educationSummary}>
-          <Text style={s.copy}>한 가지 이상 적어 주세요. 편지에 담을 내용은 직접 고를 수 있어요.</Text>
-          {educationKeys.map(sharedDetail)}
-        </Group>
         {!isSignup && <>
         <Group title="소개받고 싶은 상대" summary={[p.targetGender, p.anyAge ? '연령 무관' : (p.minAge && p.maxAge ? p.minAge + '~' + p.maxAge + '세' : '')].filter(Boolean).join(' · ')}>
           <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
@@ -167,6 +168,7 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
+  sectionTitle: { ...TYPE.label, color: c.ink, marginBottom: SPACE.xs },
   workCard: { backgroundColor: c.fill, borderRadius: RADIUS.card, padding: SPACE.l, marginBottom: SPACE.s },
   prompt: { ...TYPE.label, color: c.ink },
   workLine: { borderWidth: 0, paddingHorizontal: 0, paddingBottom: 0, minHeight: 52, textAlignVertical: 'top' },
