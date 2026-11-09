@@ -87,7 +87,7 @@ export default function FriendsTab() {
               <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>
             </View>
             <View style={styles.friendContent}>
-              <Text style={[styles.friendName, { color: t.ink }]}>?</Text>
+              <Text style={[styles.friendName, { color: t.ink, letterSpacing: 2 }]}>⌁⋮⌇⋮</Text>
               <Text style={[styles.friendStatus, { color: t.sub }]}>곧 만나요</Text>
             </View>
           </View>
@@ -103,12 +103,12 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: SPACE.xl },
   me: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    marginHorizontal: SPACE.l, paddingVertical: SPACE.l, marginBottom: SPACE.m,
+    marginHorizontal: SPACE.l, paddingVertical: SPACE.l, marginBottom: SPACE.xs,
   },
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
   photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
-  banner: { height: 64, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
+  banner: { height: 76, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   editByIntro: { marginTop: SPACE.xl },
   meSub: { ...TYPE.supporting, marginTop: 2 },
   tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: SPACE.l, marginVertical: SPACE.m },
