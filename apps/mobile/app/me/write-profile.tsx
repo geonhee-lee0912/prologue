@@ -6,7 +6,7 @@ import { AreaSelect, Check, ChoiceField, Choices, MbtiField, Field, Group, Input
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityOptions, detailLabels, drinkingOptions, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipOptions, religionOptions, smokingOptions,
+import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipChoices, religionOptions, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
@@ -85,8 +85,8 @@ export default function WriteProfileScreen() {
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
-            <ChoiceField title="음주 빈도" options={drinkingOptions} value={p.drinking} onChange={drinking => update({ drinking })} />
-            <ChoiceField title="어떤 만남을 원하세요?" options={relationshipOptions} value={p.relationshipGoal}
+            <ChoiceField title="평소 술을 어떻게 즐기세요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
+            <ChoiceField title="어떤 만남을 원하세요?" options={relationshipChoices(p.relationshipGoal)} value={p.relationshipGoal}
               onChange={relationshipGoal => update({ relationshipGoal })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
@@ -108,12 +108,9 @@ export default function WriteProfileScreen() {
               <Text style={s.copy}>원할 때만 등록해요. 동의를 해제하고 저장하면 등록한 종교가 지워져요.</Text>
               <Check label="종교 정보를 내 프로필에 저장하는 데 동의해요" value={!!p.religion}
                 onChange={consented => update({ religion: consented ? { value: '', visible: false } : null })} />
-              {p.religion && <>
-                <Choices options={religionOptions} selected={p.religion.value} onSelect={value =>
+              {p.religion && <Choices options={religionOptions} selected={p.religion.value} onSelect={value =>
                   update({ religion: { value, visible: p.religion?.value === value && p.religion.visible } })} />
-                {!!p.religion.value && <Check label="소개 편지를 받는 상대에게 종교를 공개해요" value={p.religion.visible}
-                  onChange={visible => update({ religion: { value: p.religion!.value, visible } })} />}
-              </>}
+              }
             </Field>
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>

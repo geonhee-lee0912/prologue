@@ -38,7 +38,7 @@ describe('홈 진입 전 프로필', () => {
   });
 
   it('음주와 원하는 만남은 둘 다 직접 고르고 종교는 비워도 된다', () => {
-    expect(profileIssues({ ...complete, drinking: '', relationshipGoal: '' })).toEqual(['음주 빈도', '원하는 만남']);
+    expect(profileIssues({ ...complete, drinking: '', relationshipGoal: '' })).toEqual(['음주 습관', '원하는 만남']);
     expect(profileIssues({ ...complete, religion: null })).toEqual([]);
   });
 
