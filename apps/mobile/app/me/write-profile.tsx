@@ -89,7 +89,7 @@ export default function WriteProfileScreen() {
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
             <ChoiceField title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
-            <ChoiceField title="서로 호감이 생기면, 어떤 속도가 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
+            <ChoiceField title="연애를 시작할 때, 어떤 흐름이 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
               onChange={relationshipPace => update({ relationshipPace })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />

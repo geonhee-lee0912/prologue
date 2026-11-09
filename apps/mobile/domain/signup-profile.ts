@@ -1,11 +1,15 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
 export const drinkingOptions = ['술은 마시지 않아요', '특별한 날에만 마셔요', '가끔 마시는 편이에요', '자주 마시는 편이에요'];
-export const relationshipPaceOptions = [
-  '마음이 통하면 일찍 사귀는 게 편해요',
-  '호감이 있어도 여러 번 만나보고 사귀고 싶어요',
-  '사람에 따라 달라요',
-];
+const updatedPaceLabels = new Map([
+  ['마음이 통하면 일찍 사귀는 게 편해요', '마음이 통하면 연인으로 금세 가까워지는 편이에요'],
+  ['호감이 있어도 여러 번 만나보고 사귀고 싶어요', '천천히 서로를 알아가며 연인이 되는 게 편해요'],
+  ['사람에 따라 달라요', '만나는 사람에 따라 달라요'],
+]);
+export const relationshipPaceOptions = Array.from(updatedPaceLabels.values());
+function paceLabel(value: string) {
+  return updatedPaceLabels.get(value) ?? (relationshipPaceOptions.includes(value) ? value : '');
+}
 const previousDrinkingOptions = ['가끔 마셔요', '주 1~2회', '주 3회 이상', '마시지 않아요', '가끔 한잔하는 걸 좋아해요', '평소에도 즐겨 마셔요'];
 
 function profileOptions(options: string[], previous: string[], value: string) {
@@ -79,6 +83,7 @@ export function activityLine(p: SignupProfile) {
 
 export function editableProfile(saved?: SignupProfile | null): SignupProfile {
   const profile = { ...emptyProfile, ...saved };
+  profile.relationshipPace = paceLabel(profile.relationshipPace);
   if (!marriageOptions.includes(profile.marriage)) profile.marriage = '';
   if (profile.activity && !activityOptions.includes(profile.activity)) {
     return { ...profile, activity: '', field: activityLine(profile) };
@@ -87,11 +92,12 @@ export function editableProfile(saved?: SignupProfile | null): SignupProfile {
 }
 
 export function introductionFacts(p: SignupProfile) {
+  const pace = paceLabel(p.relationshipPace);
   return [p.smoking, p.marriage, p.children && '자녀 ' + p.children,
     p.children === '있음' && p.livesWithChildren && '자녀 동거 · ' + p.livesWithChildren,
     p.children === '있음' && p.raisesChildren && '직접 양육 · ' + p.raisesChildren,
     p.drinking && '음주 · ' + p.drinking,
-    relationshipPaceOptions.includes(p.relationshipPace) && '사귀기까지의 속도 · ' + p.relationshipPace].filter((v): v is string => !!v);
+    pace && '연애를 시작할 때 · ' + pace].filter((v): v is string => !!v);
 }
 
 function adultAge(value: string) {
@@ -110,7 +116,7 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!activityOptions.includes(p.activity)) issues.push('현재 활동');
   if (!p.smoking) issues.push('흡연 여부');
   if (!drinkingChoices(p.drinking).includes(p.drinking)) issues.push('음주 습관');
-  if (!relationshipPaceOptions.includes(p.relationshipPace)) issues.push('사귀기까지의 속도');
+  if (!paceLabel(p.relationshipPace)) issues.push('연애를 시작할 때');
   if (!marriageOptions.includes(p.marriage)) issues.push('혼인 상태');
   if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');
   if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');
