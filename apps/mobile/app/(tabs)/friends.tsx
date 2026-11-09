@@ -87,7 +87,7 @@ export default function FriendsTab() {
               <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>
             </View>
             <View style={styles.friendContent}>
-              <Text style={[styles.friendName, { color: t.ink, letterSpacing: 2 }]}>⌁⋮⌇⋮</Text>
+              <Text style={[styles.friendName, { color: t.ink, letterSpacing: 2 }]}>○○○○○</Text>
               <Text style={[styles.friendStatus, { color: t.sub }]}>곧 만나요</Text>
             </View>
           </View>
