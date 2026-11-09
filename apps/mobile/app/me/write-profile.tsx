@@ -202,7 +202,7 @@ const s = StyleSheet.create({
   copy: { ...TYPE.supporting, color: c.sub },
   sectionTitle: { ...TYPE.heading, color: c.ink, marginBottom: SPACE.m },
   introSection: { marginBottom: SPACE.xl + SPACE.xs },
-  introInput: { minHeight: 88, paddingVertical: SPACE.m },
+  introInput: { minHeight: 136, paddingVertical: SPACE.m },
   basicFields: { gap: SPACE.xl },
   height: { width: 96 },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
