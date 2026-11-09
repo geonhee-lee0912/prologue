@@ -40,18 +40,35 @@ export function Input(props: TextInputProps) {
   return <TextInput placeholderTextColor={c.sub} {...props} style={[s.input, props.style]} />;
 }
 
-export function Choices({ options, selected, onSelect }: { options: readonly string[]; selected: string | string[]; onSelect: (v: string) => void }) {
-  return <View style={s.choices}>{options.map(label => {
-    const active = typeof selected === 'string' ? selected === label : selected.includes(label);
-    return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: active }}
-      onPress={() => onSelect(label)} style={[s.chip, active && s.activeChip]}>
-      <Text style={[s.chipText, active && s.activeText]}>{label}</Text>
-    </Pressable>;
-  })}</View>;
+type ChoiceColumns = 1 | 2 | 3;
+type ChoiceProps = {
+  options: readonly string[];
+  selected: string | string[];
+  onSelect: (value: string) => void;
+  columns?: ChoiceColumns;
+};
+
+export function Choices({ options, selected, onSelect, columns = 3 }: ChoiceProps) {
+  const rows = [];
+  for (let start = 0; start < options.length; start += columns) {
+    const row = options.slice(start, start + columns);
+    rows.push(<View key={row[0]} style={s.choiceRow}>
+      {row.map(label => {
+        const active = typeof selected === 'string' ? selected === label : selected.includes(label);
+        return <Pressable key={label} accessibilityRole="button" accessibilityState={{ selected: active }}
+          onPress={() => onSelect(label)} style={[s.chip, s.choiceCell, active && s.activeChip]}>
+          <Text style={[s.chipText, columns > 1 && s.centeredLabel, active && s.activeText]}>{label}</Text>
+        </Pressable>;
+      })}
+      {Array.from({ length: columns - row.length }, (_, index) =>
+        <View key={index} style={s.emptyCell} />)}
+    </View>);
+  }
+  return <View style={s.field}>{rows}</View>;
 }
 
-export function ChoiceField({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
-  return <Field title={title}><Choices options={options} selected={value} onSelect={onChange} /></Field>;
+export function ChoiceField({ title, options, value, onChange, columns }: { title: string; options: string[]; value: string; onChange: (v: string) => void; columns?: ChoiceColumns }) {
+  return <Field title={title}><Choices options={options} selected={value} onSelect={onChange} columns={columns} /></Field>;
 }
 
 function SelectButton({ label, text, open, onPress }: { label: string; text: string; open: boolean; onPress: () => void }) {
@@ -193,6 +210,10 @@ const s = StyleSheet.create({
   label: { ...TYPE.label, color: c.ink },
   meta: { ...TYPE.supporting, color: c.sub },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
+  choiceRow: { flexDirection: 'row', gap: SPACE.s },
+  choiceCell: { flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center' },
+  emptyCell: { flex: 1, paddingHorizontal: SPACE.m, borderWidth: 1, borderColor: 'transparent' },
+  centeredLabel: { textAlign: 'center' },
   chip: { paddingHorizontal: SPACE.m, paddingVertical: SPACE.s, borderRadius: RADIUS.chip, borderWidth: 1, borderColor: c.line },
   chipText: { ...TYPE.supporting, color: c.sub }, activeChip: { backgroundColor: c.ink, borderColor: c.ink }, activeText: { color: c.bg },
   input: { ...TYPE.body, color: c.ink, minHeight: 46, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s, borderRadius: RADIUS.chip, borderWidth: 1, borderColor: c.line },

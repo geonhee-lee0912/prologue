@@ -97,27 +97,27 @@ export default function WriteProfileScreen() {
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
-            <ChoiceField title="연애를 시작할 때, 어떤 흐름이 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
+            <ChoiceField columns={1} title="연애를 시작할 때, 어떤 흐름이 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
               onChange={relationshipPace => update({ relationshipPace })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
-            <ChoiceField title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
+            <ChoiceField columns={1} title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
               {!!p.marriage && (p.marriage !== '결혼 경험 없음' || !!p.children) && (
-                <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
+                <Field title="자녀 여부"><Choices columns={2} options={['있음', '없음']} selected={p.children} onSelect={v => {
                   const children = p.children === v ? '' : v;
                   update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
                 }} /></Field>
               )}
               {p.children === '있음' && <>
-                <Field title="자녀와 함께 사나요?"><Choices options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
+                <Field title="자녀와 함께 사나요?"><Choices columns={2} options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
                   onSelect={v => update({ livesWithChildren: v === p.livesWithChildren ? '' : v })} /></Field>
-                <Field title="직접 양육하나요?"><Choices options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
+                <Field title="직접 양육하나요?"><Choices columns={1} options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
                   onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
               </>}
             </Field>
             <Field title="학력">
-              <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
+              <Choices columns={2} options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
                 update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />
               {hasEducation && educationKeys.filter(key => {
                 if (key === 'educationLevel') return false;
@@ -131,7 +131,7 @@ export default function WriteProfileScreen() {
         {!isSignup && <>
         <Group title="소개받고 싶은 상대" summary={[p.targetGender, p.anyAge ? '연령 무관' : (p.minAge && p.maxAge ? p.minAge + '~' + p.maxAge + '세' : '')].filter(Boolean).join(' · ')}>
           <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
-          <Field title="상대 성별"><Choices options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
+          <Field title="상대 성별"><Choices columns={2} options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
             onSelect={value => update({ targetGender: value === '여성 (기본)' ? '여성' : value })} />
           </Field>
           <Field title="상대 연령 범위">
@@ -143,10 +143,10 @@ export default function WriteProfileScreen() {
             </View>}
           </Field>
           <Field title="추가로 만날 수 있는 지역">
-            <Choices options={p.meetingAreas} selected={p.meetingAreas} onSelect={area => update({ meetingAreas: toggle(p.meetingAreas, area) })} />
+            <Choices columns={2} options={p.meetingAreas} selected={p.meetingAreas} onSelect={area => update({ meetingAreas: toggle(p.meetingAreas, area) })} />
             <AreaSelect label="만남 지역 추가" onSelect={area => update({ meetingAreas: [...new Set([...p.meetingAreas, area])] })} />
           </Field>
-          <Field title="장거리 연애"><Choices options={['괜찮아요', '상황에 따라 달라요', '어려워요']} selected={p.longDistance}
+          <Field title="장거리 연애"><Choices columns={1} options={['괜찮아요', '상황에 따라 달라요', '어려워요']} selected={p.longDistance}
             onSelect={v => update({ longDistance: v === p.longDistance ? '' : v })} /></Field>
         </Group>
         <Group title="내 프로필 더 채우기">
