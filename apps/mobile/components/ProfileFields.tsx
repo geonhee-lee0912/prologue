@@ -5,6 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { areaLabel, profileAreas } from '../domain/profile-areas';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
+import { profileSheetEdges } from './profile-sheet-insets';
+import { Button } from './ui';
 
 type RowProps = { title: string; summary?: string; expanded: boolean; onPress: () => void };
 
@@ -59,12 +61,41 @@ function SelectButton({ label, text, open, onPress }: { label: string; text: str
   </Pressable>;
 }
 
-export function DropdownField({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
+const mbtiPairs = [['E 외향', 'I 내향'], ['S 감각', 'N 직관'], ['T 사고', 'F 감정'], ['J 판단', 'P 인식']];
+
+export function MbtiField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
-  return <Field title={title}>
-    <SelectButton label={title} text={value || '선택해 주세요'} open={open} onPress={() => setOpen(!open)} />
-    {open && <View style={s.dropdown}><Choices options={options} selected={value}
-      onSelect={option => { onChange(option); setOpen(false); }} /></View>}
+  const [letters, setLetters] = useState<string[]>([]);
+  const [unknown, setUnknown] = useState(false);
+  function start() {
+    setLetters(mbtiPairs.map((pair, i) => pair.some(name => name[0] === value[i]) ? value[i] : ''));
+    setUnknown(value === '모르겠어요');
+    setOpen(true);
+  }
+  return <Field title="MBTI">
+    <SelectButton label="MBTI" text={value || '선택해 주세요'} open={open} onPress={start} />
+    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <View style={s.overlay}>
+        <Pressable accessibilityRole="button" accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+        <SafeAreaView edges={profileSheetEdges} style={[s.sheet, s.mbtiSheet]}>
+          <View style={s.sheetHeader}><Text accessibilityRole="header" style={TYPE.heading}>MBTI</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => setOpen(false)} style={s.option}>
+              <Ionicons name="close" size={20} color={c.ink} /></Pressable></View>
+          <ScrollView contentContainerStyle={s.mbtiBody}>
+            {mbtiPairs.map((pair, i) => <View key={pair[0]} style={s.choices}>{pair.map(name => {
+              const selected = !unknown && letters[i] === name[0];
+              return <Pressable key={name} accessibilityRole="button" accessibilityState={{ selected }}
+                style={[s.chip, s.mbtiOption, selected && s.activeChip]} onPress={() => {
+                  setUnknown(false); setLetters(previous => previous.map((letter, index) => index === i ? name[0] : letter));
+                }}><Text style={[s.chipText, selected && s.activeText]}>{name}</Text></Pressable>;
+            })}</View>)}
+            <Check label="모르겠어요" value={unknown} onChange={setUnknown} />
+          </ScrollView>
+          <View style={s.mbtiFooter}><Button label="완료" disabled={!unknown && letters.join('').length !== 4}
+            onPress={() => { onChange(unknown ? '모르겠어요' : letters.join('')); setOpen(false); }} /></View>
+        </SafeAreaView>
+      </View>
+    </Modal>
   </Field>;
 }
 
@@ -93,7 +124,7 @@ export function AreaSelect({ label, value, inline, onSelect }: { label: string; 
     <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={s.overlay}>
         <Pressable accessibilityRole="button" accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-        <SafeAreaView edges={['bottom']} style={s.areaSheet}>
+        <SafeAreaView edges={profileSheetEdges} style={[s.sheet, s.areaSheet]}>
           <View style={s.sheetHeader}><Text accessibilityRole="header" style={TYPE.heading}>{label}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => setOpen(false)} style={s.option}>
               <Ionicons name="close" size={20} color={c.ink} /></Pressable></View>
@@ -113,9 +144,12 @@ export function AreaSelect({ label, value, inline, onSelect }: { label: string; 
 const s = StyleSheet.create({
   selectButton: { minHeight: 46, paddingHorizontal: SPACE.m, borderWidth: 1, borderColor: c.line, borderRadius: RADIUS.chip,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  selectValue: { ...TYPE.body, color: c.ink }, dropdown: { padding: SPACE.s, borderRadius: RADIUS.chip, backgroundColor: c.fill },
+  selectValue: { ...TYPE.body, color: c.ink },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.32)' },
-  areaSheet: { height: '58%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg, borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
+  sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg, borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
+  areaSheet: { height: '58%' }, mbtiSheet: { maxHeight: '85%' },
+  mbtiBody: { paddingHorizontal: SPACE.l, gap: SPACE.s }, mbtiOption: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
+  mbtiFooter: { flexDirection: 'row', padding: SPACE.l, paddingTop: SPACE.s },
   sheetHeader: { paddingLeft: SPACE.l, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   columns: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   regions: { flex: 1, backgroundColor: c.fill }, districts: { flex: 2 },

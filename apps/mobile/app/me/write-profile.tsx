@@ -2,11 +2,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { AreaSelect, Check, ChoiceField, Choices, DropdownField, Field, Group, Input } from '../../components/ProfileFields';
+import { AreaSelect, Check, ChoiceField, Choices, MbtiField, Field, Group, Input } from '../../components/ProfileFields';
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityOptions, detailLabels, editableProfile, educationKeys, educationLevels, marriageOptions, mbtiOptions, profileIssues, smokingOptions,
+import { activityOptions, detailLabels, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
@@ -86,25 +86,25 @@ export default function WriteProfileScreen() {
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
-            <ChoiceField title="혼인 상태" options={marriageOptions} value={p.marriage} onChange={marriage => update({ marriage })} />
-            {!!p.marriage && (p.marriage !== '결혼 경험 없음' || addingChildInfo || p.children
-              ? <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
-                const children = p.children === v ? '' : v;
-                update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
-              }} /></Field>
-              : smallAction('자녀 정보 추가', () => setAddingChildInfo(true)))}
-            {p.children === '있음' && <>
-              <Field title="자녀와 함께 사나요?"><Choices options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
-                onSelect={v => update({ livesWithChildren: v === p.livesWithChildren ? '' : v })} /></Field>
-              <Field title="직접 양육하나요?"><Choices options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
-                onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
-            </>}
-            <DropdownField title="MBTI" options={mbtiOptions} value={p.mbti} onChange={mbti => update({ mbti })} />
+            <Field title="혼인 상태">
+              <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
+              {!!p.marriage && (p.marriage !== '결혼 경험 없음' || addingChildInfo || p.children
+                ? <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
+                  const children = p.children === v ? '' : v;
+                  update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
+                }} /></Field>
+                : smallAction('자녀 정보 추가', () => setAddingChildInfo(true)))}
+              {p.children === '있음' && <>
+                <Field title="자녀와 함께 사나요?"><Choices options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
+                  onSelect={v => update({ livesWithChildren: v === p.livesWithChildren ? '' : v })} /></Field>
+                <Field title="직접 양육하나요?"><Choices options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
+                  onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
+              </>}
+            </Field>
+            <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
                 update({ details: { ...p.details, educationLevel: { value, visible: level?.value === value && !!level.visible } } })} />
-              {!!level?.value && <Check label="학력 구분을 편지에 공개" value={level.visible} onChange={visible =>
-                update({ details: { ...p.details, educationLevel: { ...level, visible } } })} />}
               {hasEducation && educationKeys.filter(key => {
                 if (key === 'educationLevel') return false;
                 if (level?.value === '고등학교 이하' && (key === 'degree' || key === 'major')) return !!p.details[key]?.value;

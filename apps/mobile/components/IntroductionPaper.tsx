@@ -19,7 +19,7 @@ export function IntroductionPaper({ photo, photoTitle, age, children }: { photo:
 
 const s = StyleSheet.create({
   paper: { backgroundColor: c.bg, paddingTop: SPACE.l, gap: SPACE.l },
-  editorSpacing: { paddingTop: SPACE.xl, gap: SPACE.xl },
+  editorSpacing: { paddingTop: SPACE.xl + SPACE.s, gap: SPACE.xl + SPACE.s },
   photo: { gap: SPACE.s },
   meta: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: SPACE.s },
   label: { ...TYPE.heading, color: c.ink }, age: { ...TYPE.supporting, color: c.sub },

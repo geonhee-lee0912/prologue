@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
 import { ProfilePhotoGrid } from './ProfilePhotoGrid';
+import { profileSheetEdges } from './profile-sheet-insets';
 import { profilePhotoLimit, reorderProfilePhotos } from '../domain/signup-profile';
 
 export function ProfilePhotos({ photos, onChange }: { photos: string[]; onChange: (photos: string[]) => void }) {
@@ -48,7 +49,7 @@ export function ProfilePhotos({ photos, onChange }: { photos: string[]; onChange
     <Modal visible={editing !== null} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
       <View style={s.overlay}>
         <Pressable accessibilityLabel="닫기" accessibilityRole="button" onPress={() => setEditing(null)} style={StyleSheet.absoluteFill} />
-        {editing !== null && <SafeAreaView edges={['bottom']} style={s.sheet}>
+        {editing !== null && <SafeAreaView edges={profileSheetEdges} style={s.sheet}>
           {editing !== photos[0] && <Pressable accessibilityRole="button" style={s.action} onPress={() => {
             onChange([editing, ...photos.filter(uri => uri !== editing)]); setEditing(null);
           }}><Text style={s.label}>대표로 지정</Text></Pressable>}
@@ -71,7 +72,7 @@ const s = StyleSheet.create({
   label: { ...TYPE.label, color: c.ink }, hint: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
   sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg,
-    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, paddingHorizontal: SPACE.l, paddingTop: SPACE.xs, paddingBottom: SPACE.s },
+    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, paddingHorizontal: SPACE.l, paddingBottom: SPACE.s },
   action: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   lastAction: { borderBottomWidth: 0 },
 });
