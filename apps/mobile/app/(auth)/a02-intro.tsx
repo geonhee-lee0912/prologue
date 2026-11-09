@@ -6,6 +6,7 @@ import { Text } from '../../components/AppText';
 import { Button, Screen } from '../../components/ui';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
+import { useAppStore } from '../../state/app-store';
 
 // Approved copy and artwork from the reviewed onboarding screens.
 const PAGES = [
@@ -95,7 +96,10 @@ export default function A02Intro() {
     };
   }, [width, reduceMotion]);
 
-  const start = () => router.push({ pathname: '/a03-login', params: { mode: 'signup' } });
+  const start = () => {
+    useAppStore.getState().setDraftSensitiveConsent({ chat: false, profileReligion: false });
+    router.push({ pathname: '/a03-login', params: { mode: 'signup' } });
+  };
   const next = () => {
     const index = Math.min(PAGES.length - 1, pageRef.current + 1);
     scroll.current?.scrollTo({ x: index * width, animated: !reduceMotion });

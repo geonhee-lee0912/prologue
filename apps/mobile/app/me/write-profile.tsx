@@ -28,6 +28,7 @@ export default function WriteProfileScreen() {
   const router = useRouter();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const saved = useAppStore(s => s.signupProfile);
+  const canStoreReligion = useAppStore(s => s.sensitiveConsent.profileReligion);
   const isSignup = mode !== 'edit' || !saved;
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
@@ -104,14 +105,10 @@ export default function WriteProfileScreen() {
               </>}
             </Field>
             <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
-            <Field title="종교">
-              <Text style={s.copy}>원할 때만 등록해요. 동의를 해제하고 저장하면 등록한 종교가 지워져요.</Text>
-              <Check label="종교 정보를 내 프로필에 저장하는 데 동의해요" value={!!p.religion}
-                onChange={consented => update({ religion: consented ? { value: '', visible: false } : null })} />
-              {p.religion && <Choices options={religionOptions} selected={p.religion.value} onSelect={value =>
-                  update({ religion: { value, visible: p.religion?.value === value && p.religion.visible } })} />
-              }
-            </Field>
+            {canStoreReligion && <Field title="종교">
+              <Choices options={religionOptions} selected={p.religion?.value ?? ''} onSelect={value =>
+                update({ religion: p.religion?.value === value ? null : { value, visible: false } })} />
+            </Field>}
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
                 update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />

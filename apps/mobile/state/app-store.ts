@@ -13,7 +13,14 @@ function ctx(): A.Ctx {
   return { now: new Date(), newId: () => `local-${Date.now().toString(36)}-${(seq += 1)}` };
 }
 
+type SensitiveConsent = { chat: boolean; profileReligion: boolean };
+const initialConsent: SensitiveConsent = { chat: false, profileReligion: false };
+
 export interface AppStore extends AppState {
+  sensitiveConsent: SensitiveConsent;
+  draftSensitiveConsent: SensitiveConsent;
+  setDraftSensitiveConsent: (consent: SensitiveConsent) => void;
+  setSensitiveConsent: (consent: SensitiveConsent) => void;
   signupProfile: SignupProfile | null;
   saveSignupProfile: (profile: SignupProfile) => void;
   scenario: ScenarioKey;
@@ -43,14 +50,28 @@ export const useAppStore = create<AppStore>()((set) => ({
   ...SCENARIOS[INITIAL](new Date()),
   scenario: INITIAL,
   signupProfile: null,
-  saveSignupProfile: (profile) => set((s) => ({
-    signupProfile: profile,
-    me: {
-      ...s.me, area: profile.area, badges: [], allowedConditions: letterDetails(profile),
-      practical: [activityLine(profile), ...introductionFacts(profile)],
-    },
-  })),
-  loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key, signupProfile: null }),
+  sensitiveConsent: initialConsent,
+  draftSensitiveConsent: initialConsent,
+  setDraftSensitiveConsent: (consent) => set({ draftSensitiveConsent: consent }),
+  setSensitiveConsent: (consent) => set((s) => {
+    if (consent.profileReligion || !s.signupProfile?.religion) return { sensitiveConsent: consent };
+    const profile = { ...s.signupProfile, religion: null };
+    return { sensitiveConsent: consent, signupProfile: profile, me: { ...s.me, allowedConditions: letterDetails(profile) } };
+  }),
+  saveSignupProfile: (input) => set((s) => {
+    const religion = s.sensitiveConsent.profileReligion && input.religion?.value
+      ? { value: input.religion.value, visible: false } : null;
+    const profile = { ...input, religion };
+    return {
+      signupProfile: profile,
+      me: {
+        ...s.me, area: profile.area, badges: [], allowedConditions: letterDetails(profile),
+        practical: [activityLine(profile), ...introductionFacts(profile)],
+      },
+    };
+  }),
+  loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key, signupProfile: null,
+    sensitiveConsent: initialConsent, draftSensitiveConsent: initialConsent }),
   beginSession: () => set((s) => A.beginSession(s, ctx())),
   startFirstRun: () => set((s) => A.startFirstRun(s, ctx())),
   sendToGalpi: (text, opts) => set((s) => A.sendToGalpi(s, text, ctx(), opts)),
