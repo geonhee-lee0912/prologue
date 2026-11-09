@@ -72,7 +72,7 @@ const s = StyleSheet.create({
   label: { ...TYPE.label, color: c.ink }, hint: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
   sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg,
-    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, paddingHorizontal: SPACE.l, paddingBottom: SPACE.s },
+    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, paddingHorizontal: SPACE.l, paddingVertical: SPACE.s },
   action: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   lastAction: { borderBottomWidth: 0 },
 });

@@ -146,7 +146,7 @@ const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   selectValue: { ...TYPE.body, color: c.ink },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.32)' },
-  sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg, borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
+  sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg, paddingTop: SPACE.s, borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
   areaSheet: { height: '58%' }, mbtiSheet: { maxHeight: '85%' },
   mbtiBody: { paddingHorizontal: SPACE.l, gap: SPACE.s }, mbtiOption: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   mbtiFooter: { flexDirection: 'row', padding: SPACE.l, paddingTop: SPACE.s },

@@ -37,7 +37,6 @@ export default function WriteProfileScreen() {
   const level = p.details.educationLevel;
   const hasEducation = educationKeys.some(key => p.details[key]?.value);
   const [emailTouched, setEmailTouched] = useState(false);
-  const [addingChildInfo, setAddingChildInfo] = useState(Boolean(p.children));
   const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(() => detailKeys.filter(key => p.details[key]));
   const issues = profileIssues(p);
   function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
@@ -88,12 +87,12 @@ export default function WriteProfileScreen() {
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
-              {!!p.marriage && (p.marriage !== '결혼 경험 없음' || addingChildInfo || p.children
-                ? <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
+              {!!p.marriage && (p.marriage !== '결혼 경험 없음' || !!p.children) && (
+                <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
                   const children = p.children === v ? '' : v;
                   update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
                 }} /></Field>
-                : smallAction('자녀 정보 추가', () => setAddingChildInfo(true)))}
+              )}
               {p.children === '있음' && <>
                 <Field title="자녀와 함께 사나요?"><Choices options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
                   onSelect={v => update({ livesWithChildren: v === p.livesWithChildren ? '' : v })} /></Field>
