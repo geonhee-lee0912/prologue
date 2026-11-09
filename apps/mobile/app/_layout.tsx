@@ -15,6 +15,14 @@ export default function RootLayout() {
   useEffect(installScrollIndicators, []);
 
   useEffect(() => {
+    if (__DEV__ && Platform.OS === 'web' && window.name === 'prologue-device-frame'
+      && new URLSearchParams(window.location.search).get('preview') === 'saved-profile') {
+      const store = useAppStore.getState();
+      if (!store.signupProfile) {
+        const { savedProfilePreview } = require('../mock/saved-profile-preview') as typeof import('../mock/saved-profile-preview');
+        store.saveSignupProfile(savedProfilePreview());
+      }
+    }
     beginSession();
   }, [beginSession]);
 
