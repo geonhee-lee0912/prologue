@@ -59,11 +59,11 @@ export const useAppStore = create<AppStore>()((set) => ({
   saveSignupProfile: (input, confirmedReligion = null) => set((s) => {
     const religion = confirmedReligion && religionOptions.includes(confirmedReligion)
       ? { value: confirmedReligion, visible: false } : null;
-    const profile = { ...input, religion };
+    const profile = { ...input, selfIntroduction: input.selfIntroduction?.trim() ?? '', religion };
     return {
       signupProfile: profile,
       me: {
-        ...s.me, area: profile.area, badges: [], allowedConditions: letterDetails(profile),
+        ...s.me, area: profile.area, selfIntroduction: profile.selfIntroduction, badges: [], allowedConditions: letterDetails(profile),
         practical: [activityLine(profile), ...introductionFacts(profile)],
       },
     };

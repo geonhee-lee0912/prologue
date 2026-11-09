@@ -40,6 +40,7 @@ export interface StoryCandidate {
 /** 고른 후보에게서만 열리는 편지 본문 */
 export interface LetterProfile {
   name: string;
+  selfIntroduction?: string;
   /** mock 은 null → 자리표시 */
   photoUri: string | null;
   age: number;
@@ -152,6 +153,7 @@ export interface Keepsake {
 
 /** 내 편지 미리보기에 쓰는 내 정보 */
 export interface MyProfile {
+  selfIntroduction?: string;
   age: number;
   area: string;
   practical: string[];

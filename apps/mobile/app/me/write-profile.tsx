@@ -71,6 +71,12 @@ export default function WriteProfileScreen() {
       <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
         <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
+          <View style={s.introSection}>
+            <Text accessibilityRole="header" style={s.sectionTitle}>내 소개</Text>
+            <Input accessibilityLabel="내 소개" multiline textAlignVertical="top" style={s.introInput}
+              placeholder="소개 편지에 담고 싶은 이야기를 적어 주세요"
+              value={p.selfIntroduction ?? ''} onChangeText={selfIntroduction => update({ selfIntroduction })} />
+          </View>
           <Text accessibilityRole="header" style={s.sectionTitle}>내 기본 정보</Text>
           <View style={s.basicFields}>
             <Field title="현재 활동">
@@ -87,10 +93,11 @@ export default function WriteProfileScreen() {
               </View>
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
-            <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
-            <ChoiceField title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
+            <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
             <ChoiceField title="연애를 시작할 때, 어떤 흐름이 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
               onChange={relationshipPace => update({ relationshipPace })} />
+            <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
+            <ChoiceField title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
               {!!p.marriage && (p.marriage !== '결혼 경험 없음' || !!p.children) && (
@@ -106,8 +113,6 @@ export default function WriteProfileScreen() {
                   onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
               </>}
             </Field>
-            <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
-            <ReligionField value={religion} onSave={isSignup ? setSignupReligion : saveExistingReligion} />
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
                 update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />
@@ -117,6 +122,7 @@ export default function WriteProfileScreen() {
                 return true;
               }).map(sharedDetail)}
             </Field>
+            <ReligionField value={religion} onSave={isSignup ? setSignupReligion : saveExistingReligion} />
           </View>
         </IntroductionPaper>
         {!isSignup && <>
@@ -195,6 +201,8 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
   sectionTitle: { ...TYPE.heading, color: c.ink, marginBottom: SPACE.m },
+  introSection: { marginBottom: SPACE.xl + SPACE.xs },
+  introInput: { minHeight: 88, paddingVertical: SPACE.m },
   basicFields: { gap: SPACE.xl },
   height: { width: 96 },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },

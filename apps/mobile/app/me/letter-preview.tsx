@@ -39,6 +39,7 @@ export default function LetterPreviewScreen() {
         {saved ? <IntroductionPaper age={me.age} photo={<View style={styles.cover}>
           <Photo uri={saved.photos[0]} name="나" width={152} height={152} rounded={16} />
         </View>}>
+          {!!saved.selfIntroduction && <Text style={[TYPE.body, { color: t.ink, marginBottom: SPACE.m }]}>{saved.selfIntroduction}</Text>}
           <Text style={TYPE.body}>{activityLine(saved)}</Text>
           <Text style={TYPE.supporting}>{saved.area}</Text>
           <Text style={[TYPE.supporting, { color: t.sub }]}>{introductionFacts(saved).join(' · ')}</Text>

@@ -42,6 +42,7 @@ export type Detail = { value: string; visible: boolean };
 
 export interface SignupProfile {
   photos: string[];
+  selfIntroduction?: string;
   area: string;
   email: string;
   mbti: string;
@@ -71,7 +72,7 @@ export interface SignupProfile {
 }
 
 export const emptyProfile: SignupProfile = {
-  photos: [], area: '', email: '', mbti: '', politicalView: null, height: '', activity: '', field: '', marriage: '',
+  photos: [], selfIntroduction: '', area: '', email: '', mbti: '', politicalView: null, height: '', activity: '', field: '', marriage: '',
   smoking: '', drinking: '', relationshipPace: '', religion: null, hobbies: [], hobbyNote: '', showHobbies: false, children: '',
   livesWithChildren: '', raisesChildren: '', meetingAreas: [], longDistance: '',
   activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',

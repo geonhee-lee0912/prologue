@@ -27,6 +27,7 @@ export function LetterView({
     <View style={[styles.paper, { backgroundColor: t.bg }]}>
       {showPhoto ? <Photo uri={profile.photoUri} name={profile.name} height={240} /> : null}
       <Text style={[styles.name, { color: t.ink }]}>{profile.name} 님</Text>
+      {!!profile.selfIntroduction && <Text style={[TYPE.body, { color: t.ink }]}>{profile.selfIntroduction}</Text>}
       <View style={styles.chips}>
         {chips.map((c) => (
           <Text key={c} style={[styles.chip, { backgroundColor: t.fill, color: t.ink }]}>
