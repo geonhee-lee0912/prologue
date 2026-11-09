@@ -1,5 +1,5 @@
 /**
- * @screen 친구 탭 — 내 프로필 → 중요한 일 카드 → 친구·소식.
+ * @screen 친구 탭 — 내 프로필 → 배너 → 중요한 일(있을 때) → 친구·소식.
  * 사람은 이 화면에 들어오지 않는다(하드룰 1). "친구 추가"가 없다.
  */
 import { useRouter } from 'expo-router';
@@ -22,6 +22,8 @@ export default function FriendsTab() {
   const state = useAppStore();
   const now = new Date();
   const { primary, secondary } = selectHome(state, now);
+  const events = [primary, secondary].filter((event): event is HomeEvent =>
+    !!event?.card && (event.kind !== 'interviewResume' || state.interview.step > 0));
   const introduction = state.signupProfile?.selfIntroduction?.trim();
 
   const openEvent = (event: HomeEvent) => {
@@ -34,7 +36,7 @@ export default function FriendsTab() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <TabTitle title="친구" />
 
-        <View style={[styles.me, { borderBottomColor: t.line }]}>
+        <View style={styles.me}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${state.userName}, 내 소개 프로필 보기`}
@@ -55,8 +57,10 @@ export default function FriendsTab() {
           </View>
         </View>
 
-        {primary.card ? <EventCard card={primary.card} size="large" onPress={() => openEvent(primary)} /> : null}
-        {secondary?.card ? <EventCard card={secondary.card} size="small" onPress={() => openEvent(secondary)} /> : null}
+        <View style={[styles.banner, { backgroundColor: t.fill }]} />
+        {events.map((event, index) => event.card && (
+          <EventCard key={event.kind} card={event.card} size={index === 0 ? 'large' : 'small'} onPress={() => openEvent(event)} />
+        ))}
 
         <View accessibilityRole="tablist" style={styles.tabs}>
           {(['친구', '소식'] as const).map((tab) => (
@@ -69,21 +73,22 @@ export default function FriendsTab() {
         </View>
         {section === '친구' ? <>
           <View style={styles.friend}>
-            <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 열기" onPress={() => router.push('/galpi/profile')}>
-              <GalpiAvatar size={46} />
+            <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 열기" onPress={() => router.push('/galpi/profile')}
+              style={[styles.galpiFrame, { borderColor: t.line }]}>
+              <GalpiAvatar size={44} radius={11} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="갈피와 대화하기" onPress={() => router.push('/galpi/chat')} style={styles.friendContent}>
               <Text style={[styles.friendName, { color: t.ink }]}>갈피</Text>
               <Text style={[styles.friendStatus, { color: t.sub }]}>나를 알아가며 소개팅을 주선하는 AI 친구</Text>
             </Pressable>
           </View>
-          <View style={styles.friend} accessible accessibilityLabel="아직 공개되지 않은 친구">
+          <View style={styles.friend} accessible accessibilityLabel="새 친구, 곧 만나요">
             <View style={[styles.unknownAvatar, { backgroundColor: t.fill }]}>
               <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>
             </View>
             <View style={styles.friendContent}>
               <Text style={[styles.friendName, { color: t.ink }]}>?</Text>
-              <Text style={[styles.friendStatus, { color: t.sub }]}>?</Text>
+              <Text style={[styles.friendStatus, { color: t.sub }]}>곧 만나요</Text>
             </View>
           </View>
         </> : <Text style={[styles.empty, { color: t.sub }]}>아직 소식이 없어요.</Text>}
@@ -99,10 +104,11 @@ const styles = StyleSheet.create({
   me: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
     marginHorizontal: SPACE.l, paddingVertical: SPACE.l, marginBottom: SPACE.m,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
   photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
+  banner: { height: 64, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   editByIntro: { marginTop: SPACE.xl },
   meSub: { ...TYPE.supporting, marginTop: 2 },
   tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: SPACE.l, marginVertical: SPACE.m },
