@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type TextInputProps } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, type TextInputProps } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { areaLabel, profileAreas } from '../domain/profile-areas';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
 
@@ -49,6 +51,23 @@ export function ChoiceField({ title, options, value, onChange }: { title: string
   return <Field title={title}><Choices options={options} selected={value} onSelect={onChange} /></Field>;
 }
 
+function SelectButton({ label, text, open, onPress }: { label: string; text: string; open: boolean; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label + ', ' + text} accessibilityState={{ expanded: open }}
+    style={s.selectButton} onPress={onPress}>
+    <Text style={s.selectValue}>{text}</Text>
+    <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={c.sub} />
+  </Pressable>;
+}
+
+export function DropdownField({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return <Field title={title}>
+    <SelectButton label={title} text={value || '선택해 주세요'} open={open} onPress={() => setOpen(!open)} />
+    {open && <View style={s.dropdown}><Choices options={options} selected={value}
+      onSelect={option => { onChange(option); setOpen(false); }} /></View>}
+  </Field>;
+}
+
 export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: value }} onPress={() => onChange(!value)} style={s.check}>
     <Ionicons name={value ? 'checkbox' : 'square-outline'} size={19} color={value ? c.mark : c.sub} />
@@ -56,26 +75,51 @@ export function Check({ label, value, onChange }: { label: string; value: boolea
   </Pressable>;
 }
 
-/** 추천 지역을 탭하거나 목록에 없는 시·군·구를 검색어 그대로 선택한다. */
 export function AreaSelect({ label, value, inline, onSelect }: { label: string; value?: string; inline?: boolean; onSelect: (v: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const term = (inline ? value ?? '' : query).trim();
-  const options = ['서울 강남구', '서울 마포구', '경기 수원시', '인천 연수구', '부산 해운대구'].filter(area => area.includes(term));
-  if (inline) return <Field title={label}>
-    <Input accessibilityLabel={label} placeholder="시·군·구 입력" value={value} maxLength={32} onChangeText={onSelect} />
-    {!!term && !options.includes(term) && <Choices options={options} selected={value ?? ''} onSelect={onSelect} />}
-  </Field>;
-  if (term && !options.includes(term)) options.push(term);
-  function choose(area: string) { onSelect(area); setQuery(''); setOpen(false); }
-  return <View style={s.group}>
-    <ProfileRow title={label} summary={value} expanded={open} onPress={() => setOpen(!open)} />
-    {open && <View style={s.editor}><Input accessibilityLabel={label + ' 검색'} placeholder="시·군·구 입력" value={query} maxLength={32} onChangeText={setQuery} />
-      <Choices options={options} selected={value || ''} onSelect={choose} /></View>}
+  const regions = Object.keys(profileAreas);
+  const [region, setRegion] = useState(regions[0]);
+  function start() {
+    setRegion(regions.find(item => value?.startsWith(item)) ?? regions[0]);
+    setOpen(true);
+  }
+  function item(text: string, selected: boolean, onPress: () => void) {
+    return <Pressable key={text} accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
+      style={[s.option, selected && s.selectedOption]}><Text style={selected ? s.label : s.meta}>{text}</Text></Pressable>;
+  }
+  return <View style={s.field}>
+    {inline && <Text style={s.label}>{label}</Text>}
+    <SelectButton label={label} text={value || (inline ? '지역 선택' : label)} open={open} onPress={start} />
+    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <View style={s.overlay}>
+        <Pressable accessibilityRole="button" accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+        <SafeAreaView edges={['bottom']} style={s.areaSheet}>
+          <View style={s.sheetHeader}><Text accessibilityRole="header" style={TYPE.heading}>{label}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={() => setOpen(false)} style={s.option}>
+              <Ionicons name="close" size={20} color={c.ink} /></Pressable></View>
+          <View style={s.columns}>
+            <ScrollView style={s.regions}>{regions.map(name => item(name, name === region, () => setRegion(name)))}</ScrollView>
+            <ScrollView key={region} style={s.districts}>{profileAreas[region].split(' ').map(name => {
+              const area = areaLabel(region, name);
+              return item(name, value === area, () => { onSelect(area); setOpen(false); });
+            })}</ScrollView>
+          </View>
+        </SafeAreaView>
+      </View>
+    </Modal>
   </View>;
 }
 
 const s = StyleSheet.create({
+  selectButton: { minHeight: 46, paddingHorizontal: SPACE.m, borderWidth: 1, borderColor: c.line, borderRadius: RADIUS.chip,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  selectValue: { ...TYPE.body, color: c.ink }, dropdown: { padding: SPACE.s, borderRadius: RADIUS.chip, backgroundColor: c.fill },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.32)' },
+  areaSheet: { height: '58%', width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg, borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card },
+  sheetHeader: { paddingLeft: SPACE.l, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  columns: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+  regions: { flex: 1, backgroundColor: c.fill }, districts: { flex: 2 },
+  option: { minHeight: 44, paddingHorizontal: SPACE.l, justifyContent: 'center' }, selectedOption: { backgroundColor: c.bg, borderLeftWidth: 2, borderColor: c.mark },
   row: { flexDirection: 'row', gap: SPACE.l, alignItems: 'center', minHeight: 52, paddingVertical: SPACE.m },
   rowText: { flex: 1, gap: SPACE.xs }, editor: { gap: SPACE.m, paddingBottom: SPACE.l },
   group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },

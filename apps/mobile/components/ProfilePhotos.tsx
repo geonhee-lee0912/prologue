@@ -59,7 +59,7 @@ export function ProfilePhotos({ photos, onChange }: { photos: string[]; onChange
           <Pressable accessibilityRole="button" style={s.action} onPress={() => {
             onChange(photos.filter(uri => uri !== editing)); setEditing(null);
           }}><Text style={[s.label, { color: c.danger }]}>삭제</Text></Pressable>
-          <Pressable accessibilityRole="button" style={s.action} onPress={() => setEditing(null)}><Text style={s.label}>취소</Text></Pressable>
+          <Pressable accessibilityRole="button" style={[s.action, s.lastAction]} onPress={() => setEditing(null)}><Text style={s.label}>취소</Text></Pressable>
         </SafeAreaView>}
       </View>
     </Modal>
@@ -71,6 +71,7 @@ const s = StyleSheet.create({
   label: { ...TYPE.label, color: c.ink }, hint: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
   sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg,
-    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, padding: SPACE.m },
-  action: { minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, paddingHorizontal: SPACE.l, paddingTop: SPACE.xs, paddingBottom: SPACE.s },
+  action: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+  lastAction: { borderBottomWidth: 0 },
 });

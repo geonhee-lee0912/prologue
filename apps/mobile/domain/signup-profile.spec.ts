@@ -31,7 +31,7 @@ describe('홈 진입 전 프로필', () => {
     expect(activityLine(editableProfile(saved))).toBe('직장인 · 초등학생을 가르쳐요');
   });
 
-  it('최소 프로필의 공개 사실에는 선호, 비공개 키, 계정 정보가 없다', () => {
+  it('생활 정보에는 상대 선호와 계정 정보가 없다', () => {
     expect(introductionFacts({ ...complete, longDistance: '어려워요', email: 'me@example.org' }))
       .toEqual(['비흡연', '결혼 경험 없음']);
   });
@@ -52,7 +52,7 @@ describe('홈 진입 전 프로필', () => {
   it('이메일과 MBTI는 입력해도 자동으로 편지에 실리지 않는다', () => {
     const profile = { ...complete, email: 'profile@example.org', mbti: 'INFP' };
     expect(profileIssues(profile)).toEqual([]);
-    expect(letterDetails(profile)).toEqual([]);
+    expect(letterDetails(profile)).toEqual(['170.5cm']);
     expect(profileIssues({ ...profile, email: 'invalid', mbti: 'XXXX' })).toEqual(['이메일', 'MBTI']);
   });
 
@@ -61,22 +61,29 @@ describe('홈 진입 전 프로필', () => {
       school: { value: '예시 학교', visible: false }, major: { value: '디자인', visible: true },
     } };
     expect(profileIssues(profile)).toEqual([]);
-    expect(letterDetails(profile)).toEqual(['전공 · 디자인']);
+    expect(letterDetails(profile)).toEqual(['전공 · 디자인', '170.5cm']);
   });
 
   it('정치 성향은 등록과 편지 공개를 모두 선택한 경우에만 담긴다', () => {
     const value = '직접 작성한 설명';
-    expect(letterDetails({ ...complete, politicalView: { value, visible: false } })).toEqual([]);
-    expect(letterDetails({ ...complete, politicalView: { value, visible: true } })).toEqual(['정치 성향 · ' + value]);
-    expect(letterDetails({ ...complete, politicalView: null })).toEqual([]);
+    expect(letterDetails({ ...complete, politicalView: { value, visible: false } })).not.toContain('정치 성향 · ' + value);
+    expect(letterDetails({ ...complete, politicalView: { value, visible: true } })).toContain('정치 성향 · ' + value);
+    expect(letterDetails({ ...complete, politicalView: null })).toEqual(['170.5cm']);
   });
 
-  it('키와 추가 정보는 편지에 공개한 항목만 담긴다', () => {
+  it('키는 모든 프로필에 표시하고 추가 정보는 공개한 항목만 담는다', () => {
     const profile = {
       ...complete, details: { company: { value: '회사', visible: false } },
       activities: [{ value: '작곡', visible: true }], hobbies: ['독서'], hobbyNote: '여행 에세이',
     };
-    expect(letterDetails(profile)).toEqual(['작곡']);
-    expect(letterDetails({ ...profile, showHeight: true, showHobbies: true })).toContain('170.5cm');
+    const legacy = { ...profile, showHeight: false };
+    expect(letterDetails(legacy)).toEqual(['170.5cm', '작곡']);
+  });
+
+  it('이전 혼인 상태는 다시 선택하고 학력 구분만 골라도 저장할 수 있다', () => {
+    const draft = editableProfile({ ...complete, marriage: '현재 혼인 중', details: { educationLevel: { value: '대학교', visible: false } } });
+    expect(draft.marriage).toBe('');
+    expect(profileIssues(draft)).toEqual(['혼인 상태']);
+    expect(letterDetails(draft)).toEqual(['170.5cm']);
   });
 });

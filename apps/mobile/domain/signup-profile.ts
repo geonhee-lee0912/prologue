@@ -1,4 +1,4 @@
-export const marriageOptions = ['결혼 경험 없음', '이혼', '사별', '현재 혼인 중'];
+export const marriageOptions = ['결혼 경험 없음', '이혼', '사별'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
 export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'];
 export const profilePhotoLimit = 3;
@@ -13,9 +13,10 @@ export const mbtiOptions = [
   'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
   'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ', '모르겠어요',
 ];
-export const educationKeys = ['school', 'major', 'degree', 'enrollment'] as const;
+export const educationLevels = ['고등학교 이하', '전문대학', '대학교', '대학원', '기타'];
+export const educationKeys = ['educationLevel', 'school', 'major', 'degree', 'enrollment'] as const;
 export const detailLabels = {
-  body: '체형', company: '회사명', position: '직급', school: '학교명', major: '전공',
+  body: '체형', company: '회사명', position: '직급', educationLevel: '학력 구분', school: '학교명', major: '전공',
   degree: '학위', enrollment: '재학·졸업 상태', salary: '계약 연봉 구간', annualIncome: '실제 연간 소득 구간·해당 연도',
   household: '현재 생활 형태', housing: '주거 보유·계약 형태', strength: '강점·경험',
 } as const;
@@ -29,7 +30,6 @@ export interface SignupProfile {
   mbti: string;
   politicalView: Detail | null;
   height: string;
-  showHeight: boolean;
   activity: string;
   field?: string;
   marriage: string;
@@ -52,7 +52,7 @@ export interface SignupProfile {
 }
 
 export const emptyProfile: SignupProfile = {
-  photos: [], area: '', email: '', mbti: '', politicalView: null, height: '', showHeight: false, activity: '', field: '', marriage: '',
+  photos: [], area: '', email: '', mbti: '', politicalView: null, height: '', activity: '', field: '', marriage: '',
   smoking: '', drinking: '', hobbies: [], hobbyNote: '', showHobbies: false, children: '',
   livesWithChildren: '', raisesChildren: '', meetingAreas: [], longDistance: '',
   activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',
@@ -64,6 +64,7 @@ export function activityLine(p: SignupProfile) {
 
 export function editableProfile(saved?: SignupProfile | null): SignupProfile {
   const profile = { ...emptyProfile, ...saved };
+  if (!marriageOptions.includes(profile.marriage)) profile.marriage = '';
   if (profile.activity && !activityOptions.includes(profile.activity)) {
     return { ...profile, activity: '', field: activityLine(profile) };
   }
@@ -91,7 +92,7 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
   if (!activityOptions.includes(p.activity)) issues.push('현재 활동');
   if (!p.smoking) issues.push('흡연 여부');
-  if (!p.marriage) issues.push('혼인 상태');
+  if (!marriageOptions.includes(p.marriage)) issues.push('혼인 상태');
   if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');
   if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');
   if (p.children === '있음' && !p.raisesChildren) issues.push('직접 양육 여부');
@@ -104,7 +105,7 @@ export function letterDetails(p: SignupProfile): string[] {
     const item = p.details[key];
     return item?.visible && item.value.trim() ? [detailLabels[key] + ' · ' + item.value.trim()] : [];
   });
-  if (p.showHeight) details.push(p.height + 'cm');
+  if (p.height.trim()) details.push(p.height.trim() + 'cm');
   if (p.politicalView?.visible && p.politicalView.value.trim()) {
     details.push('정치 성향 · ' + p.politicalView.value.trim());
   }

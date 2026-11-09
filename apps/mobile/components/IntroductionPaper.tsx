@@ -22,6 +22,6 @@ const s = StyleSheet.create({
   editorSpacing: { paddingTop: SPACE.xl, gap: SPACE.xl },
   photo: { gap: SPACE.s },
   meta: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: SPACE.s },
-  label: { ...TYPE.label, color: c.ink }, age: { ...TYPE.supporting, color: c.sub },
+  label: { ...TYPE.heading, color: c.ink }, age: { ...TYPE.supporting, color: c.sub },
   content: { gap: SPACE.xs },
 });

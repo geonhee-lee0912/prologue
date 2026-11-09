@@ -2,16 +2,22 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { AreaSelect, Check, ChoiceField, Choices, Field, Group, Input } from '../../components/ProfileFields';
+import { AreaSelect, Check, ChoiceField, Choices, DropdownField, Field, Group, Input } from '../../components/ProfileFields';
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityOptions, detailLabels, editableProfile, educationKeys, marriageOptions, mbtiOptions, profileIssues, smokingOptions,
+import { activityOptions, detailLabels, editableProfile, educationKeys, educationLevels, marriageOptions, mbtiOptions, profileIssues, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
 
 const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
+const activityPrompts: Record<string, [string, string]> = {
+  직장인: ['직무', '예: 서비스 기획'], 자영업: ['사업 분야', '예: 카페 운영'],
+  프리랜서: ['활동 분야', '예: 일러스트'], 학생: ['공부하는 분야', '예: 산업 디자인'],
+  '구직 중': ['관심 직무', '예: 콘텐츠 기획'], '휴식 중': ['요즘 하는 활동', '예: 자격증 공부'],
+  기타: ['활동 분야', '예: 창작 활동'],
+};
 const detailKeys = (Object.keys(detailLabels) as DetailKey[]).filter(key => !educationKeys.some(education => education === key));
 
 function toggle(list: string[], item: string) {
@@ -26,11 +32,20 @@ export default function WriteProfileScreen() {
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
   const [p, setProfile] = useState<SignupProfile>(() => editableProfile(saved));
+  const [activityDrafts, setActivityDrafts] = useState<Record<string, string>>({});
+  const prompt = activityPrompts[p.activity];
+  const level = p.details.educationLevel;
+  const hasEducation = educationKeys.some(key => p.details[key]?.value);
   const [emailTouched, setEmailTouched] = useState(false);
   const [addingChildInfo, setAddingChildInfo] = useState(Boolean(p.children));
   const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(() => detailKeys.filter(key => p.details[key]));
   const issues = profileIssues(p);
   function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
+  function chooseActivity(activity: string) {
+    if (activity === p.activity) return;
+    setActivityDrafts(previous => ({ ...previous, [p.activity]: p.field ?? '' }));
+    update({ activity, field: activityDrafts[activity] ?? (p.activity ? '' : p.field) });
+  }
   function finish() {
     if (issues.length) return;
     save({ ...p, field: p.field?.trim(), area: p.area.trim(), email: p.email.trim() });
@@ -56,22 +71,22 @@ export default function WriteProfileScreen() {
         <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
           <Text accessibilityRole="header" style={s.sectionTitle}>내 기본 정보</Text>
           <View style={s.basicFields}>
-            <ChoiceField title="현재 활동" options={activityOptions} value={p.activity} onChange={activity => update({ activity })} />
-            <Field title="직무·분야">
-              <Input accessibilityLabel="직무·분야" placeholder="예: 서비스 기획, 디자인" maxLength={100}
-                value={p.field ?? ''} onChangeText={field => update({ field })} />
+            <Field title="현재 활동">
+              <Choices options={activityOptions} selected={p.activity} onSelect={chooseActivity} />
+              {prompt && <Field title={prompt[0]}>
+                <Input accessibilityLabel={prompt[0]} placeholder={prompt[1]} maxLength={100}
+                  value={p.field ?? ''} onChangeText={field => update({ field })} />
+              </Field>}
             </Field>
             <Field title="키">
               <View style={s.line}>
                 <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
                   placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text>
               </View>
-              <Check label="키를 소개 편지에 공개" value={p.showHeight} onChange={showHeight => update({ showHeight })} />
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
             <ChoiceField title="혼인 상태" options={marriageOptions} value={p.marriage} onChange={marriage => update({ marriage })} />
-            {p.marriage === '현재 혼인 중' && <Text style={s.copy}>새로운 소개는 혼인 관계가 종료된 뒤 받을 수 있어요.</Text>}
             {!!p.marriage && (p.marriage !== '결혼 경험 없음' || addingChildInfo || p.children
               ? <Field title="자녀 여부"><Choices options={['있음', '없음']} selected={p.children} onSelect={v => {
                 const children = p.children === v ? '' : v;
@@ -84,10 +99,17 @@ export default function WriteProfileScreen() {
               <Field title="직접 양육하나요?"><Choices options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
                 onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
             </>}
-            <ChoiceField title="MBTI" options={mbtiOptions} value={p.mbti} onChange={mbti => update({ mbti })} />
+            <DropdownField title="MBTI" options={mbtiOptions} value={p.mbti} onChange={mbti => update({ mbti })} />
             <Field title="학력">
-              <Text style={s.copy}>한 가지 이상 적어 주세요. 편지에 담을 내용은 직접 고를 수 있어요.</Text>
-              {educationKeys.map(sharedDetail)}
+              <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
+                update({ details: { ...p.details, educationLevel: { value, visible: level?.value === value && !!level.visible } } })} />
+              {!!level?.value && <Check label="학력 구분을 편지에 공개" value={level.visible} onChange={visible =>
+                update({ details: { ...p.details, educationLevel: { ...level, visible } } })} />}
+              {hasEducation && educationKeys.filter(key => {
+                if (key === 'educationLevel') return false;
+                if (level?.value === '고등학교 이하' && (key === 'degree' || key === 'major')) return !!p.details[key]?.value;
+                return true;
+              }).map(sharedDetail)}
             </Field>
           </View>
         </IntroductionPaper>
@@ -168,7 +190,7 @@ const s = StyleSheet.create({
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
-  sectionTitle: { ...TYPE.label, color: c.ink, marginBottom: SPACE.m },
+  sectionTitle: { ...TYPE.heading, color: c.ink, marginBottom: SPACE.m },
   basicFields: { gap: SPACE.xl },
   height: { width: 96 },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
