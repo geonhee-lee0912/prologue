@@ -56,12 +56,13 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...profile, email: 'invalid', mbti: 'XXXX' })).toEqual(['이메일', 'MBTI']);
   });
 
-  it('학력은 일부만 등록해도 되고 편지에는 공개한 항목만 담긴다', () => {
+  it('학력 구분은 항상 담고 학력 세부 항목은 각각 공개 여부를 따른다', () => {
     const profile = { ...complete, details: {
+      educationLevel: { value: '대학원', visible: false },
       school: { value: '예시 학교', visible: false }, major: { value: '디자인', visible: true },
     } };
     expect(profileIssues(profile)).toEqual([]);
-    expect(letterDetails(profile)).toEqual(['전공 · 디자인', '170.5cm']);
+    expect(letterDetails(profile)).toEqual(['학력 구분 · 대학원', '전공 · 디자인', '170.5cm']);
   });
 
   it('정치 성향은 등록과 편지 공개를 모두 선택한 경우에만 담긴다', () => {
@@ -84,6 +85,6 @@ describe('홈 진입 전 프로필', () => {
     const draft = editableProfile({ ...complete, marriage: '현재 혼인 중', details: { educationLevel: { value: '대학교', visible: false } } });
     expect(draft.marriage).toBe('');
     expect(profileIssues(draft)).toEqual(['혼인 상태']);
-    expect(letterDetails(draft)).toEqual(['170.5cm']);
+    expect(letterDetails(draft)).toEqual(['학력 구분 · 대학교', '170.5cm']);
   });
 });

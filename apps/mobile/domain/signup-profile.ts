@@ -103,7 +103,8 @@ export function profileIssues(p: SignupProfile): string[] {
 export function letterDetails(p: SignupProfile): string[] {
   const details = (Object.keys(detailLabels) as DetailKey[]).flatMap(key => {
     const item = p.details[key];
-    return item?.visible && item.value.trim() ? [detailLabels[key] + ' · ' + item.value.trim()] : [];
+    const value = item?.value.trim();
+    return value && (key === 'educationLevel' || item?.visible) ? [detailLabels[key] + ' · ' + value] : [];
   });
   if (p.height.trim()) details.push(p.height.trim() + 'cm');
   if (p.politicalView?.visible && p.politicalView.value.trim()) {

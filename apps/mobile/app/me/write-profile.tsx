@@ -104,7 +104,7 @@ export default function WriteProfileScreen() {
             <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
-                update({ details: { ...p.details, educationLevel: { value, visible: level?.value === value && !!level.visible } } })} />
+                update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />
               {hasEducation && educationKeys.filter(key => {
                 if (key === 'educationLevel') return false;
                 if (level?.value === '고등학교 이하' && (key === 'degree' || key === 'major')) return !!p.details[key]?.value;
