@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityLine, emptyProfile, introductionFacts, letterDetails, profileIssues, reorderProfilePhotos, type SignupProfile } from './signup-profile';
+import { activityLine, editableProfile, emptyProfile, introductionFacts, letterDetails, profileIssues, reorderProfilePhotos, type SignupProfile } from './signup-profile';
 
 const complete: SignupProfile = {
   ...emptyProfile, photos: ['local-photo'], area: '서울 마포구', height: '170.5',
@@ -22,10 +22,13 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...complete, height: '', photos: [] })).toEqual(['대표 사진', '키(cm)']);
   });
 
-  it('하는 일 한 줄로 작성하고, 이전에 고른 분야도 다시 편집할 수 있다', () => {
-    expect(profileIssues({ ...complete, activity: '초등학생을 가르쳐요' })).toEqual([]);
-    expect(profileIssues({ ...complete, activity: '   ' })).toEqual(['하는 일']);
-    expect(activityLine({ ...complete, activity: '직장인', field: '교육' })).toBe('직장인 · 교육');
+  it('예전 서술 답은 분야 입력에 보존하며 활동을 정하면 다시 저장할 수 있다', () => {
+    const draft = editableProfile({ ...complete, activity: '초등학생을 가르쳐요' });
+    expect(draft.field).toBe('초등학생을 가르쳐요');
+    expect(profileIssues(draft)).toEqual(['현재 활동']);
+    const saved = { ...draft, activity: '직장인' };
+    expect(profileIssues(saved)).toEqual([]);
+    expect(activityLine(editableProfile(saved))).toBe('직장인 · 초등학생을 가르쳐요');
   });
 
   it('최소 프로필의 공개 사실에는 선호, 비공개 키, 계정 정보가 없다', () => {

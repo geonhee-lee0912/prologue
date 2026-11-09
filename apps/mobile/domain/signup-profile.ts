@@ -1,5 +1,6 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별', '현재 혼인 중'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
+export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'];
 export const profilePhotoLimit = 3;
 
 export function reorderProfilePhotos(photos: string[], from: number, to: number) {
@@ -30,7 +31,7 @@ export interface SignupProfile {
   height: string;
   showHeight: boolean;
   activity: string;
-  field?: string; // 이전 편집 화면에서 별도로 선택한 일의 분야
+  field?: string;
   marriage: string;
   smoking: string;
   drinking: string;
@@ -61,6 +62,14 @@ export function activityLine(p: SignupProfile) {
   return [p.activity.trim(), p.field?.trim()].filter(Boolean).join(' · ');
 }
 
+export function editableProfile(saved?: SignupProfile | null): SignupProfile {
+  const profile = { ...emptyProfile, ...saved };
+  if (profile.activity && !activityOptions.includes(profile.activity)) {
+    return { ...profile, activity: '', field: activityLine(profile) };
+  }
+  return profile;
+}
+
 export function introductionFacts(p: SignupProfile) {
   return [p.smoking, p.marriage, p.children && '자녀 ' + p.children,
     p.children === '있음' && p.livesWithChildren && '자녀 동거 · ' + p.livesWithChildren,
@@ -80,7 +89,7 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!mbtiOptions.includes(p.mbti)) issues.push('MBTI');
   if (!educationKeys.some(key => p.details[key]?.value.trim())) issues.push('학력');
   if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
-  if (!p.activity.trim()) issues.push('하는 일');
+  if (!activityOptions.includes(p.activity)) issues.push('현재 활동');
   if (!p.smoking) issues.push('흡연 여부');
   if (!p.marriage) issues.push('혼인 상태');
   if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');

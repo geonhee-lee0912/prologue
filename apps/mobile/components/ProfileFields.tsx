@@ -45,12 +45,8 @@ export function Choices({ options, selected, onSelect }: { options: readonly str
   })}</View>;
 }
 
-export function ChoiceRow({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return <View style={s.group}>
-    <ProfileRow title={title} summary={value} expanded={open} onPress={() => setOpen(!open)} />
-    {open && <View style={s.editor}><Choices options={options} selected={value} onSelect={v => { onChange(v); setOpen(false); }} /></View>}
-  </View>;
+export function ChoiceField({ title, options, value, onChange }: { title: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  return <Field title={title}><Choices options={options} selected={value} onSelect={onChange} /></Field>;
 }
 
 export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
@@ -61,11 +57,15 @@ export function Check({ label, value, onChange }: { label: string; value: boolea
 }
 
 /** 추천 지역을 탭하거나 목록에 없는 시·군·구를 검색어 그대로 선택한다. */
-export function AreaSelect({ label, value, onSelect }: { label: string; value?: string; onSelect: (v: string) => void }) {
+export function AreaSelect({ label, value, inline, onSelect }: { label: string; value?: string; inline?: boolean; onSelect: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const term = query.trim();
+  const term = (inline ? value ?? '' : query).trim();
   const options = ['서울 강남구', '서울 마포구', '경기 수원시', '인천 연수구', '부산 해운대구'].filter(area => area.includes(term));
+  if (inline) return <Field title={label}>
+    <Input accessibilityLabel={label} placeholder="시·군·구 입력" value={value} maxLength={32} onChangeText={onSelect} />
+    {!!term && !options.includes(term) && <Choices options={options} selected={value ?? ''} onSelect={onSelect} />}
+  </Field>;
   if (term && !options.includes(term)) options.push(term);
   function choose(area: string) { onSelect(area); setQuery(''); setOpen(false); }
   return <View style={s.group}>
