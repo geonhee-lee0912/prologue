@@ -18,7 +18,7 @@ import { useTheme } from '../../theme/use-theme';
 export default function FriendsTab() {
   const t = useTheme();
   const router = useRouter();
-  const [section, setSection] = useState<'친구' | '소식'>('친구');
+  const [section, setSection] = useState<'AI 친구' | '매칭 소식'>('AI 친구');
   const state = useAppStore();
   const now = new Date();
   const { primary, secondary } = selectHome(state, now);
@@ -63,7 +63,7 @@ export default function FriendsTab() {
         ))}
 
         <View accessibilityRole="tablist" style={styles.tabs}>
-          {(['친구', '소식'] as const).map((tab) => (
+          {(['AI 친구', '매칭 소식'] as const).map((tab) => (
             <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
               onPress={() => setSection(tab)} hitSlop={{ top: 5, bottom: 5 }}
               style={[styles.chip, { backgroundColor: section === tab ? t.ink : t.fill }]}>
@@ -71,7 +71,7 @@ export default function FriendsTab() {
             </Pressable>
           ))}
         </View>
-        {section === '친구' ? <>
+        {section === 'AI 친구' ? <>
           <View style={styles.friend}>
             <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 열기" onPress={() => router.push('/galpi/profile')}
               style={[styles.galpiFrame, { borderColor: t.line }]}>
