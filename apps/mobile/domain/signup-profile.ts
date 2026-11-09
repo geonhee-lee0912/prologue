@@ -1,18 +1,17 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
 export const drinkingOptions = ['술은 마시지 않아요', '특별한 날에만 마셔요', '가끔 마시는 편이에요', '자주 마시는 편이에요'];
-export const relationshipOptions = [
-  '가볍게 데이트하고 싶어요', '친구처럼 천천히 가까워지고 싶어요', '설레는 연애를 시작하고 싶어요',
-  '오래 함께할 연인을 만나고 싶어요', '편하게 만나며 알아가고 싶어요', '아직 정하지 않았어요',
+export const relationshipPaceOptions = [
+  '마음이 통하면 일찍 사귀는 게 편해요',
+  '호감이 있어도 여러 번 만나보고 사귀고 싶어요',
+  '사람에 따라 달라요',
 ];
 const previousDrinkingOptions = ['가끔 마셔요', '주 1~2회', '주 3회 이상', '마시지 않아요', '가끔 한잔하는 걸 좋아해요', '평소에도 즐겨 마셔요'];
-const previousRelationshipOptions = ['연인으로 발전할 만남을 원해요'];
 
 function profileOptions(options: string[], previous: string[], value: string) {
   return previous.includes(value) ? [...options, value] : options;
 }
 export const drinkingChoices = (value: string) => profileOptions(drinkingOptions, previousDrinkingOptions, value);
-export const relationshipChoices = (value: string) => profileOptions(relationshipOptions, previousRelationshipOptions, value);
 export const religionOptions = ['무교', '개신교', '천주교', '불교', '그 밖의 종교'];
 export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'];
 export const profilePhotoLimit = 3;
@@ -49,7 +48,7 @@ export interface SignupProfile {
   marriage: string;
   smoking: string;
   drinking: string;
-  relationshipGoal: string;
+  relationshipPace: string;
   religion: Detail | null;
   hobbies: string[];
   hobbyNote: string;
@@ -69,7 +68,7 @@ export interface SignupProfile {
 
 export const emptyProfile: SignupProfile = {
   photos: [], area: '', email: '', mbti: '', politicalView: null, height: '', activity: '', field: '', marriage: '',
-  smoking: '', drinking: '', relationshipGoal: '', religion: null, hobbies: [], hobbyNote: '', showHobbies: false, children: '',
+  smoking: '', drinking: '', relationshipPace: '', religion: null, hobbies: [], hobbyNote: '', showHobbies: false, children: '',
   livesWithChildren: '', raisesChildren: '', meetingAreas: [], longDistance: '',
   activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',
 };
@@ -91,7 +90,8 @@ export function introductionFacts(p: SignupProfile) {
   return [p.smoking, p.marriage, p.children && '자녀 ' + p.children,
     p.children === '있음' && p.livesWithChildren && '자녀 동거 · ' + p.livesWithChildren,
     p.children === '있음' && p.raisesChildren && '직접 양육 · ' + p.raisesChildren,
-    p.drinking && '음주 · ' + p.drinking, p.relationshipGoal].filter((v): v is string => !!v);
+    p.drinking && '음주 · ' + p.drinking,
+    relationshipPaceOptions.includes(p.relationshipPace) && '사귀기까지의 속도 · ' + p.relationshipPace].filter((v): v is string => !!v);
 }
 
 function adultAge(value: string) {
@@ -110,7 +110,7 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!activityOptions.includes(p.activity)) issues.push('현재 활동');
   if (!p.smoking) issues.push('흡연 여부');
   if (!drinkingChoices(p.drinking).includes(p.drinking)) issues.push('음주 습관');
-  if (!relationshipChoices(p.relationshipGoal).includes(p.relationshipGoal)) issues.push('원하는 만남');
+  if (!relationshipPaceOptions.includes(p.relationshipPace)) issues.push('사귀기까지의 속도');
   if (!marriageOptions.includes(p.marriage)) issues.push('혼인 상태');
   if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');
   if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');

@@ -6,7 +6,7 @@ import { AreaSelect, Check, ChoiceField, Choices, MbtiField, ReligionField, Fiel
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipChoices, smokingOptions,
+import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
@@ -89,8 +89,8 @@ export default function WriteProfileScreen() {
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
             <ChoiceField title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
-            <ChoiceField title="어떤 만남을 원하세요?" options={relationshipChoices(p.relationshipGoal)} value={p.relationshipGoal}
-              onChange={relationshipGoal => update({ relationshipGoal })} />
+            <ChoiceField title="서로 호감이 생기면, 어떤 속도가 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
+              onChange={relationshipPace => update({ relationshipPace })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
               {!!p.marriage && (p.marriage !== '결혼 경험 없음' || !!p.children) && (
