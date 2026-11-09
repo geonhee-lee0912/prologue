@@ -199,7 +199,7 @@ const s = StyleSheet.create({
   mbtiBody: { paddingHorizontal: SPACE.l, gap: SPACE.s }, mbtiOption: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   mbtiFooter: { flexDirection: 'row', padding: SPACE.l, paddingTop: SPACE.s },
   religionBody: { paddingHorizontal: SPACE.l, gap: SPACE.l, paddingBottom: SPACE.l },
-  religionFooter: { flexDirection: 'row', padding: SPACE.l, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
+  religionFooter: { flexDirection: 'row', marginHorizontal: SPACE.l, paddingVertical: SPACE.l, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   sheetHeader: { paddingLeft: SPACE.l, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   columns: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   regions: { flex: 1, backgroundColor: c.fill }, districts: { flex: 2 },
