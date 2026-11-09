@@ -32,7 +32,7 @@ export function Group({ children, title, summary }: { children: ReactNode; title
 export function Field({ title, children }: { title: string; children: ReactNode }) {
   return <View style={s.field}>
     <Text style={s.label}>{title}</Text>
-    {children}
+    <View style={s.fieldContents}>{children}</View>
   </View>;
 }
 
@@ -134,13 +134,12 @@ export function ReligionField({ value, onSave }: { value: string | null; onSave:
           <View style={s.sheetHeader}><Text accessibilityRole="header" style={TYPE.heading}>종교</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={s.option}>
               <Ionicons name="close" size={20} color={c.ink} /></Pressable></View>
-          <ScrollView contentContainerStyle={s.mbtiBody}>
+          <ScrollView contentContainerStyle={s.religionBody}>
             <Text style={s.meta}>종교를 등록하지 않아도 가입과 갈피 대화를 이용할 수 있어요.</Text>
             <Choices options={[none, ...religionOptions]} selected={draft ?? none}
               onSelect={next => setDraft(next === none ? null : next)} />
-            {draft !== null && <Text style={s.meta}>선택한 종교 유무와 종류를 내 프로필에 저장해요. 소개 편지에는 싣지 않아요. 이 미리보기에서는 앱 실행 중에만 보관하며, ‘등록 안 함’으로 바꾸면 지울 수 있어요.</Text>}
           </ScrollView>
-          <View style={s.mbtiFooter}><Button label={draft === null ? '확인' : '동의하고 저장'}
+          <View style={s.religionFooter}><Button label={draft === null ? '확인' : '동의하고 저장'}
             onPress={() => { onSave(draft); close(); }} /></View>
         </SafeAreaView>
       </View>
@@ -199,6 +198,8 @@ const s = StyleSheet.create({
   areaSheet: { height: '58%' }, mbtiSheet: { maxHeight: '85%' },
   mbtiBody: { paddingHorizontal: SPACE.l, gap: SPACE.s }, mbtiOption: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44 },
   mbtiFooter: { flexDirection: 'row', padding: SPACE.l, paddingTop: SPACE.s },
+  religionBody: { paddingHorizontal: SPACE.l, gap: SPACE.l, paddingBottom: SPACE.l },
+  religionFooter: { flexDirection: 'row', padding: SPACE.l, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   sheetHeader: { paddingLeft: SPACE.l, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   columns: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   regions: { flex: 1, backgroundColor: c.fill }, districts: { flex: 2 },
@@ -207,6 +208,7 @@ const s = StyleSheet.create({
   rowText: { flex: 1, gap: SPACE.xs }, editor: { gap: SPACE.m, paddingBottom: SPACE.l },
   group: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
   field: { gap: SPACE.s },
+  fieldContents: { gap: SPACE.m },
   label: { ...TYPE.label, color: c.ink },
   meta: { ...TYPE.supporting, color: c.sub },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },

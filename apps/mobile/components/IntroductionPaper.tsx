@@ -13,7 +13,7 @@ export function IntroductionPaper({ photo, photoTitle, age, children }: { photo:
       </View>
       {photo}
     </View>
-    <View style={s.content}>{children}</View>
+    <View style={photoTitle ? undefined : s.content}>{children}</View>
   </View>;
 }
 
