@@ -90,12 +90,12 @@ export default function WriteProfileScreen() {
               </Field>}
             </Field>
             <Field title="키">
-              <View style={s.line}>
-                <View style={s.number}>
-                  <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
-                    placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} />
+              <View>
+                <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.heightInput}
+                  placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} />
+                <View pointerEvents="none" aria-hidden style={s.heightUnit}>
+                  <Text style={s.unitText}>cm</Text>
                 </View>
-                <Text style={s.number}>cm</Text>
               </View>
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
@@ -212,7 +212,9 @@ const s = StyleSheet.create({
   introInput: { flex: 1, borderWidth: 0, paddingTop: SPACE.m, paddingBottom: SPACE.xs },
   introCount: { ...TYPE.caption, color: c.sub, alignSelf: 'flex-end', marginRight: SPACE.m, marginBottom: SPACE.s },
   basicFields: { gap: SPACE.xl },
-  height: { textAlign: 'center' },
+  heightInput: { paddingRight: 52, textAlign: 'left' },
+  heightUnit: { position: 'absolute', top: 0, bottom: 0, right: SPACE.m, justifyContent: 'center' },
+  unitText: { ...TYPE.body, color: c.sub },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
