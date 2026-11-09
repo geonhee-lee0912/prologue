@@ -97,7 +97,7 @@ export default function A02Intro() {
   }, [width, reduceMotion]);
 
   const start = () => {
-    useAppStore.getState().setDraftSensitiveConsent({ chat: false, profileReligion: false });
+    useAppStore.getState().resetSignupConsent();
     router.push({ pathname: '/a03-login', params: { mode: 'signup' } });
   };
   const next = () => {

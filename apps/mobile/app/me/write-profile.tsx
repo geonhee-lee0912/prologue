@@ -2,11 +2,11 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { AreaSelect, Check, ChoiceField, Choices, MbtiField, Field, Group, Input } from '../../components/ProfileFields';
+import { AreaSelect, Check, ChoiceField, Choices, MbtiField, ReligionField, Field, Group, Input } from '../../components/ProfileFields';
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipChoices, religionOptions, smokingOptions,
+import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipChoices, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
@@ -28,8 +28,10 @@ export default function WriteProfileScreen() {
   const router = useRouter();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
   const saved = useAppStore(s => s.signupProfile);
-  const canStoreReligion = useAppStore(s => s.sensitiveConsent.profileReligion);
   const isSignup = mode !== 'edit' || !saved;
+  const [signupReligion, setSignupReligion] = useState<string | null>(null);
+  const religion = isSignup ? signupReligion : saved.religion?.value ?? null;
+  const saveExistingReligion = useAppStore(s => s.saveReligionChoice);
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
   const [p, setProfile] = useState<SignupProfile>(() => editableProfile(saved));
@@ -48,7 +50,7 @@ export default function WriteProfileScreen() {
   }
   function finish() {
     if (issues.length) return;
-    save({ ...p, field: p.field?.trim(), area: p.area.trim(), email: p.email.trim() });
+    save({ ...p, field: p.field?.trim(), area: p.area.trim(), email: p.email.trim() }, religion);
     if (!isSignup && router.canGoBack()) { router.back(); return; }
     router.dismissTo('/friends');
   }
@@ -105,10 +107,7 @@ export default function WriteProfileScreen() {
               </>}
             </Field>
             <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
-            {canStoreReligion && <Field title="종교">
-              <Choices options={religionOptions} selected={p.religion?.value ?? ''} onSelect={value =>
-                update({ religion: p.religion?.value === value ? null : { value, visible: false } })} />
-            </Field>}
+            <ReligionField value={religion} onSave={isSignup ? setSignupReligion : saveExistingReligion} />
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
                 update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />

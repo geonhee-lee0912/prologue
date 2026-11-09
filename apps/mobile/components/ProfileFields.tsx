@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { areaLabel, profileAreas } from '../domain/profile-areas';
+import { religionOptions } from '../domain/signup-profile';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
 import { profileSheetEdges } from './profile-sheet-insets';
@@ -93,6 +94,37 @@ export function MbtiField({ value, onChange }: { value: string; onChange: (v: st
           </ScrollView>
           <View style={s.mbtiFooter}><Button label="완료" disabled={!unknown && letters.join('').length !== 4}
             onPress={() => { onChange(unknown ? '모르겠어요' : letters.join('')); setOpen(false); }} /></View>
+        </SafeAreaView>
+      </View>
+    </Modal>
+  </Field>;
+}
+
+export function ReligionField({ value, onSave }: { value: string | null; onSave: (value: string | null) => void }) {
+  const none = '등록 안 함';
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  function close() {
+    setOpen(false);
+    setDraft(null);
+  }
+  return <Field title="종교">
+    <SelectButton label="종교" text={value ?? none} open={open} onPress={() => { setDraft(value); setOpen(true); }} />
+    <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
+      <View style={s.overlay}>
+        <Pressable accessibilityRole="button" accessibilityLabel="닫기" style={StyleSheet.absoluteFill} onPress={close} />
+        <SafeAreaView edges={profileSheetEdges} style={[s.sheet, s.mbtiSheet]}>
+          <View style={s.sheetHeader}><Text accessibilityRole="header" style={TYPE.heading}>종교</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="닫기" onPress={close} style={s.option}>
+              <Ionicons name="close" size={20} color={c.ink} /></Pressable></View>
+          <ScrollView contentContainerStyle={s.mbtiBody}>
+            <Text style={s.meta}>종교를 등록하지 않아도 가입과 갈피 대화를 이용할 수 있어요.</Text>
+            <Choices options={[none, ...religionOptions]} selected={draft ?? none}
+              onSelect={next => setDraft(next === none ? null : next)} />
+            {draft !== null && <Text style={s.meta}>선택한 종교 유무와 종류를 내 프로필에 저장해요. 소개 편지에는 싣지 않아요. 이 미리보기에서는 앱 실행 중에만 보관하며, ‘등록 안 함’으로 바꾸면 지울 수 있어요.</Text>}
+          </ScrollView>
+          <View style={s.mbtiFooter}><Button label={draft === null ? '확인' : '동의하고 저장'}
+            onPress={() => { onSave(draft); close(); }} /></View>
         </SafeAreaView>
       </View>
     </Modal>

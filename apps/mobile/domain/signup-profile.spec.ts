@@ -42,10 +42,10 @@ describe('홈 진입 전 프로필', () => {
     expect(profileIssues({ ...complete, religion: null })).toEqual([]);
   });
 
-  it('종교 미입력은 무교가 아니며 직접 공개한 답만 편지에 담는다', () => {
+  it('미등록·무교나 종전 공개 설정과 관계없이 프로필 종교는 편지에서 제외한다', () => {
     expect(letterDetails({ ...complete, religion: null })).toEqual(['170.5cm']);
     expect(letterDetails({ ...complete, religion: { value: '무교', visible: false } })).toEqual(['170.5cm']);
-    expect(letterDetails({ ...complete, religion: { value: '무교', visible: true } })).toEqual(['170.5cm', '종교 · 무교']);
+    expect(letterDetails({ ...complete, religion: { value: '무교', visible: true } })).toEqual(['170.5cm']);
   });
 
   it('직접 정한 나이 범위는 양쪽 모두 성인이며 순서가 맞아야 한다', () => {

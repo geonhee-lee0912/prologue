@@ -126,7 +126,6 @@ export function letterDetails(p: SignupProfile): string[] {
     return value && (key === 'educationLevel' || item?.visible) ? [detailLabels[key] + ' · ' + value] : [];
   });
   if (p.height.trim()) details.push(p.height.trim() + 'cm');
-  if (p.religion?.visible && religionOptions.includes(p.religion.value)) details.push('종교 · ' + p.religion.value);
   if (p.politicalView?.visible && p.politicalView.value.trim()) {
     details.push('정치 성향 · ' + p.politicalView.value.trim());
   }

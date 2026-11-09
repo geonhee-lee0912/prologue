@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import * as A from '../domain/actions';
 import type { AppState } from '../domain/types';
-import { activityLine, introductionFacts, letterDetails, type SignupProfile } from '../domain/signup-profile';
+import { activityLine, introductionFacts, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
 import { SCENARIOS, type ScenarioKey } from '../mock/scenarios';
 
 let seq = 0;
@@ -13,16 +13,13 @@ function ctx(): A.Ctx {
   return { now: new Date(), newId: () => `local-${Date.now().toString(36)}-${(seq += 1)}` };
 }
 
-type SensitiveConsent = { chat: boolean; profileReligion: boolean };
-const initialConsent: SensitiveConsent = { chat: false, profileReligion: false };
-
 export interface AppStore extends AppState {
-  sensitiveConsent: SensitiveConsent;
-  draftSensitiveConsent: SensitiveConsent;
-  setDraftSensitiveConsent: (consent: SensitiveConsent) => void;
-  setSensitiveConsent: (consent: SensitiveConsent) => void;
+  chatConsent: boolean;
+  confirmChatConsent: () => void;
+  saveReligionChoice: (value: string | null) => void;
+  resetSignupConsent: () => void;
   signupProfile: SignupProfile | null;
-  saveSignupProfile: (profile: SignupProfile) => void;
+  saveSignupProfile: (profile: SignupProfile, confirmedReligion?: string | null) => void;
   scenario: ScenarioKey;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
@@ -50,17 +47,18 @@ export const useAppStore = create<AppStore>()((set) => ({
   ...SCENARIOS[INITIAL](new Date()),
   scenario: INITIAL,
   signupProfile: null,
-  sensitiveConsent: initialConsent,
-  draftSensitiveConsent: initialConsent,
-  setDraftSensitiveConsent: (consent) => set({ draftSensitiveConsent: consent }),
-  setSensitiveConsent: (consent) => set((s) => {
-    if (consent.profileReligion || !s.signupProfile?.religion) return { sensitiveConsent: consent };
-    const profile = { ...s.signupProfile, religion: null };
-    return { sensitiveConsent: consent, signupProfile: profile, me: { ...s.me, allowedConditions: letterDetails(profile) } };
+  chatConsent: false,
+  confirmChatConsent: () => set({ chatConsent: true }),
+  resetSignupConsent: () => set({ chatConsent: false }),
+  saveReligionChoice: (value) => set((s) => {
+    if (value !== null && !religionOptions.includes(value)) return s;
+    if (!s.signupProfile) return s;
+    const profile = { ...s.signupProfile, religion: value ? { value, visible: false } : null };
+    return { signupProfile: profile, me: { ...s.me, allowedConditions: letterDetails(profile) } };
   }),
-  saveSignupProfile: (input) => set((s) => {
-    const religion = s.sensitiveConsent.profileReligion && input.religion?.value
-      ? { value: input.religion.value, visible: false } : null;
+  saveSignupProfile: (input, confirmedReligion = null) => set((s) => {
+    const religion = confirmedReligion && religionOptions.includes(confirmedReligion)
+      ? { value: confirmedReligion, visible: false } : null;
     const profile = { ...input, religion };
     return {
       signupProfile: profile,
@@ -71,7 +69,7 @@ export const useAppStore = create<AppStore>()((set) => ({
     };
   }),
   loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key, signupProfile: null,
-    sensitiveConsent: initialConsent, draftSensitiveConsent: initialConsent }),
+    chatConsent: false }),
   beginSession: () => set((s) => A.beginSession(s, ctx())),
   startFirstRun: () => set((s) => A.startFirstRun(s, ctx())),
   sendToGalpi: (text, opts) => set((s) => A.sendToGalpi(s, text, ctx(), opts)),
