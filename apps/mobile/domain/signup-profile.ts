@@ -105,8 +105,11 @@ function adultAge(value: string) {
   return /^\d{2,3}$/.test(value) && Number(value) >= 19;
 }
 
+export const introductionLimit = 300;
+
 export function profileIssues(p: SignupProfile): string[] {
   const issues: string[] = [];
+  if ((p.selfIntroduction?.length ?? 0) > introductionLimit) issues.push('내 소개');
   if (!p.photos.length) issues.push('대표 사진');
   if (p.photos.length > profilePhotoLimit) issues.push('프로필 사진 수');
   if (!p.area.trim()) issues.push('주 생활권');

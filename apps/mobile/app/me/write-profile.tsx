@@ -7,9 +7,9 @@ import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
 import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
-  type DetailKey, type SignupProfile } from '../../domain/signup-profile';
+  introductionLimit, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
-import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS as c, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
 const activityPrompts: Record<string, [string, string]> = {
@@ -73,9 +73,12 @@ export default function WriteProfileScreen() {
         <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
           <View style={s.introSection}>
             <Text accessibilityRole="header" style={s.sectionTitle}>내 소개</Text>
-            <Input accessibilityLabel="내 소개" multiline textAlignVertical="top" style={s.introInput}
-              placeholder="소개 편지에 담고 싶은 이야기를 적어 주세요"
-              value={p.selfIntroduction ?? ''} onChangeText={selfIntroduction => update({ selfIntroduction })} />
+            <View style={s.introBox}>
+              <Input accessibilityLabel="내 소개" multiline textAlignVertical="top" style={s.introInput} maxLength={introductionLimit}
+                placeholder="소개 편지에 담고 싶은 이야기를 적어 주세요"
+                value={p.selfIntroduction ?? ''} onChangeText={value => update({ selfIntroduction: value.slice(0, introductionLimit).replace(/[\uD800-\uDBFF]$/, '') })} />
+              <Text style={s.introCount}>{p.selfIntroduction?.length ?? 0}/{introductionLimit}</Text>
+            </View>
           </View>
           <Text accessibilityRole="header" style={s.sectionTitle}>내 기본 정보</Text>
           <View style={s.basicFields}>
@@ -202,7 +205,9 @@ const s = StyleSheet.create({
   copy: { ...TYPE.supporting, color: c.sub },
   sectionTitle: { ...TYPE.heading, color: c.ink, marginBottom: SPACE.m },
   introSection: { marginBottom: SPACE.xl + SPACE.xs },
-  introInput: { minHeight: 136, paddingVertical: SPACE.m },
+  introBox: { height: 120, borderWidth: 1, borderColor: c.line, borderRadius: RADIUS.chip },
+  introInput: { flex: 1, borderWidth: 0, paddingTop: SPACE.m, paddingBottom: SPACE.xs },
+  introCount: { ...TYPE.caption, color: c.sub, alignSelf: 'flex-end', marginRight: SPACE.m, marginBottom: SPACE.s },
   basicFields: { gap: SPACE.xl },
   height: { width: 96 },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
