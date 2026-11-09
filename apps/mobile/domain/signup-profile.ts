@@ -1,4 +1,8 @@
-export const marriageOptions = ['결혼 경험 없음', '이혼', '사별'];
+export const marriageOptions = ['미혼', '이혼', '사별'];
+
+function marriageLabel(value: string) {
+  return value === '결혼 경험 없음' ? '미혼' : value;
+}
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
 export const drinkingOptions = ['술은 마시지 않아요', '특별한 날에만 마셔요', '가끔 마시는 편이에요', '자주 마시는 편이에요'];
 const updatedPaceLabels = new Map([
@@ -84,6 +88,7 @@ export function activityLine(p: SignupProfile) {
 
 export function editableProfile(saved?: SignupProfile | null): SignupProfile {
   const profile = { ...emptyProfile, ...saved };
+  profile.marriage = marriageLabel(profile.marriage);
   profile.relationshipPace = paceLabel(profile.relationshipPace);
   if (!marriageOptions.includes(profile.marriage)) profile.marriage = '';
   if (profile.activity && !activityOptions.includes(profile.activity)) {
@@ -94,7 +99,7 @@ export function editableProfile(saved?: SignupProfile | null): SignupProfile {
 
 export function introductionFacts(p: SignupProfile) {
   const pace = paceLabel(p.relationshipPace);
-  return [p.smoking, p.marriage, p.children && '자녀 ' + p.children,
+  return [p.smoking, marriageLabel(p.marriage), p.children && '자녀 ' + p.children,
     p.children === '있음' && p.livesWithChildren && '자녀 동거 · ' + p.livesWithChildren,
     p.children === '있음' && p.raisesChildren && '직접 양육 · ' + p.raisesChildren,
     p.drinking && '음주 · ' + p.drinking,
@@ -121,8 +126,9 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!p.smoking) issues.push('흡연 여부');
   if (!drinkingChoices(p.drinking).includes(p.drinking)) issues.push('음주 습관');
   if (!paceLabel(p.relationshipPace)) issues.push('연애를 시작할 때');
-  if (!marriageOptions.includes(p.marriage)) issues.push('혼인 상태');
-  if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');
+  const marriage = marriageLabel(p.marriage);
+  if (!marriageOptions.includes(marriage)) issues.push('혼인 상태');
+  if (marriage && marriage !== '미혼' && !p.children) issues.push('자녀 여부');
   if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');
   if (p.children === '있음' && !p.raisesChildren) issues.push('직접 양육 여부');
   if (!p.anyAge && (p.minAge || p.maxAge) && !(adultAge(p.minAge) && adultAge(p.maxAge) && Number(p.minAge) <= Number(p.maxAge))) issues.push('상대 연령 범위');

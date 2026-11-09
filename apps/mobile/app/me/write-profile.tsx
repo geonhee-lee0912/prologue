@@ -91,8 +91,11 @@ export default function WriteProfileScreen() {
             </Field>
             <Field title="키">
               <View style={s.line}>
-                <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
-                  placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} /><Text>cm</Text>
+                <View style={s.number}>
+                  <Input accessibilityLabel="키(cm)" keyboardType="decimal-pad" maxLength={5} style={s.height}
+                    placeholder="예: 170" value={p.height} onChangeText={height => update({ height })} />
+                </View>
+                <Text style={s.number}>cm</Text>
               </View>
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
@@ -103,7 +106,7 @@ export default function WriteProfileScreen() {
             <ChoiceField columns={1} title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
-              {!!p.marriage && (p.marriage !== '결혼 경험 없음' || !!p.children) && (
+              {!!p.marriage && (p.marriage !== '미혼' || !!p.children) && (
                 <Field title="자녀 여부"><Choices columns={2} options={['있음', '없음']} selected={p.children} onSelect={v => {
                   const children = p.children === v ? '' : v;
                   update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
@@ -209,7 +212,7 @@ const s = StyleSheet.create({
   introInput: { flex: 1, borderWidth: 0, paddingTop: SPACE.m, paddingBottom: SPACE.xs },
   introCount: { ...TYPE.caption, color: c.sub, alignSelf: 'flex-end', marginRight: SPACE.m, marginBottom: SPACE.s },
   basicFields: { gap: SPACE.xl },
-  height: { width: 96 },
+  height: { textAlign: 'center' },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },

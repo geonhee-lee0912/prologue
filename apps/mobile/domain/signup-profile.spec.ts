@@ -34,7 +34,10 @@ describe('홈 진입 전 프로필', () => {
 
   it('생활 정보에는 상대 선호와 계정 정보가 없다', () => {
     expect(introductionFacts({ ...complete, longDistance: '어려워요', email: 'me@example.org' }))
-      .toEqual(['비흡연', '결혼 경험 없음', '음주 · 가끔 마셔요', '연애를 시작할 때 · 만나는 사람에 따라 달라요']);
+      .toEqual(['비흡연', '미혼', '음주 · 가끔 마셔요', '연애를 시작할 때 · 만나는 사람에 따라 달라요']);
+    const draft = editableProfile(complete);
+    expect(draft.marriage).toBe('미혼');
+    expect(profileIssues(draft)).toEqual([]);
     expect(editableProfile(complete).relationshipPace).toBe('만나는 사람에 따라 달라요');
   });
 
