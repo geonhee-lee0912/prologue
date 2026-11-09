@@ -74,12 +74,14 @@ export default function FriendsTab() {
         {section === 'AI 친구' ? <>
           <View style={styles.friend}>
             <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 열기" onPress={() => router.push('/galpi/profile')}
-              style={[styles.galpiFrame, { borderColor: t.line }]}>
-              <GalpiAvatar size={44} radius={11} />
+              style={[styles.photoFrame, { borderColor: t.line }]}>
+              <GalpiAvatar size={58} radius={15} />
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="갈피와 대화하기" onPress={() => router.push('/galpi/chat')} style={styles.friendContent}>
               <Text style={[styles.friendName, { color: t.ink }]}>갈피</Text>
-              <Text style={[styles.friendStatus, { color: t.sub }]}>나를 알아가며 소개팅을 주선하는 AI 친구</Text>
+              <Text numberOfLines={2} style={[styles.friendStatus, { color: t.sub }]}>
+                내 이야기를 듣고,{'\n'}나와 어울리는 사람을 소개해 주는 AI 친구
+              </Text>
             </Pressable>
           </View>
           <View style={styles.friend} accessible accessibilityLabel="새 친구, 곧 만나요">
@@ -107,7 +109,6 @@ const styles = StyleSheet.create({
   },
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
   photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
-  galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
   banner: { height: 96, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   editByIntro: { marginTop: SPACE.xl },
   meSub: { ...TYPE.supporting, marginTop: 2 },
