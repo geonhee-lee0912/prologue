@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
   photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
-  banner: { height: 76, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
+  banner: { height: 96, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   editByIntro: { marginTop: SPACE.xl },
   meSub: { ...TYPE.supporting, marginTop: 2 },
   tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: SPACE.l, marginVertical: SPACE.m },
