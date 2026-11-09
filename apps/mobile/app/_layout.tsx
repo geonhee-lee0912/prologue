@@ -6,11 +6,13 @@ import { Platform } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT_FILES } from '../assets/fonts';
 import { useAppStore } from '../state/app-store';
+import { installScrollIndicators } from '../theme/scroll-indicators';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts(FONT_FILES);
   const insets = useSafeAreaInsets();
   const beginSession = useAppStore((s) => s.beginSession);
+  useEffect(installScrollIndicators, []);
 
   useEffect(() => {
     beginSession();
