@@ -4,19 +4,22 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT } from '../../theme/fonts';
 import { TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function TabsLayout() {
   const t = useTheme();
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: t.ink,
         tabBarInactiveTintColor: t.sub,
-        tabBarStyle: { backgroundColor: t.bg, borderTopColor: t.line },
+        tabBarLabelPosition: 'below-icon',
+        tabBarStyle: { height: 56 + bottom, backgroundColor: t.bg, borderTopColor: t.line },
         // 탭 이름은 react-navigation 이 그려서 AppText 를 거치지 않는다
         tabBarLabelStyle: { ...TYPE.caption, fontFamily: FONT.medium },
       }}
