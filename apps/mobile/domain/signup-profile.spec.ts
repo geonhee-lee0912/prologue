@@ -4,6 +4,7 @@ import { activityLine, editableProfile, emptyProfile, introductionFacts, letterD
 const complete: SignupProfile = {
   ...emptyProfile, photos: ['local-photo'], area: '서울 마포구', height: '170.5',
   activity: '학생', marriage: '결혼 경험 없음', smoking: '비흡연',
+  drinking: '가끔 마셔요', relationshipGoal: '아직 정하지 않았어요',
   mbti: '모르겠어요', details: { major: { value: '디자인', visible: false } },
 };
 
@@ -33,7 +34,18 @@ describe('홈 진입 전 프로필', () => {
 
   it('생활 정보에는 상대 선호와 계정 정보가 없다', () => {
     expect(introductionFacts({ ...complete, longDistance: '어려워요', email: 'me@example.org' }))
-      .toEqual(['비흡연', '결혼 경험 없음']);
+      .toEqual(['비흡연', '결혼 경험 없음', '음주 · 가끔 마셔요', '아직 정하지 않았어요']);
+  });
+
+  it('음주와 원하는 만남은 둘 다 직접 고르고 종교는 비워도 된다', () => {
+    expect(profileIssues({ ...complete, drinking: '', relationshipGoal: '' })).toEqual(['음주 빈도', '원하는 만남']);
+    expect(profileIssues({ ...complete, religion: null })).toEqual([]);
+  });
+
+  it('종교 미입력은 무교가 아니며 직접 공개한 답만 편지에 담는다', () => {
+    expect(letterDetails({ ...complete, religion: null })).toEqual(['170.5cm']);
+    expect(letterDetails({ ...complete, religion: { value: '무교', visible: false } })).toEqual(['170.5cm']);
+    expect(letterDetails({ ...complete, religion: { value: '무교', visible: true } })).toEqual(['170.5cm', '종교 · 무교']);
   });
 
   it('직접 정한 나이 범위는 양쪽 모두 성인이며 순서가 맞아야 한다', () => {

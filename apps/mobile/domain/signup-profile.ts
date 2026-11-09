@@ -1,5 +1,8 @@
 export const marriageOptions = ['결혼 경험 없음', '이혼', '사별'];
 export const smokingOptions = ['비흡연', '가끔 흡연', '흡연'];
+export const drinkingOptions = ['마시지 않아요', '가끔 마셔요', '주 1~2회', '주 3회 이상'];
+export const relationshipOptions = ['편하게 만나며 알아가고 싶어요', '연인으로 발전할 만남을 원해요', '아직 정하지 않았어요'];
+export const religionOptions = ['무교', '개신교', '천주교', '불교', '그 밖의 종교'];
 export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'];
 export const profilePhotoLimit = 3;
 
@@ -35,6 +38,8 @@ export interface SignupProfile {
   marriage: string;
   smoking: string;
   drinking: string;
+  relationshipGoal: string;
+  religion: Detail | null;
   hobbies: string[];
   hobbyNote: string;
   showHobbies: boolean;
@@ -53,7 +58,7 @@ export interface SignupProfile {
 
 export const emptyProfile: SignupProfile = {
   photos: [], area: '', email: '', mbti: '', politicalView: null, height: '', activity: '', field: '', marriage: '',
-  smoking: '', drinking: '', hobbies: [], hobbyNote: '', showHobbies: false, children: '',
+  smoking: '', drinking: '', relationshipGoal: '', religion: null, hobbies: [], hobbyNote: '', showHobbies: false, children: '',
   livesWithChildren: '', raisesChildren: '', meetingAreas: [], longDistance: '',
   activities: [], details: {}, targetGender: '', anyAge: false, minAge: '', maxAge: '',
 };
@@ -74,7 +79,8 @@ export function editableProfile(saved?: SignupProfile | null): SignupProfile {
 export function introductionFacts(p: SignupProfile) {
   return [p.smoking, p.marriage, p.children && '자녀 ' + p.children,
     p.children === '있음' && p.livesWithChildren && '자녀 동거 · ' + p.livesWithChildren,
-    p.children === '있음' && p.raisesChildren && '직접 양육 · ' + p.raisesChildren, p.drinking].filter((v): v is string => !!v);
+    p.children === '있음' && p.raisesChildren && '직접 양육 · ' + p.raisesChildren,
+    p.drinking && '음주 · ' + p.drinking, p.relationshipGoal].filter((v): v is string => !!v);
 }
 
 function adultAge(value: string) {
@@ -92,6 +98,8 @@ export function profileIssues(p: SignupProfile): string[] {
   if (!/^\d{1,3}(\.\d)?$/.test(p.height) || Number(p.height) <= 0) issues.push('키(cm)');
   if (!activityOptions.includes(p.activity)) issues.push('현재 활동');
   if (!p.smoking) issues.push('흡연 여부');
+  if (!drinkingOptions.includes(p.drinking)) issues.push('음주 빈도');
+  if (!relationshipOptions.includes(p.relationshipGoal)) issues.push('원하는 만남');
   if (!marriageOptions.includes(p.marriage)) issues.push('혼인 상태');
   if (p.marriage && p.marriage !== '결혼 경험 없음' && !p.children) issues.push('자녀 여부');
   if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');
@@ -107,6 +115,7 @@ export function letterDetails(p: SignupProfile): string[] {
     return value && (key === 'educationLevel' || item?.visible) ? [detailLabels[key] + ' · ' + value] : [];
   });
   if (p.height.trim()) details.push(p.height.trim() + 'cm');
+  if (p.religion?.visible && religionOptions.includes(p.religion.value)) details.push('종교 · ' + p.religion.value);
   if (p.politicalView?.visible && p.politicalView.value.trim()) {
     details.push('정치 성향 · ' + p.politicalView.value.trim());
   }

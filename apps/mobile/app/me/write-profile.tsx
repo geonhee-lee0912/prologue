@@ -6,7 +6,7 @@ import { AreaSelect, Check, ChoiceField, Choices, MbtiField, Field, Group, Input
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { Button, Header, Screen } from '../../components/ui';
-import { activityOptions, detailLabels, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, smokingOptions,
+import { activityOptions, detailLabels, drinkingOptions, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipOptions, religionOptions, smokingOptions,
   type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
@@ -85,6 +85,9 @@ export default function WriteProfileScreen() {
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
+            <ChoiceField title="음주 빈도" options={drinkingOptions} value={p.drinking} onChange={drinking => update({ drinking })} />
+            <ChoiceField title="어떤 만남을 원하세요?" options={relationshipOptions} value={p.relationshipGoal}
+              onChange={relationshipGoal => update({ relationshipGoal })} />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
               {!!p.marriage && (p.marriage !== '결혼 경험 없음' || !!p.children) && (
@@ -101,6 +104,17 @@ export default function WriteProfileScreen() {
               </>}
             </Field>
             <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
+            <Field title="종교">
+              <Text style={s.copy}>원할 때만 등록해요. 동의를 해제하고 저장하면 등록한 종교가 지워져요.</Text>
+              <Check label="종교 정보를 내 프로필에 저장하는 데 동의해요" value={!!p.religion}
+                onChange={consented => update({ religion: consented ? { value: '', visible: false } : null })} />
+              {p.religion && <>
+                <Choices options={religionOptions} selected={p.religion.value} onSelect={value =>
+                  update({ religion: { value, visible: p.religion?.value === value && p.religion.visible } })} />
+                {!!p.religion.value && <Check label="소개 편지를 받는 상대에게 종교를 공개해요" value={p.religion.visible}
+                  onChange={visible => update({ religion: { value: p.religion!.value, visible } })} />}
+              </>}
+            </Field>
             <Field title="학력">
               <Choices options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
                 update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />
@@ -145,8 +159,6 @@ export default function WriteProfileScreen() {
                 value={p.politicalView.visible} onChange={visible => update({ politicalView: { value: p.politicalView!.value, visible } })} />}
             </>}
           </Field>
-          <Field title="음주 빈도"><Choices options={['마시지 않아요', '가끔 마셔요', '주 1~2회', '주 3회 이상']} selected={p.drinking}
-            onSelect={v => update({ drinking: p.drinking === v ? '' : v })} /></Field>
           <Field title="취미·관심사"><Choices options={interests} selected={p.hobbies} onSelect={v => update({ hobbies: toggle(p.hobbies, v) })} />
             <Input accessibilityLabel="취미 한 줄 설명" placeholder="더 들려주고 싶은 취미 이야기" value={p.hobbyNote} onChangeText={hobbyNote => update({ hobbyNote })} />
             <Check label="고른 취미와 설명을 편지에 공개" value={p.showHobbies} onChange={showHobbies => update({ showHobbies })} />
