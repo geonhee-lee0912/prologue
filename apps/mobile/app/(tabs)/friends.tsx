@@ -9,7 +9,7 @@ import { GalpiAvatar } from '../../components/GalpiAvatar';
 import { Empty, IconButton, Screen } from '../../components/ui';
 import { Photo } from '../../components/Photo';
 import { buildChatList } from '../../domain/chat-list';
-import { expiryLabel, pinnedLetter } from '../../domain/letters';
+import { connectedFriendProfile, expiryLabel, pinnedLetter } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -97,6 +97,24 @@ export default function FriendsTab() {
         </> : null}
         {section === '친구' && <>
           <GalpiRow subtitle="나를 알아가며 어울리는 사람을 소개해요" />
+          {state.connections.map(connection => {
+            const profile = connectedFriendProfile(connection, state.letters);
+            if (!profile) return null;
+            return (
+              <Pressable key={connection.id} style={styles.friend} accessibilityRole="button"
+                accessibilityLabel={`${profile.name} 님 소개 프로필 보기`}
+                onPress={() => router.push(`/friend/${connection.id}`)}>
+                <Photo uri={profile.photoUri} name={profile.name} width={46} height={46} rounded={12} />
+                <View style={styles.friendContent}>
+                  <Text style={[TYPE.label, { color: t.ink }]}>{profile.name}</Text>
+                  <Text numberOfLines={1} style={[styles.friendStatus, { color: t.sub }]}>
+                    {profile.selfIntroduction?.trim() || `${profile.age}세 · ${profile.area}`}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={t.sub} />
+              </Pressable>
+            );
+          })}
           <View style={styles.friend} accessible accessibilityLabel="새 AI 친구, 곧 만나요">
             <View style={[styles.unknownAvatar, { backgroundColor: t.fill }]}>
               <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>

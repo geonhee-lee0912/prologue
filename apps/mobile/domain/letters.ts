@@ -7,7 +7,7 @@
  */
 import { POLICY } from '@prologue/shared/policy';
 import { addDays, untilLabel } from './time';
-import type { Letter, LetterProfile, LetterStatus, StoryCandidate } from './types';
+import type { Connection, Letter, LetterProfile, LetterStatus, StoryCandidate } from './types';
 
 const AWAITING: readonly LetterStatus[] = ['choosing', 'open'];
 
@@ -119,6 +119,12 @@ export function revealedProfile(letter: Letter): LetterProfile | null {
     case 'expired':
       return null;
   }
+}
+
+export function connectedFriendProfile(connection: Connection | undefined, letters: Letter[]): LetterProfile | null {
+  if (!connection || connection.ended) return null;
+  const letter = letters.find(item => item.id === connection.letterId);
+  return letter?.status === 'connected' ? revealedProfile(letter) : null;
 }
 
 export function acceptLetter(letter: Letter): Letter {
