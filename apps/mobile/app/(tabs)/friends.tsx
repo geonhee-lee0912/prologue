@@ -1,14 +1,15 @@
-/** 홈 — 내 프로필, 도착한 편지, 연결된 상대와의 대화, AI 친구. */
+import { useState } from 'react';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { PersonChatRow } from '../../components/PersonChatRow';
 import { GalpiAvatar } from '../../components/GalpiAvatar';
-import { IconButton, Screen, TabTitle } from '../../components/ui';
+import { IconButton, Screen } from '../../components/ui';
 import { Photo } from '../../components/Photo';
 import { buildChatList } from '../../domain/chat-list';
-import { expiryLabel, isAwaitingMyAnswer } from '../../domain/letters';
+import { pinnedLetter } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -17,15 +18,27 @@ export default function FriendsTab() {
   const t = useTheme();
   const router = useRouter();
   const state = useAppStore();
-  const now = new Date();
-  const letter = state.letters.find(item => isAwaitingMyAnswer(item, now));
+  const [section, setSection] = useState<'대화' | '친구'>('대화');
+  const letter = pinnedLetter(state.letters, new Date());
   const chats = buildChatList(state);
   const introduction = state.signupProfile?.selfIntroduction?.trim();
+  const galpiLastAt = state.galpiMessages[state.galpiMessages.length - 1]?.at ?? '';
+  const threads = [
+    { kind: 'galpi' as const, lastAt: galpiLastAt },
+    ...chats.active.map(row => ({ kind: 'person' as const, lastAt: row.lastAt ?? '', row })),
+  ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 
   return (
     <Screen edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TabTitle title="홈" right={<IconButton name="settings-outline" label="설정" onPress={() => router.push('/settings')} />} />
+        <View style={styles.header}>
+          <Image source={require('../../assets/brand/prologue-wordmark-friendly.png')} accessibilityLabel="Prologue"
+            contentFit="contain" style={styles.brand} />
+          <View style={styles.headerActions}>
+            <IconButton name="bag-handle-outline" label="상점" onPress={() => router.push('/shop')} />
+            <IconButton name="settings-outline" label="설정" onPress={() => router.push('/settings')} />
+          </View>
+        </View>
 
         <View style={styles.me}>
           <Pressable
@@ -50,55 +63,62 @@ export default function FriendsTab() {
 
         {letter && (
           <Pressable accessibilityRole="button" onPress={() => router.push(`/letter/${letter.id}`)}
-            style={[styles.banner, { backgroundColor: '#FBF1EC' }]}>
-            <Ionicons name="mail-outline" size={26} color={t.mark} />
-            <View style={styles.flex}>
-              <Text style={[TYPE.label, { color: t.ink }]}>갈피의 편지가 왔어요</Text>
-              <Text style={[styles.friendStatus, { color: t.sub }]}>{expiryLabel(letter)}</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={t.sub} />
+            style={[styles.letter, { backgroundColor: '#FBF1EC' }]}>
+            <Ionicons name="mail-outline" size={19} color={t.mark} />
+            <Text style={[TYPE.action, styles.flex, { color: t.ink }]}>
+              {letter.status === 'acceptedWaiting' ? '상대의 답을 기다리고 있어요' : '갈피의 소개 편지가 왔어요'}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={t.sub} />
           </Pressable>
         )}
 
-        {(chats.active.length > 0 || chats.past.length > 0) && (
-          <>
-            <View style={styles.section}>
-              <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>대화</Text>
-              {chats.past.length > 0 && (
-                <Pressable accessibilityRole="button" onPress={() => router.push('/chats')}>
-                  <Text style={[TYPE.action, { color: t.sub }]}>전체 보기</Text>
-                </Pressable>
-              )}
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {(['대화', '친구'] as const).map(tab => (
+            <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
+              onPress={() => setSection(tab)} style={[styles.chip, { backgroundColor: section === tab ? t.ink : t.fill }]}>
+              <Text style={[TYPE.action, { color: section === tab ? t.onInk : t.sub }]}>{tab}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {section === '대화' ? <>
+          {threads.map(thread => thread.kind === 'person'
+            ? <PersonChatRow key={thread.row.id} row={thread.row} />
+            : <GalpiRow key="galpi-chat" subtitle={chats.galpi.preview} hasNew={chats.galpi.hasNew} />)}
+          {chats.past.length > 0 && <Pressable accessibilityRole="button" onPress={() => router.push('/chats')} style={styles.history}>
+            <Text style={[TYPE.action, { color: t.sub }]}>전체 대화 보기</Text>
+          </Pressable>}
+        </> : <>
+          <GalpiRow subtitle="나를 알아가며 소개팅을 주선하는 AI 친구" />
+          <View style={styles.friend} accessible accessibilityLabel="새 친구, 곧 만나요">
+            <View style={[styles.unknownAvatar, { backgroundColor: t.fill }]}>
+              <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>
             </View>
-            {chats.active.map(row => <PersonChatRow key={row.id} row={row} />)}
-          </>
-        )}
-
-        <View style={styles.section}>
-          <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>AI 친구</Text>
-        </View>
-        <View style={styles.friend}>
-          <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 열기" onPress={() => router.push('/galpi/profile')}
-            style={[styles.galpiFrame, { borderColor: t.line }]}>
-            <GalpiAvatar size={44} radius={11} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="갈피와 대화하기" onPress={() => router.push('/galpi/chat')} style={styles.friendContent}>
-            <Text style={[styles.friendName, { color: t.ink }]}>갈피</Text>
-            <Text style={[styles.friendStatus, { color: t.sub }]}>나를 알아가며 소개팅을 주선하는 AI 친구</Text>
-          </Pressable>
-        </View>
-        <View style={styles.friend} accessible accessibilityLabel="새 친구, 곧 만나요">
-          <View style={[styles.unknownAvatar, { backgroundColor: t.fill }]}>
-            <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>
+            <View style={styles.friendContent}>
+              <Text style={[styles.friendName, { color: t.ink, letterSpacing: 2 }]}>○○○○○</Text>
+              <Text style={[styles.friendStatus, { color: t.sub }]}>곧 만나요</Text>
+            </View>
           </View>
-          <View style={styles.friendContent}>
-            <Text style={[styles.friendName, { color: t.ink, letterSpacing: 2 }]}>○○○○○</Text>
-            <Text style={[styles.friendStatus, { color: t.sub }]}>곧 만나요</Text>
-          </View>
-        </View>
-
+        </>}
       </ScrollView>
     </Screen>
+  );
+}
+
+function GalpiRow({ subtitle, hasNew }: { subtitle: string; hasNew?: boolean }) {
+  const t = useTheme();
+  const router = useRouter();
+  return (
+    <View style={styles.friend}>
+      <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 열기" onPress={() => router.push('/galpi/profile')}
+        style={[styles.galpiFrame, { borderColor: t.line }]}>
+        <GalpiAvatar size={44} radius={11} />
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="갈피와 대화하기" onPress={() => router.push('/galpi/chat')} style={styles.friendContent}>
+        <Text style={[styles.friendName, { color: t.ink }]}>갈피</Text>
+        <Text numberOfLines={1} style={[styles.friendStatus, { color: t.sub }]}>{subtitle}</Text>
+      </Pressable>
+      {hasNew && <View accessible accessibilityLabel="새 메시지" style={[styles.dot, { backgroundColor: t.mark }]} />}
+    </View>
   );
 }
 
@@ -112,10 +132,16 @@ const styles = StyleSheet.create({
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
   photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
-  banner: { minHeight: 96, flexDirection: 'row', alignItems: 'center', padding: SPACE.l, gap: SPACE.m, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: SPACE.l },
+  brand: { width: 96, height: 26 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
+  letter: { minHeight: 46, flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.m, gap: SPACE.s, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   editByIntro: { marginTop: SPACE.xl },
   meSub: { ...TYPE.supporting, marginTop: 2 },
-  section: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: SPACE.l, marginTop: SPACE.xl, marginBottom: SPACE.xs },
+  tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: SPACE.l, marginVertical: SPACE.m },
+  chip: { minHeight: 36, borderRadius: 18, paddingHorizontal: SPACE.l, alignItems: 'center', justifyContent: 'center' },
+  history: { alignSelf: 'flex-end', padding: SPACE.l },
+  dot: { width: 7, height: 7, borderRadius: 4 },
   unknownAvatar: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   friend: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.l, paddingVertical: SPACE.s },
   friendContent: { flex: 1, minHeight: 46, justifyContent: 'center' },
