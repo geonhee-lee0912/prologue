@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { PersonChatRow } from '../../components/PersonChatRow';
 import { GalpiAvatar } from '../../components/GalpiAvatar';
-import { Empty, IconButton, Screen } from '../../components/ui';
+import { IconButton, Screen } from '../../components/ui';
+import { LetterProfileOpening } from '../../components/LetterProfileOpening';
 import { Photo } from '../../components/Photo';
 import { buildChatList } from '../../domain/chat-list';
 import { connectedFriendProfile, expiryLabel, pinnedLetter } from '../../domain/letters';
+import type { Letter } from '../../domain/types';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -20,7 +22,8 @@ export default function FriendsTab() {
   const t = useTheme();
   const router = useRouter();
   const state = useAppStore();
-  const [section, setSection] = useState<(typeof homeTabs)[number]>('대화');
+  const params = useLocalSearchParams<{ section?: string }>();
+  const [section, setSection] = useState<(typeof homeTabs)[number]>(params.section === 'intro' ? '소개' : '대화');
   const letter = pinnedLetter(state.letters, new Date());
   const chats = buildChatList(state);
   const introduction = state.signupProfile?.selfIntroduction?.trim();
@@ -38,7 +41,6 @@ export default function FriendsTab() {
         <Text style={[TYPE.action, { color: t.ink }]}>
           {letter.status === 'acceptedWaiting' ? '상대의 답을 기다리고 있어요' : '갈피의 소개 편지가 왔어요'}
         </Text>
-        {section === '소개' && <Text style={[TYPE.caption, { color: t.sub }]}>{expiryLabel(letter)}</Text>}
       </View>
       <Ionicons name="chevron-forward" size={16} color={t.sub} />
     </Pressable>
@@ -125,10 +127,41 @@ export default function FriendsTab() {
             </View>
           </View>
         </>}
-        {section === '소개' && (currentLetter ?? <Empty text="지금은 도착한 소개 편지가 없어요." />)}
+        {section === '소개' && <IntroductionSlot letter={letter} />}
       </ScrollView>
     </Screen>
   );
+}
+
+function IntroductionSlot({ letter }: { letter: Letter | null }) {
+  const t = useTheme();
+  const router = useRouter();
+  const saved = useAppStore(s => s.signupProfile);
+  const waiting = letter?.status === 'acceptedWaiting';
+  const story = letter?.candidates.find(c => c.id === letter.chosenCandidateId)?.storyLine;
+  const title = letter ? (waiting ? '상대의 답을 기다리고 있어요' : '갈피의 편지가 도착했어요') : '편지에 담길 내 소개';
+  const action = letter ? '받은 편지 열기' : saved ? '내 소개 전체 보기' : '내 소개 작성하기';
+  function open() {
+    if (letter) router.push(`/letter/${letter.id}`);
+    else if (saved) router.push('/me/letter-preview');
+    else router.push('/me/write-profile');
+  }
+
+  return <View style={[styles.paper, { borderColor: t.line, backgroundColor: letter ? '#FCF5F0' : t.bg }]}>
+    <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>{title}</Text>
+    {letter ? <View style={styles.message}>
+        <Ionicons name="mail-outline" size={36} color={t.mark} />
+        <Text style={[TYPE.heading, { color: t.ink, textAlign: 'center' }]}>
+          {story || (letter.status === 'choosing' ? '어느 분의 이야기를 먼저 들어볼까요?' : '갈피가 보낸 소개 편지예요.')}
+        </Text>
+        <Text style={[TYPE.caption, { color: t.sub }]}>{expiryLabel(letter)}</Text>
+      </View> : saved ? <LetterProfileOpening profile={saved} /> :
+      <Text style={[TYPE.body, { color: t.sub }]}>사진과 소개글을 등록하면 여기서 미리 볼 수 있어요.</Text>}
+    <Pressable accessibilityRole="button" onPress={open} style={[styles.paperAction, { borderColor: t.line }]}>
+      <Text style={[TYPE.action, { color: t.ink }]}>{action}</Text>
+      <Ionicons name="chevron-forward" size={16} color={t.sub} />
+    </Pressable>
+  </View>;
 }
 
 function AiFriendName({ name }: { name: string }) {
@@ -175,6 +208,9 @@ const styles = StyleSheet.create({
   brand: { width: 96, height: 26 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   letter: { minHeight: 46, flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.m, gap: SPACE.s, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
+  paper: { marginHorizontal: SPACE.l, marginTop: SPACE.xs, paddingHorizontal: SPACE.l, paddingTop: SPACE.l, borderWidth: 1, borderRadius: 16, gap: SPACE.l },
+  message: { alignItems: 'center', justifyContent: 'center', gap: SPACE.m, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xl },
+  paperAction: { borderTopWidth: StyleSheet.hairlineWidth, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   editByIntro: { marginTop: SPACE.xl },
   meSub: { ...TYPE.supporting, marginTop: 2 },
   tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: SPACE.l, marginVertical: SPACE.m },

@@ -5,7 +5,7 @@ import http from 'node:http';
 const APP_URL = process.env.APP_URL || 'http://localhost:8081';
 const PORT = Number(process.env.PORT) || 8090;
 
-const html = `<!DOCTYPE html>
+const frame = (appUrl) => `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
@@ -54,7 +54,7 @@ const html = `<!DOCTYPE html>
     <span class="btn volup"></span>
     <span class="btn voldn"></span>
     <span class="btn power"></span>
-    <iframe class="screen" name="prologue-device-frame" src="${APP_URL}" title="프롤로그 앱"></iframe>
+    <iframe class="screen" name="prologue-device-frame" src="${appUrl}" title="프롤로그 앱"></iframe>
   </div>
   <script>
     var NAT_W = 402, NAT_H = 858, MARGIN = 24;
@@ -70,9 +70,31 @@ const html = `<!DOCTYPE html>
 </body>
 </html>`;
 
-const server = http.createServer((_req, res) => {
+const comparison = `<!doctype html><html lang="ko"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소개 탭 · 첫 편지 전과 도착 후</title>
+<style>
+  * { box-sizing: border-box; } body { margin: 0; font: 600 15px system-ui, sans-serif; color: #191919; }
+  main { display: flex; justify-content: center; flex-wrap: wrap; }
+  section { width: min(50%, 450px); text-align: center; }
+  h2 { font: inherit; margin: 12px 0 0; } iframe { display: block; width: 100%; height: calc(100dvh - 40px); border: 0; }
+  @media (max-width: 600px) { section { width: 100%; } }
+</style><main>
+  <section><h2>첫 편지 전</h2><iframe src="/intro-before" title="첫 편지 전 앱 화면"></iframe></section>
+  <section><h2>편지 도착 후</h2><iframe src="/intro-after" title="편지 도착 후 앱 화면"></iframe></section>
+</main></html>`;
+
+const server = http.createServer((req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end(html);
+  if (path === '/compare-intro') return res.end(comparison);
+  if (path === '/intro-before' || path === '/intro-after') {
+    const app = new URL('/friends', APP_URL);
+    app.searchParams.set('preview', path === '/intro-before' ? 'saved-profile' : 'letter-and-chat');
+    app.searchParams.set('section', 'intro');
+    return res.end(frame(app.href));
+  }
+  res.end(frame(APP_URL));
 });
 server.listen(PORT, () => {
   console.log(`device-frame wrapper listening on http://localhost:${PORT} (embeds ${APP_URL})`);
