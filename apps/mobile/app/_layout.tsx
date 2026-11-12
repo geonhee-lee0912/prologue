@@ -15,10 +15,11 @@ export default function RootLayout() {
   useEffect(installScrollIndicators, []);
 
   useEffect(() => {
-    if (__DEV__ && Platform.OS === 'web' && window.name === 'prologue-device-frame'
-      && new URLSearchParams(window.location.search).get('preview') === 'saved-profile') {
+    if (__DEV__ && Platform.OS === 'web' && window.name === 'prologue-device-frame') {
+      const preview = new URLSearchParams(window.location.search).get('preview');
       const store = useAppStore.getState();
-      if (!store.signupProfile) {
+      if (preview === 'letter-and-chat') store.loadScenario('meetingAndLetter');
+      if ((preview === 'saved-profile' || preview === 'letter-and-chat') && !store.signupProfile) {
         const { savedProfilePreview } = require('../mock/saved-profile-preview') as typeof import('../mock/saved-profile-preview');
         store.saveSignupProfile(savedProfilePreview());
       }

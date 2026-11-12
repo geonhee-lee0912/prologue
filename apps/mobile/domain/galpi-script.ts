@@ -87,7 +87,7 @@ export function replyToUser(state: AppState, opts: { skipped: boolean }, ctx: Sc
   const completed = answered >= total;
   if (completed) {
     replies.push({ id: ctx.newId(), kind: 'emoticon', from: 'galpi', expression: 'proud', at });
-    replies.push(text('이야기 들려줘서 고마워요. 제가 읽은 당신을 편지로 써서 내 이야기 탭에 두었어요 ✉️'));
+    replies.push(text('이야기 들려줘서 고마워요. 제가 읽은 당신을 편지로 써서 갈피의 방 책장에 두었어요 ✉️'));
   } else {
     replies.push(text(INTERVIEW_QUESTIONS[answered]));
   }

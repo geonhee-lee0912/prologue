@@ -50,7 +50,7 @@ export default function PersonChatScreen() {
     if (connectionId && !celebrated) markCelebrated(connectionId);
   }, [connectionId, celebrated, markCelebrated]);
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/chats'));
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/friends'));
 
   if (!connection) {
     return (

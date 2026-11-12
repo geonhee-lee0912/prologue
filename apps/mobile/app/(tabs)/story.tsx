@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 /**
  * @screen 내 이야기 탭 ("지은 님의 서고") — 앱 IA v2 7장. 기존 C3 리포트
  * 책장, 오늘의 취향 카드, 제가 읽은 당신, 갈피가 발견한 것, 갈피가 기억하는 것(보기·빼기).
@@ -7,13 +8,14 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { TasteCardView } from '../../components/TasteCardView';
-import { Card, Empty, GalpiText, Screen, SectionLabel, TabTitle } from '../../components/ui';
+import { Card, Empty, GalpiText, Screen, SectionLabel, Header } from '../../components/ui';
 import { localDateKey } from '../../domain/time';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function StoryTab() {
+  const router = useRouter();
   const t = useTheme();
   const state = useAppStore();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -22,9 +24,9 @@ export default function StoryTab() {
   const picked = state.tasteCards.flatMap((c) => (c.picked === null ? [] : [c.options[c.picked]]));
 
   return (
-    <Screen>
+    <Screen edges={['top', 'bottom']}>
+      <Header title="내 이야기" onBack={() => router.canGoBack() ? router.back() : router.replace('/friends')} />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TabTitle title="내 이야기" />
         <GalpiText style={styles.archiveTitle}>{state.userName} 님의 서고</GalpiText>
 
         <SectionLabel>책장</SectionLabel>

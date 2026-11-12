@@ -64,7 +64,7 @@ function settled(now: Date): AppState {
       { id: 'ch3', title: '세 번째 장 — 내가 바라는 관계', addedAt: day(-5) },
     ],
     galpiMessages: [
-      { id: 'g1', kind: 'text', from: 'galpi', text: '이야기 들려줘서 고마워요. 제가 읽은 당신을 편지로 써서 내 이야기 탭에 두었어요 ✉️', at: day(-5) },
+      { id: 'g1', kind: 'text', from: 'galpi', text: '이야기 들려줘서 고마워요. 제가 읽은 당신을 편지로 써서 갈피의 방 책장에 두었어요 ✉️', at: day(-5) },
       { id: 'g2', kind: 'text', from: 'galpi', text: '퇴근길 산책 얘기에 갈피가 끼워져 있어요. 요즘도 걸어요? 🌿', at: day(-1) },
       { id: 'g3', kind: 'text', from: 'me', text: '응 어제도 한강까지 걸었어', at: day(-1) },
       { id: 'g4', kind: 'text', from: 'galpi', text: '한강까지요? 꽤 먼 길인데. 걸을 때 주로 무슨 생각 해요?', at: day(-1) },

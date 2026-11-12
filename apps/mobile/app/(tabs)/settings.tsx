@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 /**
  * @screen 설정 탭 — 앱 IA v2 8장. 기존 G 계정
  * 가벼운 소개에 나가기(기본 꺼짐), 편지 잠시 쉬기. 동의·결제·신고는 담백한 시스템 문구(갈피 문서 2.6).
@@ -6,7 +7,7 @@
 import { ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { DevPanel } from '../../components/DevPanel';
-import { Screen, TabTitle } from '../../components/ui';
+import { Screen, Header } from '../../components/ui';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -45,12 +46,13 @@ function ToggleRow({
 }
 
 export default function SettingsTab() {
+  const router = useRouter();
   const settings = useAppStore((s) => s.settings);
   const setSetting = useAppStore((s) => s.setSetting);
   return (
-    <Screen>
+    <Screen edges={['top', 'bottom']}>
+      <Header title="설정" onBack={() => router.canGoBack() ? router.back() : router.replace('/friends')} />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <TabTitle title="설정" />
         <Row label="내 정보·사진" detail="준비 중" />
         <Row label="편지에 담을 조건 정보" detail="준비 중" />
         <ToggleRow
