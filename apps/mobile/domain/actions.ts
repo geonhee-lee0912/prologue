@@ -5,7 +5,7 @@
 import { POLICY } from '@prologue/shared/policy';
 import { firstMeetingMessages, replyToUser } from './galpi-script';
 import { isMeetingPending, selectHome } from './home';
-import { acceptLetter, applyExpiry, chooseCandidate, passLetter } from './letters';
+import { acceptLetter, applyExpiry, chooseCandidate, isLetterClosed, passLetter } from './letters';
 import { localDateKey } from './time';
 import type { AppState, Connection, GalpiMessage, Keepsake, Meeting } from './types';
 
@@ -153,7 +153,7 @@ export function answerLetter(
   reason?: string,
 ): AppState {
   const letter = state.letters.find((l) => l.id === letterId);
-  if (!letter) return state;
+  if (!letter || isLetterClosed(letter, ctx.now)) return state;
 
   if (answer === 'accept') {
     const accepted = acceptLetter(letter);
@@ -182,7 +182,7 @@ export function answerLetter(
 /** mock 전용 — 상대도 수락한 것으로 만든다. 백엔드가 붙으면 서버 이벤트로 바뀐다 */
 export function simulateMutualAccept(state: AppState, letterId: string, ctx: Ctx): AppState {
   const letter = state.letters.find((l) => l.id === letterId);
-  if (!letter || letter.status !== 'acceptedWaiting' || !letter.chosenCandidateId) return state;
+  if (!letter || letter.status !== 'acceptedWaiting' || isLetterClosed(letter, ctx.now) || !letter.chosenCandidateId) return state;
   const p = letter.profiles[letter.chosenCandidateId];
   const connection: Connection = {
     id: ctx.newId(),

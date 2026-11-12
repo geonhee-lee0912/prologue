@@ -5,6 +5,7 @@ import {
   applyExpiry,
   canReceiveNextLetter,
   chooseCandidate,
+  consentToShare,
   createLetter,
   expiryLabel,
   isAwaitingMyAnswer,
@@ -36,6 +37,7 @@ const one = () =>
     candidates: [{ id: 'a', storyLine: '주말마다 동네 빵집을 하나씩 찾아다니는 분' }],
     profiles: { a: profile('민준') },
   });
+const shared = (letter: Letter) => consentToShare(consentToShare(letter, 'me', sentAt), 'other', sentAt);
 const deadline = (l: Letter) => new Date(l.expiresAt);
 
 describe('편지 만들기', () => {
@@ -45,7 +47,7 @@ describe('편지 만들기', () => {
     expect(l.chosenCandidateId).toBeNull();
   });
 
-  it('후보가 하나면 기다리지 않고 바로 열린다', () => {
+  it('후보가 하나면 익명 소개부터 열린다', () => {
     const l = one();
     expect(l.status).toBe('open');
     expect(l.chosenCandidateId).toBe('a');
@@ -92,7 +94,7 @@ describe('만료', () => {
   });
 
   it('상대 답을 기다리던 편지도 기한이 지나면 조용히 닫힌다', () => {
-    const l = acceptLetter(one());
+    const l = acceptLetter(shared(one()));
     expect(applyExpiry([l], new Date(l.expiresAt))[0].status).toBe('expired');
   });
 
@@ -115,7 +117,7 @@ describe('닫힌 편지', () => {
   const waitingForAnswer: [string, () => Letter][] = [
     ['고르는 중인', two],
     ['열린', one],
-    ['상대 답을 기다리는', () => acceptLetter(one())],
+    ['상대 답을 기다리는', () => acceptLetter(shared(one()))],
   ];
   it.each(waitingForAnswer)('%s 편지는 기한 1ms 전까지 열려 있고, 기한 그 순간부터 닫힌다', (_name, make) => {
     const l = make();
@@ -145,7 +147,7 @@ describe('대화방의 편지 카드', () => {
   });
 
   it('수락했다가 기한이 지난 편지도 "닫힌 편지" — 넘겼다고 하지 않는다', () => {
-    const l = acceptLetter(one());
+    const l = acceptLetter(shared(one()));
     expect(letterCardView(l, deadline(l), false)).toEqual(line('닫힌 편지'));
     expect(letterCardView(applyExpiry([l], deadline(l))[0], deadline(l), false)).toEqual(line('닫힌 편지'));
   });
@@ -160,8 +162,8 @@ describe('대화방의 편지 카드', () => {
 
   it('기한 안의 편지는 상태를 말하는 카드', () => {
     expect(letterCardView(two(), sentAt, false)).toEqual(card('두 분 중 누구 이야기를 먼저 들을까요?'));
-    expect(letterCardView(one(), sentAt, false)).toEqual(card('편지가 열려 있어요'));
-    expect(letterCardView(acceptLetter(one()), sentAt, false)).toEqual(card('상대분의 답을 기다리는 중이에요'));
+    expect(letterCardView(shared(one()), sentAt, false)).toEqual(card('편지가 열려 있어요'));
+    expect(letterCardView(acceptLetter(shared(one())), sentAt, false)).toEqual(card('상대분의 답을 기다리는 중이에요'));
   });
 
   it('연결된 편지는 기한이 지나도 카드, 연결이 끝나면 "지난 대화예요"', () => {
@@ -177,18 +179,18 @@ describe('대화방 위에 고정하는 편지', () => {
 
   it('내 답을 기다리는 편지가 상대 답을 기다리는 편지보다 먼저 — 배열 순서와 상관없이', () => {
     const { candidates, profiles } = one();
-    const older = acceptLetter(createLetter({ id: 'L0', sentAt: addDays(sentAt, -2), candidates, profiles }));
+    const older = acceptLetter(shared(createLetter({ id: 'L0', sentAt: addDays(sentAt, -2), candidates, profiles })));
     const newer = one();
     expect(pinnedLetter([older, newer], now)).toBe(newer);
   });
 
   it('상대 답을 기다리는 편지만 있으면 그 편지', () => {
-    const l = acceptLetter(one());
+    const l = acceptLetter(shared(one()));
     expect(pinnedLetter([l], now)).toBe(l);
   });
 
   it('상대 답을 기다리다 기한이 지난 편지는 고정하지 않는다', () => {
-    const l = acceptLetter(one());
+    const l = acceptLetter(shared(one()));
     expect(pinnedLetter([l], deadline(l))).toBeNull();
   });
 
@@ -203,12 +205,26 @@ describe('고르지 않은 후보는 열리지 않는다', () => {
     expect(revealedProfile(two())).toBeNull();
   });
 
-  it('고른 쪽만 열린다', () => {
-    expect(revealedProfile(chooseCandidate(two(), 'b'))?.name).toBe('도윤');
+  it('익명 소개와 한쪽 동의만으로는 프로필과 대화 수락이 열리지 않는다', () => {
+    const anonymous = chooseCandidate(two(), 'b');
+    const waiting = consentToShare(anonymous, 'me', sentAt);
+    expect(revealedProfile(one())).toBeNull();
+    expect(revealedProfile(anonymous)).toBeNull();
+    expect(revealedProfile(waiting)).toBeNull();
+    expect(acceptLetter(waiting)).toBe(waiting);
+    expect(consentToShare(waiting, 'me', sentAt)).toBe(waiting);
+    expect(pinnedLetter([waiting], sentAt)).toBe(waiting);
+    expect(canReceiveNextLetter([waiting], sentAt, false)).toBe(false);
+    expect(consentToShare(waiting, 'other', deadline(waiting))).toBe(waiting);
+    expect(applyExpiry([waiting], deadline(waiting))[0].status).toBe('expired');
+  });
+
+  it('양쪽 공개 동의 뒤 고른 쪽만 열린다', () => {
+    expect(revealedProfile(shared(chooseCandidate(two(), 'b')))?.name).toBe('도윤');
   });
 
   it('수락 뒤에도 고른 쪽만', () => {
-    expect(revealedProfile(acceptLetter(chooseCandidate(two(), 'b')))?.name).toBe('도윤');
+    expect(revealedProfile(acceptLetter(shared(chooseCandidate(two(), 'b'))))?.name).toBe('도윤');
   });
 
   it('연결된 뒤에도 고른 쪽만', () => {
@@ -246,7 +262,7 @@ describe('넘기기', () => {
   });
 
   it('이미 수락한 편지는 넘길 수 없다', () => {
-    const accepted = acceptLetter(one());
+    const accepted = acceptLetter(shared(one()));
     expect(passLetter(accepted)).toBe(accepted);
   });
 });
@@ -263,7 +279,7 @@ describe('한 번에 한 통', () => {
   });
 
   it('수락하면 상대 답을 기다리는 동안에도 잠금이 풀린다', () => {
-    expect(canReceiveNextLetter([acceptLetter(one())], now, false)).toBe(true);
+    expect(canReceiveNextLetter([acceptLetter(shared(one()))], now, false)).toBe(true);
   });
 
   it('만료되면 잠금이 풀린다', () => {

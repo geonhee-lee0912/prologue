@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import * as A from '../domain/actions';
+import { consentToShare } from '../domain/letters';
 import type { AppState } from '../domain/types';
 import { activityLine, introductionFacts, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
 import { SCENARIOS, type ScenarioKey } from '../mock/scenarios';
@@ -28,6 +29,8 @@ export interface AppStore extends AppState {
   openGalpiChat: () => void;
   markGalpiRead: () => void;
   chooseLetterCandidate: (letterId: string, candidateId: string) => void;
+  allowProfileSharing: (letterId: string) => void;
+  simulateOtherSharing: (letterId: string) => void;
   markLetterOpened: (letterId: string) => void;
   answerLetter: (letterId: string, answer: 'accept' | 'pass', reason?: string) => void;
   simulateMutualAccept: (letterId: string) => void;
@@ -77,6 +80,14 @@ export const useAppStore = create<AppStore>()((set) => ({
   openGalpiChat: () => set((s) => A.openGalpiChat(s, ctx())),
   markGalpiRead: () => set((s) => A.markGalpiRead(s, ctx())),
   chooseLetterCandidate: (letterId, candidateId) => set((s) => A.chooseLetterCandidate(s, letterId, candidateId)),
+  allowProfileSharing: (id) => set(s => ({
+    letters: s.letters.map(l => l.id === id ? consentToShare(l, 'me', new Date()) : l),
+  })),
+  simulateOtherSharing: (id) => {
+    if (__DEV__) set(s => ({
+      letters: s.letters.map(l => l.id === id ? consentToShare(l, 'other', new Date()) : l),
+    }));
+  },
   markLetterOpened: (letterId) => set((s) => ({
     letters: s.letters.map(letter => letter.id === letterId ? { ...letter, openedByMe: true } : letter),
   })),

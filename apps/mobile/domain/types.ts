@@ -35,6 +35,7 @@ export const EXPRESSIONS: readonly Expression[] = [
 export interface StoryCandidate {
   id: string;
   storyLine: string;
+  introductionReason?: string;
 }
 
 /** 고른 후보에게서만 열리는 편지 본문 */
@@ -58,7 +59,9 @@ export interface LetterProfile {
 
 export type LetterStatus =
   | 'choosing' // 후보 둘 중 고르는 중
-  | 'open' // 편지가 열림, 아직 답 안 함
+  | 'open' // 익명 소개 이유를 열람
+  | 'sharingRequested' // 내가 이번 상대에게만 프로필 공개를 허락
+  | 'profileOpen' // 양쪽 공개 동의 후 편지 열람
   | 'acceptedWaiting' // 내가 수락, 상대 답 대기
   | 'connected' // 서로 수락
   | 'passed' // 내가 넘김

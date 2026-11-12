@@ -17,7 +17,7 @@ import {
 import { emptyState, profile } from './fixtures';
 import { INTERVIEW_QUESTIONS } from './galpi-script';
 import { collectHomeEvents, selectHome } from './home';
-import { createLetter } from './letters';
+import { consentToShare, createLetter } from './letters';
 import { addDays } from './time';
 import type { AppState, GalpiMessage } from './types';
 
@@ -36,7 +36,7 @@ const withLetter = (): AppState => ({
       candidates: [{ id: 'a', storyLine: '주말마다 동네 빵집을 찾아다니는 분' }],
       profiles: { a: profile('민준') },
     }),
-  ],
+  ].map(letter => consentToShare(consentToShare(letter, 'me', ctx().now), 'other', ctx().now)),
 });
 
 describe('첫 만남', () => {

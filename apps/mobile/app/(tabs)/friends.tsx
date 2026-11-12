@@ -32,7 +32,7 @@ export default function FriendsTab() {
     ...chats.active.map(row => ({ kind: 'person' as const, lastAt: row.lastAt ?? '', row })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 
-  const hasNewLetter = !!letter && letter.status !== 'acceptedWaiting' && !letter.openedByMe;
+  const hasNewLetter = !!letter && letter.status !== 'acceptedWaiting' && letter.status !== 'sharingRequested' && !letter.openedByMe;
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -128,7 +128,8 @@ function IntroductionSlot({ letter }: { letter: Letter | null }) {
   const router = useRouter();
   const waiting = letter?.status === 'acceptedWaiting';
   const story = letter?.candidates.find(c => c.id === letter.chosenCandidateId)?.storyLine;
-  const title = waiting ? '상대의 답을 기다리고 있어요' : '갈피의 편지가 도착했어요';
+  const title = letter?.status === 'sharingRequested' ? '상대의 공개 동의를 기다리고 있어요'
+    : waiting ? '상대의 답을 기다리고 있어요' : '갈피의 편지가 도착했어요';
   const action = letter ? '받은 편지 열기' : '갈피와 이야기하기';
 
   return <View style={[styles.paper, { borderColor: t.line, backgroundColor: letter ? '#FCF5F0' : t.bg }]}>

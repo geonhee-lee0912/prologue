@@ -9,7 +9,7 @@ import { POLICY } from '@prologue/shared/policy';
 import { addDays, untilLabel } from './time';
 import type { Connection, Letter, LetterProfile, LetterStatus, StoryCandidate } from './types';
 
-const AWAITING: readonly LetterStatus[] = ['choosing', 'open'];
+const AWAITING: readonly LetterStatus[] = ['choosing', 'open', 'profileOpen'];
 
 export function createLetter(args: {
   id: string;
@@ -51,6 +51,8 @@ export function isLetterClosed(letter: Letter, now: Date): boolean {
       return true;
     case 'choosing':
     case 'open':
+    case 'sharingRequested':
+    case 'profileOpen':
     case 'acceptedWaiting':
       return isExpired(letter, now);
     case 'connected':
@@ -76,6 +78,10 @@ export function letterCardView(letter: Letter, now: Date, connectionEnded: boole
     case 'choosing':
       return card('두 분 중 누구 이야기를 먼저 들을까요?');
     case 'open':
+      return card('갈피가 소개하고 싶은 이유를 읽어보세요');
+    case 'sharingRequested':
+      return card('상대의 프로필 공개 동의를 기다리고 있어요');
+    case 'profileOpen':
       return card('편지가 열려 있어요');
     case 'acceptedWaiting':
       return card('상대분의 답을 기다리는 중이에요');
@@ -88,7 +94,7 @@ export function letterCardView(letter: Letter, now: Date, connectionEnded: boole
 export function pinnedLetter(letters: Letter[], now: Date): Letter | null {
   return (
     letters.find((l) => isAwaitingMyAnswer(l, now)) ??
-    letters.find((l) => l.status === 'acceptedWaiting' && !isLetterClosed(l, now)) ??
+    letters.find((l) => (l.status === 'sharingRequested' || l.status === 'acceptedWaiting') && !isLetterClosed(l, now)) ??
     null
   );
 }
@@ -109,12 +115,14 @@ export function chooseCandidate(letter: Letter, candidateId: string): Letter {
 /** 고른 후보의 편지만 열린다. 고르지 않은 쪽은 어떤 상태에서도 열리지 않는다 — 열리는 상태만 적는다 */
 export function revealedProfile(letter: Letter): LetterProfile | null {
   switch (letter.status) {
-    case 'open':
+    case 'profileOpen':
     case 'acceptedWaiting':
     case 'connected':
       if (!letter.chosenCandidateId) return null;
       return letter.profiles[letter.chosenCandidateId] ?? null;
     case 'choosing':
+    case 'open':
+    case 'sharingRequested':
     case 'passed':
     case 'expired':
       return null;
@@ -127,8 +135,15 @@ export function connectedFriendProfile(connection: Connection | undefined, lette
   return letter?.status === 'connected' ? revealedProfile(letter) : null;
 }
 
+export function consentToShare(letter: Letter, by: 'me' | 'other', now: Date): Letter {
+  if (isExpired(letter, now)) return letter;
+  if (by === 'me' && letter.status === 'open') return { ...letter, status: 'sharingRequested' };
+  if (by === 'other' && letter.status === 'sharingRequested') return { ...letter, status: 'profileOpen', openedByMe: false };
+  return letter;
+}
+
 export function acceptLetter(letter: Letter): Letter {
-  if (letter.status !== 'open') return letter;
+  if (letter.status !== 'profileOpen') return letter;
   return { ...letter, status: 'acceptedWaiting' };
 }
 
@@ -141,7 +156,7 @@ export function passLetter(letter: Letter, reason?: string): Letter {
 /** 답 없이 기한이 지난 편지와, 상대 답을 기다리다 기한이 지난 편지를 닫는다 */
 export function applyExpiry(letters: Letter[], now: Date): Letter[] {
   return letters.map((l) =>
-    (AWAITING.includes(l.status) || l.status === 'acceptedWaiting') && isExpired(l, now)
+    (AWAITING.includes(l.status) || l.status === 'acceptedWaiting' || l.status === 'sharingRequested') && isExpired(l, now)
       ? { ...l, status: 'expired' as const }
       : l,
   );
@@ -150,5 +165,5 @@ export function applyExpiry(letters: Letter[], now: Date): Letter[] {
 /** 한 번에 한 통 — 답하지 않은 편지가 있거나 쉬는 중이면 다음 편지를 받지 않는다 */
 export function canReceiveNextLetter(letters: Letter[], now: Date, paused: boolean): boolean {
   if (paused) return false;
-  return !letters.some((l) => isAwaitingMyAnswer(l, now));
+  return !letters.some((l) => isAwaitingMyAnswer(l, now) || (l.status === 'sharingRequested' && !isExpired(l, now)));
 }

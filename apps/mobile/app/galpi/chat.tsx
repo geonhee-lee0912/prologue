@@ -71,7 +71,7 @@ export default function GalpiChatScreen() {
           {/* 고정 표시는 갈피의 코랄 책갈피 */}
           <Ionicons name="bookmark" size={14} color={t.mark} />
           <Text style={[styles.noticeText, { color: t.ink }]}>
-            {pending.status === 'acceptedWaiting' ? '답을 기다리는 편지' : '편지가 왔어요'} · {expiryLabel(pending)}
+            {pending.status === 'sharingRequested' ? '프로필 공개 동의 대기 중' : pending.status === 'acceptedWaiting' ? '답을 기다리는 편지' : '편지가 왔어요'} · {expiryLabel(pending)}
           </Text>
         </Pressable>
       ) : null}

@@ -22,6 +22,8 @@ export default function LetterScreen() {
   const userName = useAppStore((s) => s.userName);
   const connections = useAppStore((s) => s.connections);
   const choose = useAppStore((s) => s.chooseLetterCandidate);
+  const allowSharing = useAppStore(s => s.allowProfileSharing);
+  const simulateOtherSharing = useAppStore(s => s.simulateOtherSharing);
   const answer = useAppStore((s) => s.answerLetter);
   const simulateMutualAccept = useAppStore((s) => s.simulateMutualAccept);
   const [asking, setAsking] = useState(false);
@@ -94,9 +96,30 @@ export default function LetterScreen() {
         </Pressable>
       </View>
     );
+  } else if (letter.status === 'open' || letter.status === 'sharingRequested') {
+    const candidate = letter.candidates.find(c => c.id === letter.chosenCandidateId);
+    const waiting = letter.status === 'sharingRequested';
+    body = (
+      <ScrollView contentContainerStyle={styles.pad}>
+        <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>갈피가 두 분을 소개하고 싶은 이유</Text>
+        <GalpiText>{candidate?.introductionReason || candidate?.storyLine}</GalpiText>
+        <Text style={[TYPE.body, { color: t.sub }]}>
+          {waiting ? '내 공개 의사를 전했어요. 상대도 동의하면 서로의 사진과 소개 편지가 열려요.'
+            : '두 분 모두 동의하면 이번 상대에게만 내 사진과 소개 프로필이 보여요. 대화할지는 편지를 읽고 정할 수 있어요.'}
+        </Text>
+        <Text style={[styles.note, { color: t.sub }]}>{expiryLabel(letter)}</Text>
+        {waiting ? <>
+          <Button label="돌아가기" onPress={close} />
+          {__DEV__ && <Button variant="secondary" label="(개발용) 상대도 공개에 동의" onPress={() => simulateOtherSharing(letter.id)} />}
+        </> : <>
+          <Button label="이 분에게 내 프로필 공개하기" onPress={() => allowSharing(letter.id)} />
+          <Button variant="secondary" label="이번엔 넘길게요" onPress={() => setAsking(true)} />
+        </>}
+      </ScrollView>
+    );
   } else if (profile) {
     let footer: ReactNode = null;
-    if (letter.status === 'open') {
+    if (letter.status === 'profileOpen') {
       footer = (
         <>
           <Text style={[styles.note, { color: t.sub }]}>{expiryLabel(letter)}</Text>
