@@ -28,6 +28,7 @@ export interface AppStore extends AppState {
   openGalpiChat: () => void;
   markGalpiRead: () => void;
   chooseLetterCandidate: (letterId: string, candidateId: string) => void;
+  markLetterOpened: (letterId: string) => void;
   answerLetter: (letterId: string, answer: 'accept' | 'pass', reason?: string) => void;
   simulateMutualAccept: (letterId: string) => void;
   markCelebrated: (connectionId: string) => void;
@@ -76,6 +77,9 @@ export const useAppStore = create<AppStore>()((set) => ({
   openGalpiChat: () => set((s) => A.openGalpiChat(s, ctx())),
   markGalpiRead: () => set((s) => A.markGalpiRead(s, ctx())),
   chooseLetterCandidate: (letterId, candidateId) => set((s) => A.chooseLetterCandidate(s, letterId, candidateId)),
+  markLetterOpened: (letterId) => set((s) => ({
+    letters: s.letters.map(letter => letter.id === letterId ? { ...letter, openedByMe: true } : letter),
+  })),
   answerLetter: (letterId, answer, reason) => set((s) => A.answerLetter(s, letterId, answer, ctx(), reason)),
   simulateMutualAccept: (letterId) => set((s) => A.simulateMutualAccept(s, letterId, ctx())),
   markCelebrated: (connectionId) => set((s) => A.markCelebrated(s, connectionId)),

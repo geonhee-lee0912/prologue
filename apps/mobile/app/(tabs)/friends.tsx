@@ -32,18 +32,7 @@ export default function FriendsTab() {
     ...chats.active.map(row => ({ kind: 'person' as const, lastAt: row.lastAt ?? '', row })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 
-  const currentLetter = letter && (
-    <Pressable accessibilityRole="button" onPress={() => router.push(`/letter/${letter.id}`)}
-      style={[styles.letter, { backgroundColor: '#FBF1EC' }]}>
-      <Ionicons name="mail-outline" size={19} color={t.mark} />
-      <View style={styles.flex}>
-        <Text style={[TYPE.action, { color: t.ink }]}>
-          {letter.status === 'acceptedWaiting' ? '상대의 답을 기다리고 있어요' : '갈피의 소개 편지가 왔어요'}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={16} color={t.sub} />
-    </Pressable>
-  );
+  const hasNewLetter = !!letter && letter.status !== 'acceptedWaiting' && !letter.openedByMe;
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -79,13 +68,14 @@ export default function FriendsTab() {
         </View>
 
         <View style={[styles.banner, { backgroundColor: t.fill }]} />
-        {section !== '소개' && currentLetter}
 
         <View accessibilityRole="tablist" style={styles.tabs}>
           {homeTabs.map(tab => (
             <Pressable key={tab} accessibilityRole="tab" accessibilityState={{ selected: section === tab }}
+              accessibilityLabel={tab === '소개' && hasNewLetter ? '소개, 새 편지' : tab}
               onPress={() => setSection(tab)} style={[styles.chip, { backgroundColor: section === tab ? t.ink : t.fill }]}>
               <Text style={[TYPE.action, { color: section === tab ? t.onInk : t.sub }]}>{tab}</Text>
+              {tab === '소개' && hasNewLetter && <View style={[styles.dot, styles.tabDot, { backgroundColor: t.mark }]} />}
             </Pressable>
           ))}
         </View>
@@ -208,7 +198,7 @@ const styles = StyleSheet.create({
   brand: { width: 96, height: 26 },
   banner: { height: 96, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
-  letter: { minHeight: 46, flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.m, gap: SPACE.s, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
+  tabDot: { position: 'absolute', top: 6, right: 6 },
   paper: { marginHorizontal: SPACE.l, marginTop: SPACE.xs, paddingHorizontal: SPACE.l, paddingTop: SPACE.l, borderWidth: 1, borderRadius: 16, gap: SPACE.l },
   message: { alignItems: 'center', justifyContent: 'center', gap: SPACE.m, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xl },
   invitation: { gap: SPACE.s, paddingBottom: SPACE.xs },

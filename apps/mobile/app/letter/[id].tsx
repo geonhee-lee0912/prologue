@@ -4,7 +4,7 @@
  * 넘긴 이유는 자유 입력, 건너뛸 수 있고, 상대에게 전달되지 않는다고 적는다.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { LetterView } from '../../components/LetterView';
@@ -26,6 +26,10 @@ export default function LetterScreen() {
   const simulateMutualAccept = useAppStore((s) => s.simulateMutualAccept);
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
+  const markLetterOpened = useAppStore(s => s.markLetterOpened);
+  useEffect(() => {
+    if (letter && !letter.openedByMe && !isLetterClosed(letter, new Date())) markLetterOpened(letter.id);
+  }, [letter, markLetterOpened]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/galpi/chat'));
 

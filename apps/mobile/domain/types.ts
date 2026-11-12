@@ -72,6 +72,7 @@ export interface Letter {
   /** 열람은 revealedProfile() 로만 */
   profiles: Record<string, LetterProfile>;
   status: LetterStatus;
+  openedByMe?: boolean;
   sentAt: string;
   expiresAt: string;
   /** 서고에만 남는다 (하드룰 2) */
