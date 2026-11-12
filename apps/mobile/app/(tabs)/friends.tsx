@@ -78,6 +78,7 @@ export default function FriendsTab() {
           </View>
         </View>
 
+        <View style={[styles.banner, { backgroundColor: t.fill }]} />
         {section !== '소개' && currentLetter}
 
         <View accessibilityRole="tablist" style={styles.tabs}>
@@ -205,6 +206,7 @@ const styles = StyleSheet.create({
   galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingHorizontal: SPACE.l },
   brand: { width: 96, height: 26 },
+  banner: { height: 96, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   letter: { minHeight: 46, flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.m, gap: SPACE.s, marginHorizontal: SPACE.l, marginBottom: SPACE.s, borderRadius: 12 },
   paper: { marginHorizontal: SPACE.l, marginTop: SPACE.xs, paddingHorizontal: SPACE.l, paddingTop: SPACE.l, borderWidth: 1, borderRadius: 16, gap: SPACE.l },
