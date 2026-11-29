@@ -50,8 +50,10 @@ describe('차단 이후 소개와 약속', () => {
     expect(findSafetySubject(source, { ...target, roomId: 'missing' }, now)).toBeNull();
   });
   it('신고를 중복 기록하지 않고, 신고 뒤 조기 종료한 대화의 예약권은 자동 차감하지 않는다', () => {
-    const state = firstLetterReplyPreview(new Date());
-    const [room] = state.connections;
+    const replied = firstLetterReplyPreview(new Date());
+    // 첫 답장 전(미정산)에 신고 후 종료한 경우만 별도 검토 대상이다.
+    const room = { ...replied.connections[0], messages: replied.connections[0].messages.filter(m => m.from === 'me') };
+    const state = { ...replied, connections: [room] };
     useAppStore.setState(state);
     const store = useAppStore.getState;
     const key = JSON.stringify(['room', room.id]);

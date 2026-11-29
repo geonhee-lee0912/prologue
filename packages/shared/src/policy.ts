@@ -104,6 +104,7 @@ export const POLICY = {
    * 연결권 — 하드룰 4
    *
    * 양쪽 수락 후 대화가 성립하면 예약한 권을 차감한다. 첫인사·답장 기한 및 자진 종료에는 별도 정산 규칙을 적용한다.
+   * 대화 성립 = 첫 메시지에 상대가 답장 기한 안에 첫 답장을 보낸 시점 (2026-11-29 결정).
    * 좋아요·사진 공개·대화방 개설·매칭 자체에는 과금하지 않는다.
    * 만남도 과금 대상이 아니다 (돈을 걸면 사용자가 만남을 숨겨 학습 루프가 죽는다).
    */
@@ -114,8 +115,6 @@ export const POLICY = {
     membershipRegularTickets: 3,
     membershipSpecialTickets: 1,
     membershipCarryOverMonths: 1,
-    /** 양쪽이 각각 이 턴 수 이상 주고받아야 대화 성립으로 본다. 실측 후 확정. */
-    turnsRequiredEachSide: 2,
     /** 미사용 연결권 이월 상한 */
     carryOverLimit: 6,
     /** 연결권 유효기간 (개월) */

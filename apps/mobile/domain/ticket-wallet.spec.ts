@@ -39,7 +39,6 @@ describe('연결권 예약·정산', () => {
   });
   it.each([
     { messages: [] }, { messages: [message('me', 1)] }, { messages: [message('them', 1)] },
-    { messages: [message('me', 1), message('them', 2)] },
   ])('기한 내 자진 종료는 종료한 당사자의 예약만 사용한다 (%#)', ({ messages }) => {
       const closed = { ...room(messages), ended: true, endedAt: after(4).toISOString() };
       expect(ticketStatus(ticket, [letter], [{ ...closed, endKind: 'me' }], after(80))).toBe('used');
@@ -52,13 +51,14 @@ describe('연결권 예약·정산', () => {
       ({ ...room(messages), ended: true, endedAt: after(endHour).toISOString(), endKind: 'them' });
     expect(connectionTicketOutcome(close([], 48), after(50)).status).toBe('used');
     expect(connectionTicketOutcome(close([message('me', 1)], 73), after(90)).status).toBe('restored');
-    expect(connectionTicketOutcome(close([message('me', 1), message('them', 2), message('me', 3), message('them', 4)], 5), after(30)).status).toBe('used');
+    expect(connectionTicketOutcome(close([message('me', 1), message('them', 2)], 5), after(30)).status).toBe('used');
+    expect(ticketStatus(ticket, [letter], [{ ...close([message('me', 1), message('them', 2)], 5), endKind: 'me' }], after(30))).toBe('used');
     const invitation = { ...letter, reservedTicketId: undefined, invitedWithSpecialTicket: true };
     expect(ticketStatus(ticket, [invitation], [close([], 4)], after(40))).toBe('available');
   });
-  it('답장을 주고받으면 첫인사 기한 안내를 끝내고 대화 성립 때 차감한다', () => {
-    const pair = [message('me', 1), message('them', 2)];
-    expect(connectionTicketOutcome(room(pair), after(100)).stage).toBe('conversation');
-    expect(connectionTicketOutcome(room([...pair, message('me', 3), message('them', 4)]), after(100)).stage).toBe('established');
+  it('기한 안에 첫 답장이 오가면 대화 성립으로 보고 바로 차감한다', () => {
+    expect(connectionTicketOutcome(room([message('me', 1), message('them', 2)]), after(3))).toEqual({ stage: 'established', status: 'used' });
+    expect(connectionTicketOutcome(room([message('them', 1), message('me', 70)]), after(71))).toEqual({ stage: 'established', status: 'used' });
+    expect(ticketStatus(ticket, [letter], [room([message('me', 1), message('them', 2)])], after(3))).toBe('used');
   });
 });

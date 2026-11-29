@@ -5,7 +5,7 @@ import type { Connection, Letter } from './types';
 export const ticketNames = { free: '무료 연결권', regular: '일반 연결권', special: '특별 연결권' } as const;
 
 type Outcome = {
-  stage: 'firstGreeting' | 'firstReply' | 'conversation' | 'noGreeting' | 'noReply' | 'established' | 'endedEarly' | 'review' | 'unknown';
+  stage: 'firstGreeting' | 'firstReply' | 'noGreeting' | 'noReply' | 'established' | 'endedEarly' | 'review' | 'unknown';
   status: 'held' | 'used' | 'restored';
   deadline?: number;
   firstFrom?: 'me' | 'them';
@@ -35,9 +35,8 @@ export function connectionTicketOutcome(room: Connection, now: Date): Outcome {
       ? { stage: 'firstReply', status: 'held', deadline: replyDeadline, firstFrom }
       : { stage: 'noReply', status: firstFrom === 'me' ? 'restored' : 'used', firstFrom };
   }
-  const mine = messages.filter(m => m.from === 'me').length;
-  if (Math.min(mine, messages.length - mine) >= POLICY.credit.turnsRequiredEachSide) return { stage: 'established', status: 'used' };
-  return room.ended ? earlyEndOutcome(room.endKind) : { stage: 'conversation', status: 'held' };
+  // 기한 안에 첫 답장이 오가면 대화 성립이다. 그 뒤의 종료는 결과를 바꾸지 않는다.
+  return { stage: 'established', status: 'used' };
 }
 
 function earlyEndOutcome(kind: Connection['endKind']): Outcome {
