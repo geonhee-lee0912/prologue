@@ -36,6 +36,8 @@ import { LoggerModule as PinoLoggerModule } from 'nestjs-pino';
               'req.body.code',
               'req.body.content',
               'req.body.message',
+              'req.body.note',
+              'res.body.note',
               'res.headers["set-cookie"]',
               '*.password',
               '*.phone',

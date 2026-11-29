@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(process.cwd(), '../..');
 const POLICIES = resolve(ROOT, 'supabase/policies');
 // 모바일·관리자 앱이 직접 읽지 않는 테이블 — 정책 없이 RLS 만 켠다 (BACKLOG 2)
-const SERVICE_ONLY = ['users', 'user_auths', 'user_consents', 'refresh_tokens', 'admin_users', 'admin_reviews', 'admin_audit_logs'];
+const SERVICE_ONLY = ['users', 'user_auths', 'user_consents', 'refresh_tokens', 'admin_users', 'admin_reviews', 'admin_audit_logs', 'verified_venue_visits'];
 // 정책 SQL 에 나오지만 테이블이 아닌 이름 (역할, 시스템 카탈로그)
 const NOT_TABLES = new Set(['anon', 'authenticated', 'service_role', 'public', 'pg_publication_tables']);
 
@@ -42,5 +42,17 @@ describe('RLS 적용 범위 (CLAUDE.md 7장·14장)', () => {
       expect(sql).toContain(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`);
       expect(sql).not.toMatch(/CREATE POLICY/i);
     }
+  });
+
+  it('장소 방문 테이블은 생성 시점부터 RLS를 켜고 모바일 역할의 원본 접근 권한을 회수한다', () => {
+    const migration = read(resolve(ROOT, 'apps/api/prisma/migrations/20261129000000_verified_venue_feedback/migration.sql'));
+    const policy = read(resolve(POLICIES, 'verified_venue_visits.sql'));
+    expect(migration).toMatch(/BEGIN;[\s\S]*ALTER TABLE verified_venue_visits ENABLE ROW LEVEL SECURITY;[\s\S]*COMMIT;/);
+    for (const role of ['PUBLIC', 'anon', 'authenticated']) {
+      expect(migration).toContain(`REVOKE ALL ON verified_venue_visits FROM ${role};`);
+    }
+    expect(migration).toContain('DELETE FROM public.verified_venue_visits WHERE reviewer_id = NEW.id;');
+    expect(migration).toContain("WHEN (NEW.status = 'withdrawn' AND OLD.status IS DISTINCT FROM NEW.status)");
+    expect(policy).toContain('REVOKE ALL ON verified_venue_visits FROM PUBLIC, anon, authenticated;');
   });
 });

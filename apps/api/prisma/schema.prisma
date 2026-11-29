@@ -98,9 +98,27 @@ model User {
   profileFacts                ProfileFact[]
   selfReports                 SelfReport[]
   pushToken                   PushToken?
+  verifiedVenueVisits         VerifiedVenueVisit[]
 
   @@index([status, gender, targetGender])
   @@map("users")
+}
+
+// 실제 약속의 지점·참석자가 서버에서 확인될 때만 만든다. 모바일에서 생성할 수 없다.
+// 태그가 비면 후기를 작성하지 않았거나 본인이 삭제한 상태다.
+model VerifiedVenueVisit {
+  appointmentId         String   @map("appointment_id") @db.VarChar(128)
+  reviewerId            String   @map("reviewer_id") @db.Uuid
+  reviewer              User     @relation(fields: [reviewerId], references: [id], onDelete: Cascade)
+  venueId               String   @map("venue_id") @db.VarChar(128)
+  visitedAt             DateTime @map("visited_at") @db.Timestamptz(3)
+  tags                  String[] @default([])
+  useForRecommendations Boolean  @default(false) @map("use_for_recommendations")
+  note                  String?  @map("private_note") @db.VarChar(200)
+
+  @@id([reviewerId, appointmentId])
+  @@index([venueId, useForRecommendations, reviewerId, visitedAt], map: "verified_venue_feedback_summary_idx")
+  @@map("verified_venue_visits")
 }
 
 model RefreshToken {
