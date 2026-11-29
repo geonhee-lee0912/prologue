@@ -6,3 +6,5 @@ export * from './privacy';
 export * from './galpi';
 export * from './copy';
 export * from './consents';
+export * from './connection-ticket';
+export * from './venue-feedback';

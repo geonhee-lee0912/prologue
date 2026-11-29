@@ -1,197 +1,97 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { ApiError, api, type MyVerifications } from '../../lib/api';
+import { SettingsGroup, SettingsPage } from '../../components/SettingsList';
+import { Button, type IconName } from '../../components/ui';
+import { fetchVerificationState, verificationLabels, verificationStatus, type VerificationKind, type VerificationState } from '../../domain/verification-display';
+import { api, type MyVerifications } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
+import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
-/**
- * J03 — 인증 상태 관리 (FR-J03)
- *
- * 구성:
- *  - 본인 인증 상태
- *  - 얼굴 인증 상태
- *  - 매너 서약 / 싱글 상태 서약 상태
- *  - 직업/재직 인증 상태
- *
- * 미완료 인증은 완료 CTA 버튼을 제공.
- */
-export default function J03Verifications() {
+const checks: { kind: VerificationKind; name: string; icon: IconName; hint: string }[] = [
+  { kind: 'identity', name: '본인인증', icon: 'person-circle-outline', hint: '가입할 때 진행한 본인인증의 결과예요.' },
+  { kind: 'face', name: '얼굴 인증', icon: 'scan-outline', hint: '프로필 사진과 본인의 얼굴을 확인해요.' },
+  { kind: 'employment', name: '재직 인증', icon: 'briefcase-outline', hint: '재직 여부를 확인하는 선택 인증이에요.' },
+];
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+
+function VerificationRow({ check, data }: { check: typeof checks[number]; data?: MyVerifications }) {
+  const [expanded, setExpanded] = useState(false);
+  const status = data && verificationStatus(data, check.kind);
+  const date = data && { identity: data.identityVerifiedAt, face: data.faceVerifiedAt, employment: data.employmentVerifiedAt }[check.kind];
+  const completedDate = status === 'verified' && date && Number.isFinite(Date.parse(date)) ? dateFormat.format(new Date(date)) : null;
+  return <View>
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.row}
+      onPress={() => setExpanded(value => !value)}>
+      <Ionicons accessible={false} name={check.icon} size={21} color={COLORS.sub} />
+      <Text style={styles.rowLabel}>{check.name}</Text>
+      <Text style={[styles.value, status === 'verified' && styles.verified]}>
+        {status ? verificationLabels[status] : '로그인 후 확인'}
+      </Text>
+      <Ionicons accessible={false} name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={COLORS.sub} />
+    </Pressable>
+    {expanded && <View style={styles.detail}>
+      <Text style={styles.hint}>{check.hint}</Text>
+      {completedDate && <Text style={styles.hint}>{completedDate}에 확인했어요.</Text>}
+      {status === 'pending' && <Text style={styles.hint}>제출한 내용을 확인하고 있어요.</Text>}
+      {status === 'rejected' && <Text style={styles.hint}>제출한 내용으로 확인하기 어려웠어요. 도움이 필요하면 고객센터에 문의해 주세요.</Text>}
+    </View>}
+  </View>;
+}
+
+export default function Verifications() {
   const router = useRouter();
-  const [data, setData] = useState<MyVerifications | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { entry } = useLocalSearchParams<{entry?: string}>();
+  const [state, setState] = useState<VerificationState>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    const controller = new AbortController();
+    setState({ kind: 'loading' });
+    const timeout = setTimeout(() => {
+      if (active) setState({ kind: 'error' });
+      active = false;
+      controller.abort();
+    }, 12_000);
+    void fetchVerificationState(authStorage.getAccessToken, token => api.getMyVerifications(token, controller.signal)).then(result => {
+      if (active) setState(result);
+      clearTimeout(timeout);
+    });
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [attempt]));
 
-  const load = useCallback(async () => {
-    const token = await authStorage.getAccessToken();
-    if (!token) {
-      router.replace('/a03-login');
-      return;
-    }
-    try {
-      const res = await api.getMyVerifications(token);
-      setData(res);
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        await authStorage.clear();
-        router.replace('/a03-login');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [router]);
-
-  useFocusEffect(
-    useCallback(() => {
-      void load();
-    }, [load]),
-  );
-
-  if (loading || !data) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    );
-  }
-
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scroll}>
-      <Text style={styles.header}>인증 상태</Text>
-      <Text style={styles.subHeader}>
-        프롤로그는 인증을 통해 신뢰할 수 있는 만남을 만들어요.
-      </Text>
-
-      <Row
-        label="본인 인증"
-        sub={data.identityVerifiedAt ? formatDate(data.identityVerifiedAt) : null}
-        status={data.identityVerified ? 'verified' : 'required'}
-      />
-      <Row
-        label="얼굴 인증"
-        sub={data.faceVerifiedAt ? formatDate(data.faceVerifiedAt) : null}
-        status={
-          data.faceMatchStatus === 'verified'
-            ? 'verified'
-            : data.faceMatchStatus === 'rejected'
-              ? 'rejected'
-              : 'required'
-        }
-        cta={
-          data.faceMatchStatus !== 'verified'
-            ? undefined // 얼굴 인증 화면은 컨셉 재설정으로 재작성 예정
-            : undefined
-        }
-      />
-      <Row
-        label="매너 서약"
-        sub={data.mannerPledgeAgreedAt ? formatDate(data.mannerPledgeAgreedAt) : null}
-        status={data.mannerPledgeAgreed ? 'verified' : 'required'}
-        // 매너 서약 화면은 컨셉 재설정으로 폐기. 새 온보딩 확정 후 재작성.
-        cta={undefined}
-      />
-      <Row
-        label="싱글 상태 서약"
-        sub={data.singlePledgeAgreedAt ? formatDate(data.singlePledgeAgreedAt) : null}
-        status={data.singlePledgeAgreed ? 'verified' : 'required'}
-        // 싱글 서약 화면은 컨셉 재설정으로 폐기. 새 온보딩 확정 후 재작성.
-        cta={undefined}
-      />
-      <Row
-        label="직업/재직 인증"
-        sub={data.employmentVerifiedAt ? formatDate(data.employmentVerifiedAt) : null}
-        status={
-          data.employmentVerificationStatus === 'verified'
-            ? 'verified'
-            : data.employmentVerificationStatus === 'rejected'
-              ? 'rejected'
-              : 'optional'
-        }
-      />
-
-      <Text style={styles.note}>
-        직업/재직 인증은 선택이에요. 완료하면 추천 신뢰도가 높아질 수 있어요.
-      </Text>
-    </ScrollView>
-  );
-}
-
-function Row({
-  label,
-  sub,
-  status,
-  cta,
-}: {
-  label: string;
-  sub: string | null;
-  status: 'verified' | 'required' | 'rejected' | 'optional';
-  cta?: { label: string; onPress: () => void };
-}) {
-  return (
-    <View style={styles.row}>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        {sub !== null && <Text style={styles.rowSub}>{sub}</Text>}
-        <Text
-          style={[
-            styles.rowStatus,
-            status === 'verified' && styles.statusOk,
-            status === 'rejected' && styles.statusBad,
-            status === 'required' && styles.statusRequired,
-            status === 'optional' && styles.statusOptional,
-          ]}
-        >
-          {status === 'verified'
-            ? '완료'
-            : status === 'rejected'
-              ? '반려'
-              : status === 'optional'
-                ? '선택'
-                : '미완료'}
-        </Text>
-      </View>
-      {cta && (
-        <Pressable style={styles.cta} onPress={cta.onPress}>
-          <Text style={styles.ctaText}>{cta.label}</Text>
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} 완료`;
-}
-function pad(n: number) {
-  return String(n).padStart(2, '0');
+  const goBack = () => router.canGoBack() ? router.back() : router.replace(entry === 'onboarding' ? '/a01-splash' : '/settings');
+  const login = () => router.push({ pathname: '/a03-login', params: { mode: 'login', returnTo: 'verification' } });
+  return <SettingsPage title="내 인증" back={goBack}>
+    {state.kind === 'loading' ? <View style={styles.notice}>
+      <ActivityIndicator accessibilityLabel="인증 상태 불러오는 중" color={COLORS.ink} />
+    </View> : state.kind === 'expired' || state.kind === 'error' ? <View style={styles.notice}>
+      <Ionicons name="alert-circle-outline" size={28} color={COLORS.sub} />
+      <Text accessibilityRole="header" style={styles.title}>{state.kind === 'expired' ? '다시 로그인해 주세요' : '인증 상태를 불러오지 못했어요'}</Text>
+      <View style={styles.action}><Button variant="secondary" label={state.kind === 'expired' ? '로그인' : '다시 불러오기'}
+        onPress={state.kind === 'expired' ? login : () => setAttempt(value => value + 1)} /></View>
+    </View> : <>
+      <SettingsGroup title="가입 인증"><VerificationRow check={checks[0]} data={state.kind === 'loaded' ? state.data : undefined} /></SettingsGroup>
+      <SettingsGroup title="추가 인증">{checks.slice(1).map(check =>
+        <VerificationRow key={check.kind} check={check} data={state.kind === 'loaded' ? state.data : undefined} />)}</SettingsGroup>
+      {state.kind === 'guest' && <View style={styles.footer}><Button variant="secondary" label="로그인하고 내 인증 확인" onPress={login} /></View>}
+      {entry !== 'onboarding' && state.kind === 'loaded' && (state.data.employmentVerificationStatus === 'rejected' || state.data.faceMatchStatus === 'rejected')
+        && <View style={styles.notice}><Button variant="secondary" label="고객센터" onPress={() => router.push('/my/help')} /></View>}
+      {entry === 'onboarding' && <View style={styles.footer}><Button variant="secondary" label="가입 상태 다시 확인" onPress={goBack} /></View>}
+    </>}
+  </SettingsPage>;
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  scroll: { padding: 24, paddingTop: 72 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: { fontSize: 22, fontWeight: '700', color: '#1a1a1a' },
-  subHeader: { fontSize: 14, color: '#555', marginTop: 6, marginBottom: 24 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
-  },
-  rowLabel: { fontSize: 15, color: '#1a1a1a', fontWeight: '500' },
-  rowSub: { fontSize: 12, color: '#888', marginTop: 2 },
-  rowStatus: { fontSize: 13, marginTop: 6 },
-  statusOk: { color: '#3a7a4d' },
-  statusBad: { color: '#c44' },
-  statusRequired: { color: '#c44' },
-  statusOptional: { color: '#888' },
-  cta: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#1a1a1a',
-  },
-  ctaText: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  note: { fontSize: 12, color: '#999', lineHeight: 18, marginTop: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: SPACE.s, paddingVertical: SPACE.s },
+  rowLabel: { ...TYPE.body, flex: 1, color: COLORS.ink },
+  value: { ...TYPE.supporting, color: COLORS.sub }, verified: { color: COLORS.ink },
+  detail: { padding: SPACE.m, marginBottom: SPACE.s, gap: SPACE.xs, backgroundColor: COLORS.fill, borderRadius: 12 },
+  hint: { ...TYPE.supporting, color: COLORS.sub },
+  notice: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, alignItems: 'center', gap: SPACE.m },
+  title: { ...TYPE.label, color: COLORS.ink, textAlign: 'center' },
+  action: { flexDirection: 'row', alignSelf: 'stretch' },
+  footer: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, flexDirection: 'row' },
 });

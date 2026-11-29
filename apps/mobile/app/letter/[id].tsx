@@ -4,52 +4,108 @@
  * 넘긴 이유는 자유 입력, 건너뛸 수 있고, 상대에게 전달되지 않는다고 적는다.
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { type ReactNode, useEffect, useReducer, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { LetterView } from '../../components/LetterView';
-import { Button, Empty, GalpiText, Header, Screen } from '../../components/ui';
-import { expiryLabel, isLetterClosed, revealedProfile } from '../../domain/letters';
+import { IntroPostcard, LetterTasteLink } from '../../components/IntroPostcard';
+import { AcceptanceWaiting, TicketPicker } from '../../components/LetterAcceptance';
+import { Button, Empty, GalpiText, Header, IconButton, Screen } from '../../components/ui';
+import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile } from '../../domain/letters';
+import { timeLeftLabel, untilLabel } from '../../domain/time';
 import { useAppStore } from '../../state/app-store';
-import { RADIUS, SPACE } from '../../theme/tokens';
+import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function LetterScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const t = useTheme();
-  const letter = useAppStore((s) => s.letters.find((l) => l.id === id));
+  const letters = useAppStore(s => s.letters);
+  const letter = letters.find(l => l.id === id);
+  const appliedTaste = useAppStore(s => s.privateLetterTaste?.appliedTo[id]);
+  const correctedTaste = useAppStore(s => !!s.privateLetterTaste?.corrections.some(item => item.letterId === id));
+  const tickets = useAppStore(s => s.tickets);
   const userName = useAppStore((s) => s.userName);
-  const connections = useAppStore((s) => s.connections);
+  const rooms = useAppStore(s => s.connections);
+  const connection = rooms.find(c => c.letterId === id);
   const choose = useAppStore((s) => s.chooseLetterCandidate);
+  const allowSharing = useAppStore(s => s.allowProfileSharing);
+  const withdraw = useAppStore(s => s.withdrawProfileSharing);
   const answer = useAppStore((s) => s.answerLetter);
-  const simulateMutualAccept = useAppStore((s) => s.simulateMutualAccept);
   const [asking, setAsking] = useState(false);
+  const [choosingFor, setChoosingFor] = useState<string>();
+  const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(false);
   const [reason, setReason] = useState('');
+  const [, refreshClock] = useReducer((n: number) => n + 1, 0);
+  const expiresAt = letter?.expiresAt;
+  const showsTimeLeft = letter?.status === 'open' || letter?.status === 'sharingRequested'
+    || letter?.status === 'profileOpen' || letter?.status === 'acceptedWaiting';
+  useEffect(() => {
+    if (!expiresAt) return;
+    const deadline = Date.parse(expiresAt);
+    let timer: ReturnType<typeof setTimeout>;
+    function scheduleUpdate() {
+      const remaining = deadline - Date.now();
+      if (!(remaining > 0)) return;
+      const delay = showsTimeLeft ? (remaining % 60_000 || 60_000) : remaining;
+      timer = setTimeout(() => {
+        refreshClock();
+        scheduleUpdate();
+      }, delay);
+    }
+    scheduleUpdate();
+    return () => clearTimeout(timer);
+  }, [expiresAt, showsTimeLeft]);
+  const markLetterOpened = useAppStore(s => s.markLetterOpened);
+  useEffect(() => {
+    if (letter && !letter.openedByMe && !isLetterClosed(letter, new Date(), connection?.ended)) markLetterOpened(letter.id);
+  }, [letter, connection?.ended, markLetterOpened]);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/galpi/chat'));
 
   if (!letter) {
     return (
       <Screen edges={['top', 'bottom']}>
-        <Header title="갈피의 편지" onBack={close} />
+        <Header title="갈피가 소개해요" onBack={close} />
         <Empty text="편지를 찾을 수 없어요." />
       </Screen>
     );
   }
 
   const now = new Date();
-  const closed = isLetterClosed(letter, now);
+  const closed = isLetterClosed(letter, now, connection?.ended);
   const profile = closed ? null : revealedProfile(letter);
-  const connection = connections.find((c) => c.letterId === letter.id);
+  const candidate = letter.candidates.find(c => c.id === letter.chosenCandidateId);
+  const firstLetter = candidate?.introductionReason || candidate?.storyLine;
+  const onCorrectTaste = firstLetter ? () => router.push({ pathname: '/galpi/chat', params: { tasteLetter: letter.id } }) : undefined;
+  const deadline = new Date(letter.expiresAt);
+  const deadlineLine = showsTimeLeft && !closed && (
+    <View style={styles.deadlineLine}>
+      <View style={styles.timeBadge}>
+        <Ionicons accessible={false} name="time-outline" size={16} color={t.ink} />
+        <Text style={[TYPE.action, { color: t.ink }]}>{timeLeftLabel(deadline, now)}</Text>
+      </View>
+      <Text style={[TYPE.notice, { color: t.sub }]}>{untilLabel(deadline)}</Text>
+    </View>
+  );
 
   const finishPass = (withReason: boolean) => {
-    answer(letter.id, 'pass', withReason ? reason : undefined);
+    answer(letter.id, 'pass', { reason: withReason ? reason : undefined });
     close();
   };
 
   let body: ReactNode;
-  if (asking) {
+  if (closed) {
+    body = <View style={styles.closedPage}>
+      <View style={[styles.closedMark, { backgroundColor: t.fill }]}><Ionicons name="mail-open-outline" size={24} color={t.sub} /></View>
+      <Text style={[TYPE.label, { color: t.ink, textAlign: 'center' }]}>{letterCardView(letter, now, !!connection?.ended).text}</Text>
+      <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/galpi/chat')} style={styles.closedLink}>
+        <Text style={[TYPE.action, { color: t.sub }]}>갈피 대화방으로 돌아가기</Text>
+      </Pressable>
+    </View>;
+  } else if (asking) {
     body = (
       <View style={styles.pad}>
         <GalpiText>어떤 점이 아니었는지 말해 주면 다음 편지에 반영할게요.</GalpiText>
@@ -68,8 +124,6 @@ export default function LetterScreen() {
         </View>
       </View>
     );
-  } else if (closed) {
-    body = <Empty text="닫힌 편지예요." />;
   } else if (letter.status === 'choosing') {
     body = (
       <View style={styles.pad}>
@@ -90,27 +144,71 @@ export default function LetterScreen() {
         </Pressable>
       </View>
     );
+  } else if (letter.status === 'open' || letter.status === 'sharingRequested') {
+    const waiting = letter.status === 'sharingRequested';
+    const stampPhoto = letterStampPhoto(letter, now, connection?.ended);
+    body = (
+      <ScrollView contentContainerStyle={[styles.letterPage, styles.reasonPage]}>
+        {deadlineLine}
+        <IntroPostcard key={letter.id} recipient={userName} text={firstLetter ?? ''} portraitUri={stampPhoto ?? undefined} />
+        <View style={styles.readerTools}>
+          {appliedTaste && <View accessible accessibilityLabel={`나에게만. ${appliedTaste}`}
+            style={[styles.privateNote, { borderColor: t.line, backgroundColor: t.bg }]}>
+            <View style={styles.privateLabel}>
+              <Ionicons accessible={false} name="lock-closed-outline" size={14} color={t.sub} />
+              <Text style={[TYPE.action, { color: t.sub }]}>나에게만</Text>
+            </View>
+            <Text style={[TYPE.supporting, { color: t.ink }]}>{appliedTaste}</Text>
+          </View>}
+          {onCorrectTaste && <LetterTasteLink onPress={onCorrectTaste} corrected={correctedTaste} />}
+        </View>
+        <View style={[styles.decision, { borderColor: t.line }]}>
+          <View style={styles.privacy}>
+            <Ionicons accessible={false} style={styles.statusIcon} name={waiting ? 'mail-outline' : 'lock-closed-outline'} size={18} color={t.sub} />
+            <View style={styles.privacyCopy}>
+              {waiting && <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>
+                {confirmingWithdrawal ? '이번 소개를 그만둘까요?' : '상대의 공개 동의를 기다리고 있어요'}
+              </Text>}
+              <Text style={[TYPE.supporting, { color: t.sub }]}>
+                {waiting ? (confirmingWithdrawal ? '그만두면 두 분의 편지가 닫혀요.' : '상대도 동의하면 추가 사진과 전체 소개를 볼 수 있어요.')
+                  : '두 분 모두 동의하면 서로의 전체 프로필이 열려요. 대화는 그다음에 결정해요.'}
+              </Text>
+            </View>
+          </View>
+          {waiting ? <>
+            <View style={styles.row}><Button variant="secondary" label={confirmingWithdrawal ? '계속 기다리기' : '갈피 대화방으로 돌아가기'}
+              onPress={() => confirmingWithdrawal ? setConfirmingWithdrawal(false) : router.dismissTo('/galpi/chat')} /></View>
+            <Pressable accessibilityRole="button" style={styles.pass} onPress={() => {
+              if (confirmingWithdrawal) withdraw(letter.id);
+              else setConfirmingWithdrawal(true);
+            }}>
+              <Text style={[TYPE.action, { color: t.sub }]}>{confirmingWithdrawal ? '편지 닫고 그만두기' : '이번 소개 그만두기'}</Text>
+            </Pressable>
+          </> : <>
+            <View style={styles.row}><Button label="프로필 공개에 동의하기" onPress={() => allowSharing(letter.id)} /></View>
+            <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
+              <Text style={[TYPE.action, { color: t.sub }]}>이번 소개 넘기기</Text>
+            </Pressable>
+          </>}
+        </View>
+      </ScrollView>
+    );
   } else if (profile) {
     let footer: ReactNode = null;
-    if (letter.status === 'open') {
+    if (letter.status === 'profileOpen') {
       footer = (
         <>
-          <Text style={[styles.note, { color: t.sub }]}>{expiryLabel(letter)}</Text>
+          {letter.invitedWithSpecialTicket && <Text style={[TYPE.supporting, { color: t.sub }]}>
+            {profile.name} 님이 특별 연결권을 사용했어요. 대화를 수락해도 내 연결권은 차감되지 않아요.
+          </Text>}
           <View style={styles.row}>
             <Button variant="secondary" label="이번엔 넘길게요" onPress={() => setAsking(true)} />
-            <Button label="이야기 나눠볼게요" onPress={() => answer(letter.id, 'accept')} />
+            <Button label="이야기 나눠볼게요" onPress={() => letter.invitedWithSpecialTicket ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />
           </View>
-        </>
-      );
-    } else if (letter.status === 'acceptedWaiting') {
-      footer = (
-        <>
-          <Text style={[styles.note, { color: t.sub }]}>상대분의 답을 기다리는 중이에요. 좋다고 하면 바로 알려 드릴게요.</Text>
-          {__DEV__ ? (
-            <View style={styles.row}>
-              <Button variant="secondary" label="(mock) 상대도 수락" onPress={() => simulateMutualAccept(letter.id)} />
-            </View>
-          ) : null}
+          {choosingFor === letter.id && !letter.invitedWithSpecialTicket && <TicketPicker name={profile.name}
+            tickets={availableConnectionTickets(tickets, letters, now, rooms)} onClose={() => setChoosingFor(undefined)}
+            onAccept={ticketId => answer(letter.id, 'accept', { ticketId })}
+            onShop={() => { setChoosingFor(undefined); router.push('/shop/connection-ticket'); }} />}
         </>
       );
     } else if (letter.status === 'connected' && connection) {
@@ -121,8 +219,13 @@ export default function LetterScreen() {
       );
     }
     body = (
-      <ScrollView contentContainerStyle={styles.pad}>
-        <LetterView profile={profile} footer={footer} showPhoto={!connection?.ended} />
+      <ScrollView key={letter.status === 'acceptedWaiting' ? 'waiting' : 'profile'} contentContainerStyle={showsTimeLeft ? styles.letterPage : styles.pad}>
+        {deadlineLine}
+        {letter.status === 'acceptedWaiting' && <AcceptanceWaiting name={profile.name}
+          ticket={tickets.find(ticket => ticket.id === letter.reservedTicketId)}
+          onChat={() => router.dismissTo('/galpi/chat')} />}
+        <LetterView key={letter.id} profile={profile} footer={footer} showPhoto={!connection?.ended}
+          firstLetter={firstLetter ? { text: firstLetter, recipient: userName, portraitUri: profile.photoUri ?? undefined, onCorrectTaste } : undefined} />
       </ScrollView>
     );
   } else {
@@ -131,17 +234,36 @@ export default function LetterScreen() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Header title="갈피의 편지" onBack={close} />
+      <Header title={profile && !asking ? profile.name + ' 님 프로필' : '갈피가 소개해요'} onBack={close}
+        right={!closed && letter.chosenCandidateId && !asking ? <IconButton name="ellipsis-horizontal" label="차단·신고"
+          onPress={() => router.push({ pathname: '/my/safety', params: { letterId: letter.id } })} /> : undefined} />
       {body}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  closedPage: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: SPACE.xl, gap: SPACE.m },
+  closedMark: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  closedLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACE.m },
+  letterPage: { paddingHorizontal: SPACE.l, paddingTop: SPACE.m, paddingBottom: SPACE.l, gap: SPACE.m },
+  reasonPage: { flexGrow: 1, backgroundColor: '#F5F6F5', paddingBottom: SPACE.xl },
+  deadlineLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: SPACE.s, rowGap: SPACE.xs },
+  timeBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: SPACE.xs,
+    borderRadius: RADIUS.chip, backgroundColor: '#E4E9E5' },
+  readerTools: { paddingHorizontal: SPACE.xs },
+  privateNote: { borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth, padding: SPACE.m, gap: SPACE.xs },
+  privateLabel: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  decision: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: SPACE.xs,
+    paddingTop: SPACE.l, paddingBottom: SPACE.xs, gap: SPACE.xs },
+  privacy: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.s, marginBottom: SPACE.s },
+  privacyCopy: { flex: 1, gap: SPACE.xs },
+  statusIcon: { marginTop: 2 },
+  pass: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   pad: { padding: SPACE.l, gap: SPACE.m },
-  note: { fontSize: 12, lineHeight: 18 },
+  note: TYPE.caption,
   row: { flexDirection: 'row', gap: SPACE.s },
   story: { borderWidth: 1, borderRadius: RADIUS.card, padding: SPACE.l },
-  link: { fontSize: 13, textDecorationLine: 'underline', textAlign: 'center' },
-  reason: { minHeight: 120, borderWidth: 1, borderRadius: RADIUS.card, padding: SPACE.m, fontSize: 15, textAlignVertical: 'top' },
+  link: { ...TYPE.supporting, textDecorationLine: 'underline', textAlign: 'center' },
+  reason: { ...TYPE.body, minHeight: 120, borderWidth: 1, borderRadius: RADIUS.card, padding: SPACE.m, textAlignVertical: 'top' },
 });

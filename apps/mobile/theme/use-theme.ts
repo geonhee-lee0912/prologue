@@ -1,8 +1,10 @@
+import { createContext, useContext } from 'react';
 import { COLORS } from './tokens';
 
-export type Theme = typeof COLORS;
+export type Theme = { [K in keyof typeof COLORS]: K extends 'room' ? typeof COLORS[K] : string };
+export const ThemeContext = createContext<Theme>(COLORS);
 
-/** 지금은 한 벌. 대화방 배경 바꾸기(테마)가 생기면 여기서 고른다 (BACKLOG 8) */
+/** 앱 공통 색상. 대화방에서 고르는 색상은 chat-colors에서 관리한다. */
 export function useTheme(): Theme {
-  return COLORS;
+  return useContext(ThemeContext);
 }

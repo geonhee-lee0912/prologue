@@ -20,21 +20,4 @@ export const supabase = createClient(url, anonKey, {
   },
 });
 
-/** JWT 의 sub 클레임 (= User.id) 추출. 실패 시 null. */
-export function decodeUserId(accessToken: string): string | null {
-  try {
-    const parts = accessToken.split('.');
-    if (parts.length !== 3) return null;
-    let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    b64 += '='.repeat((4 - (b64.length % 4)) % 4);
-    // atob 은 RN/Expo modern Hermes 에서 동작. 폴백은 generic.
-    const raw =
-      typeof atob === 'function'
-        ? atob(b64)
-        : Buffer.from(b64, 'base64').toString('utf-8');
-    const payload = JSON.parse(raw) as { sub?: string };
-    return payload.sub ?? null;
-  } catch {
-    return null;
-  }
-}
+export { decodeUserId } from './session-subject';

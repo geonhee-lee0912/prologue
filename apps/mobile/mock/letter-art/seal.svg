@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="86" viewBox="0 0 320 86" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="paper" x2="0.8" y2="1"><stop stop-color="#f7f4ef"/><stop offset="1" stop-color="#e7e0d6"/></linearGradient>
+    <linearGradient id="wax" x2="0.7" y2="1"><stop stop-color="#e89371"/><stop offset=".55" stop-color="#ca6749"/><stop offset="1" stop-color="#a74730"/></linearGradient>
+  </defs>
+  <path fill="url(#paper)" d="M0 0h320v86H0z"/>
+  <path d="m-4 88 107-63m221 63L217 25" fill="none" stroke="#d6cec2"/>
+  <path d="m-8 0 161 55q7 3 14 0L328 0" fill="none" stroke="#c6bcad" stroke-width="3" opacity=".55"/>
+  <path d="M-8-3h336L167 52q-7 3-14 0z" fill="#faf7f2" stroke="#d9d0c4"/>
+  <g transform="translate(160 51)">
+    <path d="M0-16c5-2 8 2 12 4 4 3 3 6 5 10 0 6-4 10-8 13-3 4-8 3-13 3-5 0-8-3-11-7-3-3-3-8-1-12 1-6 5-9 10-10z" fill="#8b5c4a" opacity=".25" transform="translate(0 2)"/>
+    <path d="M0-16c5-2 8 2 12 4 4 3 3 6 5 10 0 6-4 10-8 13-3 4-8 3-13 3-5 0-8-3-11-7-3-3-3-8-1-12 1-6 5-9 10-10z" fill="url(#wax)"/>
+    <circle r="11.5" fill="none" stroke="#98482f" stroke-opacity=".6"/>
+    <circle cy="1" r="11.5" fill="none" stroke="#efae8d" stroke-opacity=".7"/>
+    <path d="M-3.5-6h7v12L0 3.5-3.5 6z" fill="#ad5338" stroke="#f0b391" stroke-width=".8"/>
+  </g>
+</svg>

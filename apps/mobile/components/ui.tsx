@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, type StyleProp, StyleSheet, type TextStyle, View, type ViewStyle } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
-import { RADIUS, SPACE } from '../theme/tokens';
+import { TYPE, RADIUS, SPACE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 
@@ -48,15 +48,18 @@ export function IconButton({
   label,
   onPress,
   size = 22,
+  edge,
 }: {
   name: IconName;
   label: string;
   onPress: () => void;
   size?: number;
+  edge?: 'left' | 'right';
 }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8} style={styles.iconButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8}
+      style={edge ? [styles.edgeButton, { alignItems: edge === 'left' ? 'flex-start' : 'flex-end' }] : styles.iconButton}>
       <Ionicons name={name} size={size} color={t.ink} />
     </Pressable>
   );
@@ -91,29 +94,36 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  compact = false,
 }: {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const t = useTheme();
-  const primary = variant === 'primary';
+  const colors = {
+    primary: { backgroundColor: t.mark, borderColor: t.mark, text: t.onMark },
+    secondary: { backgroundColor: t.bg, borderColor: t.line, text: t.ink },
+  }[variant];
   return (
     <Pressable
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
+      hitSlop={compact ? { top: 3, bottom: 3 } : undefined}
       style={[
         styles.button,
+        compact && styles.compactButton,
         {
-          backgroundColor: primary ? t.ink : t.bg,
-          borderColor: primary ? t.ink : t.line,
+          backgroundColor: colors.backgroundColor,
+          borderColor: colors.borderColor,
           opacity: disabled ? 0.4 : 1,
         },
       ]}
     >
-      <Text style={[styles.buttonText, { color: primary ? t.onInk : t.ink }]}>{label}</Text>
+      <Text style={[variant === 'primary' ? styles.primaryButtonText : styles.buttonText, compact && TYPE.action, { color: colors.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -151,19 +161,20 @@ const styles = StyleSheet.create({
     paddingTop: SPACE.m,
     paddingBottom: SPACE.s,
   },
-  tabTitleText: { fontSize: 22, fontWeight: '700' },
+  tabTitleText: TYPE.title,
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: SPACE.s,
-    height: 48,
+    minHeight: 48,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerSide: { width: 64, flexDirection: 'row', alignItems: 'center' },
   headerRight: { justifyContent: 'flex-end' },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600' },
+  headerTitle: { ...TYPE.heading, flex: 1, textAlign: 'center' },
   iconButton: { padding: SPACE.xs },
-  section: { fontSize: 12, marginTop: SPACE.l, marginBottom: SPACE.s, paddingHorizontal: SPACE.l },
+  edgeButton: { width: 44, minHeight: 44, justifyContent: 'center' },
+  section: { ...TYPE.caption, marginTop: SPACE.l, marginBottom: SPACE.s, paddingHorizontal: SPACE.l },
   card: {
     borderRadius: RADIUS.card,
     padding: SPACE.m,
@@ -178,7 +189,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingVertical: SPACE.m,
   },
-  buttonText: { fontSize: 14, fontWeight: '600' },
-  galpiText: { fontSize: 15, lineHeight: 23 },
-  empty: { fontSize: 13, lineHeight: 20, paddingHorizontal: SPACE.l, paddingVertical: SPACE.m },
+  compactButton: { flex: 0, minHeight: 38, paddingVertical: SPACE.xs, borderRadius: 8 },
+  primaryButtonText: { ...TYPE.primaryButton, textAlign: 'center' },
+  buttonText: TYPE.action,
+  galpiText: TYPE.body,
+  empty: { ...TYPE.supporting, paddingHorizontal: SPACE.l, paddingVertical: SPACE.m },
 });

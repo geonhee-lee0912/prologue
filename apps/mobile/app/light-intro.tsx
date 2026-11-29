@@ -9,9 +9,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { Photo } from '../components/Photo';
 import { Button, GalpiText, Header, Screen } from '../components/ui';
+import { PreferenceRow } from '../components/SettingsList';
 import { currentLightIntro } from '../domain/light-intros';
 import { useAppStore } from '../state/app-store';
-import { RADIUS, SPACE } from '../theme/tokens';
+import { TYPE, RADIUS, SPACE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 
 const REASONS = ['분위기가 달라요', '사진만으론 모르겠어요', '생활권이 멀어요'] as const;
@@ -21,6 +22,7 @@ export default function LightIntroSheet() {
   const router = useRouter();
   const intros = useAppStore((s) => s.lightIntros);
   const settings = useAppStore((s) => s.settings);
+  const setSetting = useAppStore(s => s.setSetting);
   const userName = useAppStore((s) => s.userName);
   const answerLightIntro = useAppStore((s) => s.answerLightIntro);
   const [passing, setPassing] = useState(false);
@@ -37,11 +39,20 @@ export default function LightIntroSheet() {
   return (
     <Screen edges={['top', 'bottom']}>
       <Header title="가벼운 소개" onBack={close} />
-      {!settings.lightIntroExposure ? (
+      <View style={styles.preference}><PreferenceRow title="가벼운 소개에 참여" value={settings.lightIntroExposure}
+        hint="참여하면 내 사진과 짧은 소개를 같은 방식에 동의한 한 분에게 보여줄 수 있어요."
+        onChange={value => { setSetting('lightIntroExposure', value); setPassing(false); }} /></View>
+      {settings.pauseLetters ? (
+        <View style={styles.pad}>
+          <Text style={[TYPE.label, { color: t.ink }]}>새 소개를 쉬고 있어요</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>소개를 다시 받으면 참여 설정에 따라 가벼운 소개도 받을 수 있어요.</Text>
+          <View style={styles.row}><Button label="소개 설정" onPress={() => router.push('/me/introduction-settings')} /></View>
+        </View>
+      ) : !settings.lightIntroExposure ? (
         <View style={styles.pad}>
           {/* 양쪽 동의 (앱 IA 4.4). 사실만 알리고 켜라고 권하지 않는다 — 노출은 본인이 정한다 (하드룰 3) */}
           <Text style={[styles.caption, { color: t.sub }]}>
-            가벼운 소개는 ‘가벼운 소개에 나가기’를 켠 분끼리 주고받아요. 설정 탭에서 켜고 끌 수 있어요.
+            현재 가벼운 소개를 쉬고 있어요.
           </Text>
           <View style={styles.row}>
             <Button label="닫기" onPress={close} />
@@ -96,11 +107,12 @@ export default function LightIntroSheet() {
 }
 
 const styles = StyleSheet.create({
+  preference: { marginHorizontal: SPACE.l, paddingVertical: SPACE.s, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EBEBEB' },
   pad: { padding: SPACE.l, gap: SPACE.m },
   gap: { gap: SPACE.s },
   row: { flexDirection: 'row', gap: SPACE.s },
-  caption: { fontSize: 13, lineHeight: 19 },
-  meta: { fontSize: 16, fontWeight: '600' },
+  caption: TYPE.supporting,
+  meta: TYPE.label,
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
   chip: { borderWidth: 1, borderRadius: RADIUS.chip, paddingVertical: SPACE.s, paddingHorizontal: SPACE.m },
 });

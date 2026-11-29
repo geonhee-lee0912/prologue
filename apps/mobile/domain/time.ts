@@ -16,15 +16,29 @@ export function calendarDayDiff(a: Date, b: Date): number {
   return Math.round((ua - ub) / DAY_MS);
 }
 
+export function clockLabel(date: Date, includePeriod = true): string {
+  const h = date.getHours();
+  const m = date.getMinutes();
+  const period = h < 12 ? '오전' : '오후';
+  return `${includePeriod ? period + ' ' : ''}${h % 12 || 12}시${m > 0 ? ` ${m}분` : ''}`;
+}
+
 /**
  * "10월 17일 토요일 오전 10시까지". 요일만 쓰면 일주일 뒤 같은 요일이 오늘과 헷갈리고,
  * 편지는 그날이 끝날 때가 아니라 보낸 시각에 닫히므로 시각까지 쓴다 (앱 IA 3.5 "만료일을 사실대로")
  */
 export function untilLabel(date: Date): string {
-  const h = date.getHours();
-  const m = date.getMinutes();
-  const time = `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}시${m > 0 ? ` ${m}분` : ''}`;
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAYS[date.getDay()]}요일 ${time}까지`;
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAYS[date.getDay()]}요일 ${clockLabel(date)}까지`;
+}
+
+/** 절대 마감 시각 옆에서 읽는 남은 시간. 자정을 넘어도 실제 남은 시간을 기준으로 한다. */
+export function timeLeftLabel(deadline: Date, now: Date): string {
+  const remaining = deadline.getTime() - now.getTime();
+  if (remaining <= 0) return '기한 종료';
+  const minutes = Math.ceil(remaining / 60_000);
+  if (minutes >= 1440) return `약 ${Math.round(minutes / 1440)}일 남음`;
+  if (minutes >= 60) return `약 ${Math.round(minutes / 60)}시간 남음`;
+  return `${minutes}분 남음`;
 }
 
 /** 그날이 끝나는 순간 (다음 날 0시) */

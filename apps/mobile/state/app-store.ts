@@ -4,57 +4,396 @@
  */
 import { create } from 'zustand';
 import * as A from '../domain/actions';
-import type { AppState } from '../domain/types';
-import { SCENARIOS, type ScenarioKey } from '../mock/scenarios';
+import { pinnedLetter, withdrawSharing } from '../domain/letters';
+import { criteriaFrom, remainingIntroductions, savedCriteria, type IntroductionCriteria, type IntroductionRequest } from '../domain/introduction-criteria';
+import { validAgeRange } from '../domain/signup-profile';
+import { readVisibleGalpiMessages } from '../domain/galpi-read';
+import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
+import { selectHome } from '../domain/home';
+import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
+import { correctedLetterTaste } from '../domain/letter-taste';
+import type { AppState, MeetingDetails } from '../domain/types';
+import { activityLine, introductionFacts, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
+import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenarios';
+import { findNewsQuestion } from '../mock/news-questions';
+import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety';
+import { createShopSlice, type ShopSlice } from './shop-slice';
+import { emptyShop } from '../domain/shop';
+import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
+import type { VenueFeedbackInput } from '@prologue/shared';
+
+export const MAX_QUESTION_REPLY = 100;
+export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string };
+type QuestionActivity = {
+  answer?: string;
+  likes: string[];
+  comments?: Record<string, { key: string; text: string }[]>;
+};
 
 let seq = 0;
 function ctx(): A.Ctx {
   return { now: new Date(), newId: () => `local-${Date.now().toString(36)}-${(seq += 1)}` };
 }
 
-export interface AppStore extends AppState {
+export interface AppStore extends AppState, ShopSlice {
+  venueReviewPreview: boolean;
+  previewVenueReviews: OwnVenueReviews;
+  savePreviewVenueReview: (key: string, input: VenueFeedbackInput | null) => boolean;
+  seenHomeItems: Record<'friends' | 'news', string[]>;
+  blockIntroduction: (target: { letterId?: string; roomId?: string }) => void;
+  reportReceipts: { key: string; at: string }[];
+  recordPreviewReport: (key: string) => void;
+  markHomeItemsSeen: (section: 'friends' | 'news', ids: string[]) => void;
+  questionActivity: Record<string, QuestionActivity>;
+  saveQuestionAnswer: (questionId: string, text: string, mode: 'post' | 'edit') => void;
+  deleteQuestionAnswer: (questionId: string) => void;
+  addQuestionComment: (questionId: string, answerKey: string, text: string) => void;
+  changeOwnComment: (questionId: string, answerKey: string, commentKey: string, change: { text: string } | 'delete') => void;
+  toggleQuestionLike: (questionId: string, replyKey: string) => void;
+  chatConsent: boolean;
+  advertisingPushConsent: boolean;
+  letterAlertsEnabled: boolean;
+  setLetterAlertsEnabled: (enabled: boolean) => void;
+  setAdvertisingPushConsent: (consent: boolean) => void;
+  confirmSignupConsent: (advertisingPushConsent: boolean) => void;
+  saveReligionChoice: (value: string | null) => void;
+  resetSignupConsent: () => void;
+  signupProfile: SignupProfile | null;
+  saveSignupProfile: (profile: SignupProfile, confirmedReligion?: string | null) => void;
   scenario: ScenarioKey;
+  galpiChatAccess: 'trial' | 'expired' | 'member';
+  galpiAnnouncements: { id: string; message: string }[];
+  trialEndsAt: number | null;
+  refreshTrialAccess: () => void;
+  membershipNoticeShown: boolean;
+  showMembershipNotice: () => void;
+  requestNextIntroduction: () => boolean;
+  introductionRequest: IntroductionRequest | null;
+  cancelIntroductionRequest: () => void;
+  deliverRequestedIntroduction: (requestId: string, recipient?: string | null) => void;
+  introductionCriteria: IntroductionCriteria | null;
+  saveIntroductionCriteria: (input: IntroductionCriteria) => void;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
   startFirstRun: () => void;
-  sendToGalpi: (text: string, opts?: { skipped?: boolean }) => void;
+  galpiDraft: string;
+  setGalpiDraft: (text: string) => void;
+  failedGalpiReplies: FailedGalpiReply[];
+  sendToGalpi: (text: string, opts?: { skipped?: boolean; offline?: boolean; retryId?: string }) => void;
+  confirmMeetingAreas: (messageId: string, areas: string[]) => void;
+  answerMeetingFollowup: (meetingKey: string, answer: A.MeetingAnswer) => void;
+  saveMeetingFeedbackCriterion: (meetingKey: string, key: FeedbackKey | null, scope: FeedbackScope) => void;
+  useVenueFeedbackCriterion: (key: FeedbackKey, suggestionId: string) => void;
   openGalpiChat: () => void;
-  markGalpiRead: () => void;
+  markGalpiRead: (visibleIds?: string[]) => void;
   chooseLetterCandidate: (letterId: string, candidateId: string) => void;
-  answerLetter: (letterId: string, answer: 'accept' | 'pass', reason?: string) => void;
+  changeOwnLetterStory: (letterId: string, storyId: string | null, change: OwnStoryChange) => void;
+  saveLetterTaste: (letterId: string, draft: string) => boolean;
+  allowProfileSharing: (letterId: string) => void;
+  withdrawProfileSharing: (letterId: string) => void;
+  simulateOtherSharing: (letterId: string) => void;
+  markLetterOpened: (letterId: string) => void;
+  answerLetter: (letterId: string, answer: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }) => void;
   simulateMutualAccept: (letterId: string) => void;
+  simulatePartnerDecision: (letterId: string, choice: 'agree' | 'decline' | 'expire') => void;
   markCelebrated: (connectionId: string) => void;
-  sendToPerson: (connectionId: string, text: string) => void;
+  sendToPerson: (connectionId: string, text: string, proposal?: MeetingDetails, target?: A.MeetingProposalTarget) => boolean;
+  acceptMeeting: (connectionId: string, messageId: string) => void;
+  cancelMeeting: (connectionId: string, proposalId: string) => void;
   markPersonRead: (connectionId: string) => void;
   endConnection: (connectionId: string) => void;
   windUp: () => void;
   pickTasteCard: (cardId: string, picked: 0 | 1) => void;
   answerLightIntro: (id: string, answer: 'accept' | 'pass', reason?: string) => void;
   removeChapter: (chapterId: string) => void;
+  removeTasteRecord: (id: string) => void;
   setSetting: (key: keyof AppState['settings'], value: boolean) => void;
 }
 
-const INITIAL: ScenarioKey = 'firstRun';
+function introductionRequest(kind: IntroductionRequest['kind']): IntroductionRequest {
+  const context = ctx();
+  return { id: context.newId(), requestedAt: context.now.getTime(), kind };
+}
 
-export const useAppStore = create<AppStore>()((set) => ({
+function confirmAreaCard(state: AppStore, messageId: string, criteria: IntroductionCriteria): Partial<AppStore> {
+  const context = ctx();
+  const at = context.now.toISOString();
+  const firstReady = !state.letters.length && !state.galpiMessages.some(m => m.kind === 'firstIntroReady');
+  const messages = state.galpiMessages.map(m => m.id === messageId && m.kind === 'meetingAreaCheck'
+    ? { ...m, areas: criteria.meetingAreas, confirmed: true } : m);
+  if (firstReady) {
+    messages.push({ id: context.newId(), kind: 'firstIntroReady', from: 'galpi', at },
+      { id: context.newId(), kind: 'text', from: 'galpi', at, text: '기다리는 동안에도 편하게 이야기해요. 다음에 만나면 들러 보고 싶은 곳이 있어요?' });
+  }
+  return { introductionCriteria: criteria, signupProfile: state.signupProfile ? { ...state.signupProfile, ...criteria } : null,
+    interview: firstReady ? { ...state.interview, completed: true } : state.interview, galpiMessages: messages,
+    introductionRequest: firstReady && !state.settings.pauseLetters ? introductionRequest('first') : state.introductionRequest };
+}
+
+const INITIAL: ScenarioKey = 'firstRun';
+const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const useAppStore = create<AppStore>()((set, get, api) => ({
+  ...createShopSlice(set, get, api),
   ...SCENARIOS[INITIAL](new Date()),
+  venueReviewPreview: false,
+  previewVenueReviews: {},
+  savePreviewVenueReview: (key, input) => {
+    const state = get();
+    const meeting = state.meetings.find(item => reviewKey(item) === key);
+    if (!__DEV__ || !state.venueReviewPreview || !meeting || meeting.reviewAppointmentId) return false;
+    const reviews = savePreviewVenueReview(state.previewVenueReviews, meeting, input, new Date());
+    if (reviews === state.previewVenueReviews) return false;
+    set({ previewVenueReviews: reviews });
+    return true;
+  },
   scenario: INITIAL,
-  loadScenario: (key) => set({ ...SCENARIOS[key](new Date()), scenario: key }),
+  blockIntroduction: target => set(s => blockIntroduction(s, target, new Date())),
+  reportReceipts: [],
+  recordPreviewReport: key => set(s => s.reportReceipts.some(r => r.key === key) ? s :
+    { reportReceipts: [...s.reportReceipts, { key, at: new Date().toISOString() }] }),
+  galpiChatAccess: 'trial',
+  galpiAnnouncements: [],
+  galpiDraft: '',
+  setGalpiDraft: text => set({ galpiDraft: text }),
+  failedGalpiReplies: [],
+  trialEndsAt: null,
+  refreshTrialAccess: () => set(s => s.galpiChatAccess === 'trial' && s.trialEndsAt !== null && Date.now() >= s.trialEndsAt
+    ? { galpiChatAccess: 'expired' } : s),
+  membershipNoticeShown: false,
+  showMembershipNotice: () => set({ membershipNoticeShown: true }),
+  introductionRequest: null,
+  introductionCriteria: null,
+  saveIntroductionCriteria: input => set(s => {
+    if (!validAgeRange(input)) return s;
+    const criteria = criteriaFrom(input);
+    const pending = s.galpiMessages.find(m => m.kind === 'meetingAreaCheck' && !m.confirmed);
+    const priorAreas = savedCriteria(s).meetingAreas;
+    const changedAreas = criteria.meetingAreas.length !== priorAreas.length || criteria.meetingAreas.some(area => !priorAreas.includes(area));
+    if (pending && changedAreas && criteria.meetingAreas.length) return confirmAreaCard(s, pending.id, criteria);
+    return { introductionCriteria: criteria, signupProfile: s.signupProfile ? { ...s.signupProfile, ...criteria } : null };
+  }),
+  requestNextIntroduction: () => {
+    const s = get();
+    const now = new Date();
+    if (s.settings.pauseLetters || !s.interview.completed || s.introductionRequest || pinnedLetter(s.letters, now)
+      || s.galpiMessages.some(m => m.kind === 'meetingAreaCheck' && !m.confirmed)
+      || !remainingIntroductions(s.letters, now, s.galpiChatAccess === 'member')) return false;
+    set({ introductionRequest: introductionRequest('next') });
+    return true;
+  },
+  cancelIntroductionRequest: () => set(s => s.introductionRequest?.kind === 'next' ? { introductionRequest: null } : s),
+  deliverRequestedIntroduction: (requestId, recipient) => set(s => {
+    if (s.introductionRequest?.id !== requestId) return s;
+    const next = nextPreviewLetter(s, new Date(), s.galpiChatAccess === 'member', savedCriteria(s));
+    if (!next) return s;
+    const messages = next.galpiMessages ?? s.galpiMessages;
+    const previous = new Set(s.galpiMessages.map(m => m.id));
+    return { ...next, introductionRequest: null, galpiMessages: recipient
+      ? messages.map(m => m.kind === 'letter' && !previous.has(m.id) ? { ...m, receivedFor: recipient } : m) : messages };
+  }),
+  questionActivity: {},
+  seenHomeItems: { friends: [], news: [] },
+  markHomeItemsSeen: (section, ids) => set(s => {
+    const seen = s.seenHomeItems[section];
+    const added = ids.filter(id => !seen.includes(id));
+    return added.length ? { seenHomeItems: { ...s.seenHomeItems, [section]: [...seen, ...added] } } : s;
+  }),
+  saveQuestionAnswer: (questionId, text, mode) => set(s => {
+    const answer = text.replace(/\s+/g, ' ').trim();
+    const activity = s.questionActivity[questionId] ?? { likes: [] };
+    if (!findNewsQuestion(questionId) || !answer || answer.length > MAX_QUESTION_REPLY || Boolean(activity.answer) !== (mode === 'edit')) return s;
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, answer } } };
+  }),
+  deleteQuestionAnswer: questionId => set(s => {
+    const activity = s.questionActivity[questionId];
+    if (!activity?.answer) return s;
+    const comments = { ...activity.comments };
+    delete comments.mine;
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, answer: undefined, comments } } };
+  }),
+  addQuestionComment: (questionId, answerKey, draft) => set(s => {
+    const text = draft.replace(/\s+/g, ' ').trim();
+    const activity = s.questionActivity[questionId] ?? { likes: [] };
+    const hasAnswer = answerKey === 'mine' ? !!activity.answer
+      : findNewsQuestion(questionId)?.replies.some(reply => reply.key === answerKey);
+    if (!hasAnswer || !text || text.length > MAX_QUESTION_REPLY) return s;
+    const comments = { ...activity.comments };
+    comments[answerKey] = [...(comments[answerKey] ?? []), { key: ctx().newId(), text }];
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, comments } } };
+  }),
+  changeOwnComment: (questionId, answerKey, commentKey, change) => set(s => {
+    const activity = s.questionActivity[questionId];
+    const own = activity?.comments?.[answerKey];
+    if (!own?.some(comment => comment.key === commentKey)) return s;
+    let updated;
+    if (change === 'delete') {
+      updated = own.filter(comment => comment.key !== commentKey);
+    } else {
+      const text = change.text.replace(/\s+/g, ' ').trim();
+      if (!text || text.length > MAX_QUESTION_REPLY) return s;
+      updated = own.map(comment => comment.key === commentKey ? { ...comment, text } : comment);
+    }
+    const comments = { ...activity.comments, [answerKey]: updated };
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, comments } } };
+  }),
+  toggleQuestionLike: (questionId, replyKey) => set(s => {
+    if (!findNewsQuestion(questionId)?.replies.some(reply => reply.key === replyKey)) return s;
+    const activity = s.questionActivity[questionId] ?? { likes: [] };
+    const likes = activity.likes.includes(replyKey)
+      ? activity.likes.filter(key => key !== replyKey) : [...activity.likes, replyKey];
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, likes } } };
+  }),
+  signupProfile: null,
+  chatConsent: false,
+  advertisingPushConsent: false,
+  letterAlertsEnabled: false,
+  setLetterAlertsEnabled: enabled => set({ letterAlertsEnabled: enabled }),
+  setAdvertisingPushConsent: consent => set({ advertisingPushConsent: consent }),
+  confirmSignupConsent: (advertisingPushConsent) => set({ chatConsent: true, advertisingPushConsent }),
+  resetSignupConsent: () => set({ chatConsent: false, advertisingPushConsent: false }),
+  saveReligionChoice: (value) => set((s) => {
+    if (value !== null && !religionOptions.includes(value)) return s;
+    if (!s.signupProfile) return s;
+    const profile = { ...s.signupProfile, religion: value ? { value, visible: false } : null };
+    return { signupProfile: profile, me: { ...s.me, allowedConditions: letterDetails(profile, 'labeled') } };
+  }),
+  saveSignupProfile: (input, confirmedReligion = null) => set((s) => {
+    const religion = confirmedReligion && religionOptions.includes(confirmedReligion)
+      ? { value: confirmedReligion, visible: false } : null;
+    const criteria = s.signupProfile ? criteriaFrom(input) : criteriaFrom({ ...input,
+      ...(s.introductionCriteria ?? {}), meetingAreas: s.introductionCriteria?.meetingAreas ??
+        (input.meetingAreas.length ? input.meetingAreas : savedCriteria(s).meetingAreas) });
+    const profile = { ...input, ...criteria, selfIntroduction: input.selfIntroduction?.trim() ?? '', religion };
+    return {
+      ...(!s.firstRunDone ? A.startFirstRun(s, ctx()) : {}),
+      signupProfile: profile, introductionCriteria: criteria,
+      me: {
+        ...s.me, area: profile.area, selfIntroduction: profile.selfIntroduction, badges: [], allowedConditions: letterDetails(profile, 'labeled'),
+        practical: [activityLine(profile), ...introductionFacts(profile)],
+      },
+    };
+  }),
+  loadScenario: (key) => {
+    const sample = SCENARIOS[key](new Date());
+    set({ venueReviewPreview: typeof __DEV__ !== 'undefined' && __DEV__, previewVenueReviews: {} });
+    const firstReply = sample.galpiMessages.find(m => m.from === 'me');
+    const endsAt = firstReply ? Date.parse(firstReply.at) + TRIAL_DURATION_MS : null;
+    set({ ...sample, scenario: key, signupProfile: null, questionActivity: {}, introductionCriteria: null, shopLedger: emptyShop(),
+      introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
+      seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
+      galpiChatAccess: key === 'trialEnded' || (endsAt !== null && endsAt <= Date.now()) ? 'expired' : 'trial', membershipNoticeShown: false,
+      trialEndsAt: endsAt, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
+      chatConsent: false, advertisingPushConsent: false });
+  },
   beginSession: () => set((s) => A.beginSession(s, ctx())),
   startFirstRun: () => set((s) => A.startFirstRun(s, ctx())),
-  sendToGalpi: (text, opts) => set((s) => A.sendToGalpi(s, text, ctx(), opts)),
-  openGalpiChat: () => set((s) => A.openGalpiChat(s, ctx())),
-  markGalpiRead: () => set((s) => A.markGalpiRead(s, ctx())),
+  sendToGalpi: (text, opts) => set(s => {
+    const context = ctx();
+    const retry = opts?.retryId ? s.failedGalpiReplies.find(reply => reply.id === opts.retryId) : undefined;
+    if (opts?.retryId && !retry) return s;
+    const body = (retry ? retry.text : text).trim();
+    if (!body) return s;
+    if (s.galpiChatAccess === 'expired' || (s.galpiChatAccess === 'trial' && s.trialEndsAt !== null && context.now.getTime() >= s.trialEndsAt)) {
+      return { galpiChatAccess: 'expired', membershipNoticeShown: true };
+    }
+    if (opts?.offline) {
+      if (retry) return s;
+      return { galpiDraft: '', failedGalpiReplies: [...s.failedGalpiReplies,
+        { id: context.newId(), kind: 'text', from: 'me', text: body, at: context.now.toISOString() }] };
+    }
+    const next = A.sendToGalpi(s, body, context, opts);
+    return { ...next, galpiDraft: retry ? s.galpiDraft : '',
+      failedGalpiReplies: retry ? s.failedGalpiReplies.filter(reply => reply.id !== retry.id) : s.failedGalpiReplies,
+      trialEndsAt: !opts?.skipped && s.galpiChatAccess === 'trial' && s.trialEndsAt === null
+        ? context.now.getTime() + TRIAL_DURATION_MS : s.trialEndsAt };
+  }),
+  openGalpiChat: () => {
+    get().refreshShopAccess();
+    get().refreshTrialAccess();
+    set(s => {
+      const context = ctx();
+      return s.galpiChatAccess !== 'expired' || selectHome(s, context.now).primary.kind === 'meetingNextDay'
+        ? A.openGalpiChat(s, context) : s;
+    });
+  },
+  answerMeetingFollowup: (meetingKey, answer) => set(s => A.answerMeetingFollowup(s, meetingKey, answer, ctx())),
+  saveMeetingFeedbackCriterion: (meetingKey, key, scope) => set(s => setFeedbackCriterion(s, meetingKey, key, scope, new Date())),
+  useVenueFeedbackCriterion: (key, suggestionId) => set(s => {
+    if (s.meetings.some(m => m.feedbackCriterion?.scope === 'once' && m.feedbackCriterion.key === key
+      && m.feedbackCriterion.usedFor === suggestionId)) return s;
+    const match = activeFeedbackCriteria(s, 'venue').find(item => item.criterion.key === key);
+    return match ? { meetings: useFeedbackCriterion(s.meetings, match.meeting, suggestionId) } : s;
+  }),
+  confirmMeetingAreas: (messageId, selected) => set(s => {
+    const card = s.galpiMessages.find(m => m.id === messageId);
+    if (card?.kind !== 'meetingAreaCheck' || card.confirmed) return s;
+    const areas = [...new Set(selected.map(area => area.trim()).filter(Boolean))];
+    if (!areas.length) return s;
+    return confirmAreaCard(s, messageId, { ...savedCriteria(s), meetingAreas: areas });
+  }),
+  markGalpiRead: visibleIds => set(s => {
+    if (visibleIds === undefined) return A.markGalpiRead(s, ctx());
+    const read = readVisibleGalpiMessages(s, visibleIds);
+    return read ? { galpiReadIds: read } : s;
+  }),
   chooseLetterCandidate: (letterId, candidateId) => set((s) => A.chooseLetterCandidate(s, letterId, candidateId)),
-  answerLetter: (letterId, answer, reason) => set((s) => A.answerLetter(s, letterId, answer, ctx(), reason)),
+  saveLetterTaste: (letterId, draft) => {
+    const privateLetterTaste = correctedLetterTaste(get(), letterId, draft, new Date());
+    if (!privateLetterTaste) return false;
+    set({ privateLetterTaste });
+    return true;
+  },
+  changeOwnLetterStory: (letterId, storyId, change) => set(s => {
+    const context = ctx();
+    return updateOwnStory(s, letterId, storyId ?? context.newId(), change, context.now, storyId === null);
+  }),
+  allowProfileSharing: (id) => set(s => A.recordSharingConsent(s, id, 'me', ctx())),
+  withdrawProfileSharing: (id) => set(s => ({
+    letters: s.letters.map(l => l.id === id ? withdrawSharing(l, new Date()) : l),
+  })),
+  simulateOtherSharing: (id) => {
+    if (__DEV__) set(s => A.recordSharingConsent(s, id, 'other', ctx()));
+  },
+  markLetterOpened: (letterId) => set((s) => ({
+    letters: s.letters.map(letter => letter.id === letterId ? { ...letter, openedByMe: true } : letter),
+  })),
+  answerLetter: (letterId, answer, options) => set((s) => A.answerLetter(s, letterId, answer, ctx(), options)),
   simulateMutualAccept: (letterId) => set((s) => A.simulateMutualAccept(s, letterId, ctx())),
+  simulatePartnerDecision: (letterId, choice) => {
+    if (__DEV__) set(s => A.simulatePartnerDecision(s, letterId, choice, ctx()));
+  },
   markCelebrated: (connectionId) => set((s) => A.markCelebrated(s, connectionId)),
-  sendToPerson: (connectionId, text) => set((s) => A.sendToPerson(s, connectionId, text, ctx())),
+  sendToPerson: (connectionId, text, proposal, target) => {
+    const current = get();
+    const next = A.sendToPerson(current, connectionId, text, ctx(), proposal, target);
+    if (next === current) return false;
+    set(next);
+    return true;
+  },
+  acceptMeeting: (connectionId, messageId) => set(s => A.acceptMeeting(s, connectionId, messageId, ctx())),
+  cancelMeeting: (connectionId, proposalId) => set(s => A.cancelMeeting(s, connectionId, proposalId, ctx())),
   markPersonRead: (connectionId) => set((s) => A.markPersonRead(s, connectionId, ctx())),
-  endConnection: (connectionId) => set((s) => A.endConnection(s, connectionId)),
+  endConnection: connectionId => set(s => {
+    const room = s.connections.find(c => c.id === connectionId);
+    if (!room) return s;
+    return A.endConnection(s, connectionId, new Date(), hasSafetyReport(s.reportReceipts, room) ? 'review' : 'me');
+  }),
   windUp: () => set((s) => A.windUp(s)),
   pickTasteCard: (cardId, picked) => set((s) => A.pickTasteCard(s, cardId, picked)),
   answerLightIntro: (id, answer, reason) => set((s) => A.answerLightIntro(s, id, answer, ctx(), reason)),
   removeChapter: (chapterId) => set((s) => A.removeChapter(s, chapterId)),
-  setSetting: (key, value) => set((s) => A.setSetting(s, key, value)),
+  removeTasteRecord: id => set(s => ({ tasteCards: s.tasteCards.filter(card => card.id !== id || card.picked === null) })),
+  setSetting: (key, value) => set(s => {
+    if (s.settings[key] === value) return s;
+    const next = A.setSetting(s, key, value);
+    if (key !== 'pauseLetters') return next;
+    const first = !value && !s.letters.length && s.galpiMessages.some(m => m.kind === 'firstIntroReady');
+    return { ...next, introductionRequest: first ? introductionRequest('first') : null };
+  }),
 }));
+
+/** 계정 경계에서는 선택 필드와 개발용 시나리오까지 포함해 직전 사용자의 메모리 상태를 버린다. */
+export function resetAccountState() {
+  useAppStore.setState({ ...useAppStore.getInitialState(), ...SCENARIOS[INITIAL](new Date()) }, true);
+}

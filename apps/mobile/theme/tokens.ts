@@ -9,17 +9,19 @@ export const COLORS = {
   fill: '#F5F5F5',
   /** 선·테두리, 사진·아바타 자리 */
   line: '#EBEBEB',
-  /** 글자, 주 버튼, 내 말풍선 */
+  /** 글자, 내 말풍선 */
   ink: '#191919',
   /** 먹 위의 글자 */
   onInk: '#FFFFFF',
-  sub: '#6B6B6B',
-  /** 갈피의 코랄 책갈피 — 새 말 점, 편지 리본, 고정 표시에만 */
+  /** 콘텐츠 설명과 보조 문구에 쓰는 공통 그레이 */
+  sub: '#5A5A5A',
+  /** 갈피의 책갈피와 주 버튼에 쓰는 코랄 */
   mark: '#C8603C',
+  onMark: '#FFFFFF',
   /** 되돌릴 수 없는 동작의 글자 */
   danger: '#C8372D',
-  /** 대화방 바탕. 배경 바꾸기(테마)는 갈피 대화방 고도화 때 (BACKLOG 8) */
-  chatBg: '#FFFFFF',
+  /** 기본 블루 그레이 대화방 바탕 */
+  chatBg: '#D6E1E7',
   /** 갈피 프로필의 방 — 앱에서 유일하게 따뜻한 곳. 화면의 틀은 그대로, 방 안만 밤이 된다 (IA 3.6) */
   room: {
     wall: '#F1EBDF',
@@ -34,5 +36,19 @@ export const COLORS = {
 } as const;
 
 export const RADIUS = { card: 16, bubble: 16, chip: 12 } as const;
+
+/** 역할별 크기·줄높이·굵기. 사용 예시는 docs/agent/typography.md를 따른다. */
+export const TYPE = {
+  hero: { fontSize: 26, lineHeight: 36, fontWeight: '700' },
+  title: { fontSize: 22, lineHeight: 30, fontWeight: '700' },
+  heading: { fontSize: 18, lineHeight: 26, fontWeight: '600' },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
+  label: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
+  supporting: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  notice: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  action: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  caption: { fontSize: 12, lineHeight: 18, fontWeight: '400' },
+  primaryButton: { fontSize: 16, lineHeight: 24, fontWeight: '700' },
+} as const;
 
 export const SPACE = { xs: 4, s: 8, m: 12, l: 16, xl: 24 } as const;

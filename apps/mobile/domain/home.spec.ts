@@ -57,7 +57,7 @@ describe('친구 탭 우선순위', () => {
     };
     const s = selectHome(st, now);
     expect(s.primary.kind).toBe('meetingNextDay');
-    expect(s.primary.galpiLine).toBe('어제는 어땠어요?');
+    expect(s.primary.galpiLine).toBe('어제 잘 만나셨어요?');
     expect(s.primary.meetingConnectionId).toBe('c1');
     expect(s.secondary?.kind).toBe('letterArrived');
   });
@@ -71,7 +71,7 @@ describe('친구 탭 우선순위', () => {
 
   it('만남 이틀 뒤에는 "지난 만남"으로 묻는다', () => {
     const st = { ...emptyState(), meetings: [meeting(new Date(2026, 9, 9, 19, 0))] };
-    expect(selectHome(st, now).primary.galpiLine).toBe('지난번 만남은 어땠어요?');
+    expect(selectHome(st, now).primary.galpiLine).toBe('그저께 잘 만나셨어요?');
   });
 
   it('서로 수락은 가장 먼저, 한 번만', () => {

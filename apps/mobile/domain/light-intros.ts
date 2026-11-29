@@ -9,9 +9,9 @@ import type { AppState, LightIntro } from './types';
 
 /** 지금 보여줄 가벼운 소개 — 나가기를 켰을 때만, 아직 답하지 않았고 기한 전인 첫 장 */
 export function currentLightIntro(
-  state: Pick<AppState, 'lightIntros'> & { settings: Pick<AppState['settings'], 'lightIntroExposure'> },
+  state: Pick<AppState, 'lightIntros'> & { settings: AppState['settings'] },
   now: Date,
 ): LightIntro | null {
-  if (!state.settings.lightIntroExposure) return null;
+  if (!state.settings.lightIntroExposure || state.settings.pauseLetters) return null;
   return state.lightIntros.find((i) => i.status === 'new' && new Date(i.expiresAt) > now) ?? null;
 }

@@ -1,0 +1,87 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { useAppStore } from '../state/app-store';
+import { isRowInView, unreadGalpiMessages } from './galpi-read';
+import { buildChatList } from './chat-list';
+import { INTERVIEW_QUESTIONS } from './galpi-script';
+
+const state = useAppStore.getState;
+const week = 7 * 24 * 60 * 60 * 1000;
+afterEach(() => {
+  vi.useRealTimers();
+  state().loadScenario('firstRun');
+});
+
+it('첫 전송 실패 후 대화방에 다시 들어와 재시도하면 성공 시점부터 168시간이 시작된다', () => {
+  vi.useFakeTimers();
+  state().loadScenario('firstRun');
+  state().startFirstRun();
+  const initial = state().galpiMessages.length;
+  state().setGalpiDraft('주말에 산책해요.');
+  state().sendToGalpi(state().galpiDraft, { offline: true });
+  const failed = state().failedGalpiReplies[0];
+  expect(state().galpiDraft).toBe('');
+  expect(state().trialEndsAt).toBeNull();
+  expect(state().galpiMessages).toHaveLength(initial);
+  state().beginSession();
+  state().openGalpiChat();
+  state().setGalpiDraft('다음에 보낼 글');
+  state().sendToGalpi('', { retryId: failed.id, offline: true });
+  expect(state().failedGalpiReplies).toHaveLength(1);
+  vi.advanceTimersByTime(10_000);
+  state().sendToGalpi('', { retryId: failed.id });
+  expect(state().trialEndsAt).toBe(Date.now() + week);
+  expect(state().failedGalpiReplies).toHaveLength(0);
+  expect(state().galpiDraft).toBe('다음에 보낼 글');
+  state().sendToGalpi('', { retryId: failed.id });
+  expect(state().galpiMessages.filter(m => m.from === 'me')).toHaveLength(1);
+  vi.advanceTimersByTime(2_000);
+  const deadline = state().trialEndsAt;
+  state().sendToGalpi(state().galpiDraft);
+  expect(state().trialEndsAt).toBe(deadline);
+});
+
+it('작성 중 만료되면 초안을 보존하고 구독 후 직접 보낸다', () => {
+  vi.useFakeTimers();
+  state().loadScenario('firstRun');
+  state().startFirstRun();
+  state().sendToGalpi('첫 인사');
+  state().setGalpiDraft('나중에 보내고 싶은 이야기');
+  vi.advanceTimersByTime(week);
+  state().sendToGalpi(state().galpiDraft);
+  expect(state().galpiChatAccess).toBe('expired');
+  expect(state().membershipNoticeShown).toBe(true);
+  expect(state().galpiDraft).toBe('나중에 보내고 싶은 이야기');
+  useAppStore.setState({ galpiChatAccess: 'member', trialEndsAt: null });
+  expect(state().galpiMessages.filter(m => m.from === 'me')).toHaveLength(1);
+  state().sendToGalpi(state().galpiDraft);
+  expect(state().galpiMessages.filter(m => m.from === 'me')).toHaveLength(2);
+  expect(state().galpiDraft).toBe('');
+});
+
+it('같은 시각에 온 답장 중 화면에 보인 답장만 읽고 다음 미확인 위치를 찾는다', () => {
+  state().loadScenario('firstRun');
+  const at = new Date().toISOString();
+  useAppStore.setState({ galpiMessages: ['A', 'B', 'C'].map(id => ({ id, text: id, from: 'galpi', kind: 'text', at })) });
+  state().markGalpiRead(['A', 'unknown']);
+  expect(buildChatList(state()).galpi.unreadCount).toBe(2);
+  expect(unreadGalpiMessages(state())[0].id).toBe('B');
+  state().markGalpiRead(['C']);
+  state().markGalpiRead(['A', 'C']);
+  expect(unreadGalpiMessages(state()).map(m => m.id)).toEqual(['B']);
+  expect(isRowInView({ y: 15, height: 40 }, 52, 260)).toBe(false);
+  expect(isRowInView({ y: 45, height: 35 }, 52, 260)).toBe(true);
+  expect(isRowInView({ y: 255, height: 50 }, 52, 260)).toBe(false);
+});
+
+it('첫 홈 인사부터 시작해 지역을 확인하면 첫 편지를 자동으로 기다린다', () => {
+  state().loadScenario('firstRun');
+  state().startFirstRun();
+  for (const _question of INTERVIEW_QUESTIONS) state().sendToGalpi('저는 같이 산책하는 걸 좋아해요.');
+  const card = state().galpiMessages.find(message => message.kind === 'meetingAreaCheck');
+  expect(card).toBeDefined();
+  expect(state().galpiMessages.some(message => message.kind === 'firstIntroReady')).toBe(false);
+  state().confirmMeetingAreas(card!.id, ['서울 마포구']);
+  state().confirmMeetingAreas(card!.id, ['서울 마포구']);
+  expect(state().galpiMessages.filter(message => message.kind === 'firstIntroReady')).toHaveLength(1);
+  expect(state().introductionRequest?.kind).toBe('first');
+});

@@ -15,7 +15,7 @@ const intro = (id: string, over: Partial<LightIntro> = {}): LightIntro => ({
   expiresAt: endOfLocalDay(now).toISOString(),
   ...over,
 });
-const receiving = (lightIntros: LightIntro[]) => ({ lightIntros, settings: { lightIntroExposure: true } });
+const receiving = (lightIntros: LightIntro[]) => ({ lightIntros, settings: { lightIntroExposure: true, pauseLetters: false } });
 
 describe('지금 보여줄 가벼운 소개', () => {
   it('답한 소개와 기한이 지난 소개는 건너뛰고, 아직 답하지 않은 첫 소개', () => {
@@ -35,7 +35,10 @@ describe('지금 보여줄 가벼운 소개', () => {
   });
 
   it('나도 "가벼운 소개에 나가기"를 켜야 받는다 — 양쪽 동의 (앱 IA 4.4)', () => {
-    const off = { lightIntros: [intro('first')], settings: { lightIntroExposure: false } };
+    const off = { lightIntros: [intro('first')], settings: { lightIntroExposure: false, pauseLetters: false } };
     expect(currentLightIntro(off, now)).toBeNull();
+  });
+  it('참여 동의가 남아 있어도 전체 소개를 쉬는 동안은 새 후보를 보여주지 않는다', () => {
+    expect(currentLightIntro({ lightIntros: [intro('first')], settings: { lightIntroExposure: true, pauseLetters: true } }, now)).toBeNull();
   });
 });
