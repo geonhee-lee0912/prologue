@@ -7,6 +7,8 @@
 
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { decodeUserId, liveSessionSubject } from './session-subject';
+import { resetAccountState } from '../state/app-store';
 
 const ACCESS_KEY = 'prologue.accessToken';
 const REFRESH_KEY = 'prologue.refreshToken';
@@ -36,11 +38,16 @@ async function deleteItem(key: string): Promise<void> {
 
 export const authStorage = {
   async setTokens(accessToken: string, refreshToken: string) {
+    const previous = await getItem(ACCESS_KEY);
+    const nextAccount = decodeUserId(accessToken);
+    if (!nextAccount || !previous || decodeUserId(previous) !== nextAccount) resetAccountState();
     await Promise.all([setItem(ACCESS_KEY, accessToken), setItem(REFRESH_KEY, refreshToken)]);
   },
   getAccessToken: () => getItem(ACCESS_KEY),
+  async currentAccount() { return liveSessionSubject(await getItem(ACCESS_KEY)); },
   getRefreshToken: () => getItem(REFRESH_KEY),
   async clear() {
+    resetAccountState();
     await Promise.all([deleteItem(ACCESS_KEY), deleteItem(REFRESH_KEY)]);
   },
 };

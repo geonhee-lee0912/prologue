@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="100" viewBox="0 0 320 100" preserveAspectRatio="none">
+  <defs>
+    <pattern id="cloth" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h4M0 0v4" fill="none" stroke="#e2e9dc" opacity=".07" stroke-width=".7"/></pattern>
+  </defs>
+  <path fill="#344740" d="M0 0h320v100H0z"/><path fill="url(#cloth)" d="M0 0h320v100H0z"/>
+  <path fill="#23352f" d="M0 0h9v100H0z"/><path stroke="#799085" stroke-opacity=".7" d="M11 0v100"/>
+  <path fill="none" stroke="#b7bb9a" stroke-opacity=".65" d="M22 8h287v84H22z"/>
+  <path fill="#c8603c" d="M264 0h18v34l-9-6-9 6z"/>
+  <path d="M267 0v27m12-27v27" stroke="#f0ac86" stroke-opacity=".65" stroke-dasharray="2 2"/>
+</svg>

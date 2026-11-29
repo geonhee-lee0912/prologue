@@ -1,95 +1,57 @@
-/**
- * @screen 설정 탭 — 앱 IA v2 8장. 기존 G 계정
- * 가벼운 소개에 나가기(기본 꺼짐), 편지 잠시 쉬기. 동의·결제·신고는 담백한 시스템 문구(갈피 문서 2.6).
- * __DEV__ 에서만 시나리오 스위처(DevPanel)를 보인다.
- */
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
-import { Text } from '../../components/AppText';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { DevPanel } from '../../components/DevPanel';
-import { Screen, TabTitle } from '../../components/ui';
+import { Photo } from '../../components/Photo';
+import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
+import { Text } from '../../components/AppText';
 import { useAppStore } from '../../state/app-store';
-import { SPACE } from '../../theme/tokens';
-import { useTheme } from '../../theme/use-theme';
-
-function Row({ label, detail }: { label: string; detail?: string }) {
-  const t = useTheme();
-  return (
-    <View style={[styles.row, { borderBottomColor: t.line }]}>
-      <Text style={[styles.rowLabel, { color: t.ink }]}>{label}</Text>
-      {detail ? <Text style={[styles.detail, { color: t.sub }]}>{detail}</Text> : null}
-    </View>
-  );
-}
-
-function ToggleRow({
-  label,
-  caption,
-  value,
-  onChange,
-}: {
-  label: string;
-  caption: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const t = useTheme();
-  return (
-    <View style={[styles.row, { borderBottomColor: t.line }]}>
-      <View style={styles.flex}>
-        <Text style={[styles.toggleLabel, { color: t.ink }]}>{label}</Text>
-        <Text style={[styles.caption, { color: t.sub }]}>{caption}</Text>
-      </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: t.ink, false: t.line }} />
-    </View>
-  );
-}
+import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
 export default function SettingsTab() {
-  const settings = useAppStore((s) => s.settings);
-  const setSetting = useAppStore((s) => s.setSetting);
-  return (
-    <Screen>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <TabTitle title="설정" />
-        <Row label="내 정보·사진" detail="준비 중" />
-        <Row label="편지에 담을 조건 정보" detail="준비 중" />
-        <ToggleRow
-          label="가벼운 소개에 나가기"
-          caption="켜면 내 사진이 다른 분의 가벼운 소개에 나갈 수 있고, 나도 가벼운 소개를 받아요. 기본은 꺼져 있어요."
-          value={settings.lightIntroExposure}
-          onChange={(v) => setSetting('lightIntroExposure', v)}
-        />
-        <ToggleRow
-          label="편지 잠시 쉬기"
-          caption="켜 두면 새 편지를 쓰지 않아요. 언제든 다시 끌 수 있어요."
-          value={settings.pauseLetters}
-          onChange={(v) => setSetting('pauseLetters', v)}
-        />
-        <Row label="연결권" detail="준비 중" />
-        <Row label="알림" detail="준비 중" />
-        <Row label="차단·신고" detail="준비 중" />
-        <Row label="결정 설명 요청" detail="준비 중" />
-        <Row label="고객센터·약관" detail="준비 중" />
-        <Row label="탈퇴" detail="준비 중" />
-        {__DEV__ ? <DevPanel /> : null}
-      </ScrollView>
-    </Screen>
-  );
+  const router = useRouter();
+  const name = useAppStore(s => s.userName);
+  const profile = useAppStore(s => s.signupProfile);
+  const paused = useAppStore(s => s.settings.pauseLetters);
+  const member = useAppStore(s => s.galpiChatAccess === 'member');
+  const [showScenarios, setShowScenarios] = useState(false);
+  return <SettingsPage title="설정" back={() => router.canGoBack() ? router.back() : router.replace('/friends')}>
+    <Pressable accessibilityRole="button" accessibilityLabel="내 프로필 보기" style={styles.profile}
+      onPress={() => router.push('/me/profile')}>
+      <Photo uri={profile?.photos[0] ?? null} name={name} width={48} height={48} rounded={16} />
+      <View style={styles.copy}><Text style={TYPE.heading}>{name}</Text><Text style={styles.sub}>내 프로필</Text></View>
+      <Ionicons name="chevron-forward" size={17} color={COLORS.sub} />
+    </Pressable>
+    <SettingsGroup title="나의 소개">
+      <SettingsRow icon="options-outline" label="소개 기준과 쉬기" detail={paused ? '쉬는 중' : undefined}
+        onPress={() => router.push('/me/introduction-settings')} />
+      <SettingsRow icon="mail-outline" label="내 편지 미리보기" onPress={() => router.push('/me/letter-preview')} />
+      <SettingsRow icon="location-outline" label="내 장소 후기" onPress={() => router.push('/me/venue-reviews')} />
+      <SettingsRow icon="sparkles-outline" label="가벼운 소개" onPress={() => router.push('/light-intro')} />
+    </SettingsGroup>
+    <SettingsGroup title="이용권">
+      <SettingsRow icon="bookmark-outline" label="내 멤버십" detail={member ? '이용 중' : undefined} onPress={() => router.push('/shop/membership')} />
+      <SettingsRow icon="ticket-outline" label="내 연결권" onPress={() => router.push('/shop/wallet')} />
+    </SettingsGroup>
+    <SettingsGroup title="알림과 안전">
+      <SettingsRow icon="notifications-outline" label="알림 설정" onPress={() => router.push('/me/notifications')} />
+      <SettingsRow icon="shield-checkmark-outline" label="차단·신고 관리" onPress={() => router.push('/my/safety')} />
+      <SettingsRow icon="finger-print-outline" label="내 인증 상태" onPress={() => router.push('/my/j03-verifications')} />
+    </SettingsGroup>
+    <SettingsGroup title="도움과 계정">
+      <SettingsRow icon="help-circle-outline" label="고객센터·약관" onPress={() => router.push('/my/help')} />
+      <SettingsRow label="회원 탈퇴" onPress={() => router.push(__DEV__ ? '/my/j07-withdraw?mode=preview' : '/my/j07-withdraw')} />
+    </SettingsGroup>
+    {__DEV__ && <View style={styles.dev}><SettingsRow label="미리보기 시나리오" onPress={() => setShowScenarios(!showScenarios)} />
+      {showScenarios && <DevPanel />}</View>}
+  </SettingsPage>;
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  scroll: { paddingBottom: SPACE.xl },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACE.m,
-    paddingHorizontal: SPACE.l,
-    paddingVertical: SPACE.m,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowLabel: { flex: 1, fontSize: 15 },
-  toggleLabel: { fontSize: 15 },
-  detail: { fontSize: 13 },
-  caption: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  profile: { margin: SPACE.l, marginBottom: 0, padding: SPACE.l, backgroundColor: COLORS.fill,
+    borderRadius: 16, minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
+  copy: { flex: 1, gap: 2 },
+  sub: { ...TYPE.supporting, color: COLORS.sub },
+  dev: { paddingHorizontal: SPACE.l },
 });

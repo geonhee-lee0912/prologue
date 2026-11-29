@@ -1,38 +1,64 @@
 /**
- * @screen E2 대화 (E3 통화·F1 만남 약속은 나중) — 앱 IA v2 6장
- * 첫 장(소개 편지) 고정 → "두 분만의 대화예요. 갈피는 읽지 않아요".
+ * @screen E2 대화 · F1 만남 약속 제안
+ * 상대 사진에서 공개 프로필과 내가 받은 소개 편지를 연다.
  * 읽음 표시·온라인 상태 없음(하드룰 6). 연락처 교환은 메뉴 안쪽, 권하지 않는다(하드룰 5).
  */
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
-import { Empty, GalpiText, Header, IconButton, Screen } from '../../components/ui';
+import { ChatDateChip, ChatRoomLayout, chatBubbleShape, chatSurfaces, useChatBubbleWidth } from '../../components/ChatRoomLayout';
+import { Photo } from '../../components/Photo';
+import { FirstReplyNotice } from '../../components/FirstReplyNotice';
+import { meetingDate, meetingTime, ProposalCard } from '../../components/ProposalCard';
+import { canAnswerMeeting, canEditSentMeeting, upcomingMeetings } from '../../domain/actions';
+import { Empty, Header, IconButton, Screen } from '../../components/ui';
 import { revealedProfile } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
-import { RADIUS, SPACE } from '../../theme/tokens';
-import { useTheme } from '../../theme/use-theme';
+import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
+import { ThemeContext, useTheme } from '../../theme/use-theme';
+import type { ChatColors } from '../../theme/chat-colors';
+import { useChatTheme } from '../../state/chat-theme';
+
+function ChatAvatar({ uri, name, size, onPress }: { uri: string | null; name: string; size: number; onPress?: () => void }) {
+  const t = useTheme();
+  const avatar = uri ? <Photo uri={uri} name={name} width={size} height={size} rounded={size * 0.35} /> : (
+    <View style={{ width: size, height: size, borderRadius: size * 0.35, backgroundColor: t.line, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name="person" color={t.sub} size={size * 0.55} />
+    </View>
+  );
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={`${name} 님 소개 프로필 보기`} onPress={onPress}>{avatar}</Pressable> : avatar;
+}
+
+const messageTime = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' });
 
 function MenuItem({ label, onPress, disabled }: { label: string; onPress?: () => void; disabled?: boolean }) {
   const t = useTheme();
   return (
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={styles.menuItem}>
-      <Text style={{ color: disabled ? t.sub : t.ink, fontSize: 14 }}>{label}</Text>
+      <Text style={{ ...TYPE.action, color: disabled ? t.sub : t.ink }}>{label}</Text>
     </Pressable>
   );
 }
 
 export default function PersonChatScreen() {
+  const theme = useChatTheme(s => s.theme);
+  return <ThemeContext.Provider value={theme.ui}><PersonChat colors={theme.colors} /></ThemeContext.Provider>;
+}
+
+function PersonChat({ colors }: { colors: ChatColors }) {
+  const cardWidth = useChatBubbleWidth();
   const { id } = useLocalSearchParams<{ id: string }>();
   const t = useTheme();
   const router = useRouter();
   const connection = useAppStore((s) => s.connections.find((c) => c.id === id));
   const letter = useAppStore((s) => s.letters.find((l) => l.id === connection?.letterId));
   const sendToPerson = useAppStore((s) => s.sendToPerson);
+  const acceptMeeting = useAppStore(s => s.acceptMeeting);
+  const meetings = useAppStore(s => s.meetings);
   const markPersonRead = useAppStore((s) => s.markPersonRead);
   const markCelebrated = useAppStore((s) => s.markCelebrated);
-  const endConnection = useAppStore((s) => s.endConnection);
   const [draft, setDraft] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -50,9 +76,9 @@ export default function PersonChatScreen() {
     if (connectionId && !celebrated) markCelebrated(connectionId);
   }, [connectionId, celebrated, markCelebrated]);
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/chats'));
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/friends'));
 
-  if (!connection) {
+  if (!connection || connection.blockedByMe) {
     return (
       <Screen edges={['top', 'bottom']}>
         <Header title="대화" onBack={back} />
@@ -61,113 +87,188 @@ export default function PersonChatScreen() {
     );
   }
 
-  const profile = letter ? revealedProfile(letter) : null;
+  const profile = letter && !connection.ended ? revealedProfile(letter) : null;
+  const now = new Date();
+  const upcoming = upcomingMeetings(meetings, id, now).find(m => m.place);
+  const pinnedId = upcoming?.proposalId ?? connection.messages.find(m => m.meetingProposal?.status === 'confirmed' &&
+    m.meetingProposal.when === upcoming?.date && m.meetingProposal.place === upcoming?.place)?.id;
+  const openDetails = (proposalId: string) => router.push({ pathname: '/chat/appointment/[id]', params: { id, proposalId } });
+  const photoUri = connection.ended ? null : profile?.photoUri ?? connection.photoUri;
   const send = () => {
     if (!draft.trim()) return;
     sendToPerson(connection.id, draft);
     setDraft('');
   };
 
-  return (
-    <Screen edges={['top', 'bottom']}>
-      <Header
-        title={`${connection.name} 님`}
-        onBack={back}
-        right={<IconButton name="ellipsis-horizontal" label="메뉴" onPress={() => setMenuOpen((v) => !v)} />}
+  const header = <>
+    <View style={styles.headerLeft}>
+      <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={back} style={styles.headerBack}>
+        <Ionicons name="chevron-back" size={22} color={t.ink} />
+      </Pressable>
+      <Pressable disabled={!profile} accessible={!!profile} accessibilityRole={profile ? 'button' : undefined}
+        accessibilityLabel={profile ? `${connection.name} 프로필 보기` : undefined}
+        onPress={() => router.push(`/friend/${id}`)} style={styles.headerPerson}>
+        <ChatAvatar uri={photoUri} name={connection.name} size={32} />
+        <Text accessibilityRole="header" numberOfLines={1} style={[styles.roomName, { color: t.ink }]}>{connection.name}</Text>
+      </Pressable>
+    </View>
+    <IconButton name="menu-outline" label="메뉴" edge="right" onPress={() => setMenuOpen(v => !v)} />
+  </>;
+  const notice = upcoming && !connection.ended && <Pressable accessibilityRole="button" disabled={!pinnedId} onPress={() => pinnedId && openDetails(pinnedId)} style={[chatSurfaces.notice, styles.pinned, { backgroundColor: t.bg }]}>
+    <Ionicons name="calendar-outline" size={18} color={t.mark} />
+    <View style={styles.flex}>
+      <Text style={[TYPE.action, { color: t.ink }]}>확정된 약속</Text>
+      <Text style={[TYPE.supporting, { color: t.sub }]}>{meetingDate.format(new Date(upcoming.date))} · {meetingTime.format(new Date(upcoming.date))} · {upcoming.place}</Text>
+    </View>
+    {pinnedId && <Ionicons name="chevron-forward" size={16} color={t.sub} />}
+  </Pressable>;
+  const bottom = connection.ended ? (
+    <Text style={[styles.ended, { color: t.sub, backgroundColor: colors.background }]}>연결이 끝났어요</Text>
+  ) : (
+    <View style={[chatSurfaces.composer, styles.inputRow, { borderColor: t.line, backgroundColor: t.bg }]}>
+      <TextInput
+        value={draft}
+        onChangeText={setDraft}
+        placeholder="메시지"
+        placeholderTextColor={t.sub}
+        style={[chatSurfaces.composerInput, styles.input, { color: t.ink }]}
+        {...(Platform.OS === 'web' ? { rows: 1 } : {})}
+        multiline
       />
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          ref={scrollRef}
-          style={styles.flex}
-          contentContainerStyle={styles.list}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        >
-          {profile && letter ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push(`/letter/${letter.id}`)}
-              style={[styles.firstPage, { backgroundColor: t.fill }]}
-            >
-              <Text style={[styles.kicker, { color: t.sub }]}>첫 장</Text>
-              <GalpiText numberOfLines={3}>{profile.why}</GalpiText>
-            </Pressable>
-          ) : null}
-          <Text style={[styles.notice, { color: t.sub }]}>두 분만의 대화예요. 갈피는 읽지 않아요.</Text>
-          {connection.messages.map((m) => (
-            <View key={m.id} style={m.from === 'me' ? styles.mineRow : styles.theirRow}>
-              <Text
-                style={[
-                  styles.bubble,
-                  m.from === 'me' ? { color: t.onInk, backgroundColor: t.ink } : { color: t.ink, backgroundColor: t.fill },
-                ]}
-              >
-                {m.text}
-              </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="보내기"
+        disabled={!draft.trim()}
+        onPress={send}
+        style={[styles.send, { backgroundColor: draft.trim() ? t.ink : t.line }]}
+      >
+        <Ionicons name="arrow-up" size={18} color={draft.trim() ? t.onInk : t.sub} />
+      </Pressable>
+    </View>
+  );
+  const menu = menuOpen ? (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="메뉴 닫기"
+        onPress={() => setMenuOpen(false)}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={[styles.menu, { backgroundColor: t.bg, borderColor: t.line }]}>
+        {!connection.ended && <MenuItem label="약속 보내기" onPress={() => {
+          setMenuOpen(false);
+          router.push({ pathname: '/chat/meeting/[id]', params: { id: connection.id } });
+        }} />}
+        <MenuItem label="대화방 설정" onPress={() => {
+          setMenuOpen(false);
+          router.push('/galpi/chat-settings');
+        }} />
+        {!connection.ended && <MenuItem
+          label="연결 끝내기"
+          onPress={() => {
+            setMenuOpen(false);
+            router.push({ pathname: '/chat/end/[id]', params: { id } });
+          }}
+        />}
+        <MenuItem label="신고하기" onPress={() => {
+          setMenuOpen(false);
+          router.push({ pathname: '/report', params: { previewRoom: id } });
+        }} />
+        <MenuItem label="차단하기" onPress={() => {
+          setMenuOpen(false);
+          router.push({ pathname: '/my/safety', params: { roomId: connection.id } });
+        }} />
+      </View>
+    </>
+  ) : null;
+
+  return (
+    <ChatRoomLayout background={colors.background} header={header} notices={notice} bottom={bottom} menu={menu} scrollRef={scrollRef} messageCount={messageCount}>
+      <Text style={[styles.notice, { color: t.sub }]}>두 분만의 대화예요. 갈피는 읽지 않아요.</Text>
+      <FirstReplyNotice room={connection} letter={letter} />
+      {connection.messages.map((message, index, messages) => {
+        const previous = messages[index - 1];
+        const dateChip = <ChatDateChip at={message.at} previousAt={previous?.at} />;
+        if (message.from === 'system') {
+          const day = new Date(message.at).toDateString();
+          if (previous?.from === 'system' && new Date(previous.at).toDateString() === day) return null;
+          const notices = [message];
+          for (let i = index + 1; i < messages.length; i++) {
+            const next = messages[i];
+            if (next.from !== 'system' || new Date(next.at).toDateString() !== day) break;
+            notices.push(next);
+          }
+          return <Fragment key={message.id}>
+            {dateChip}
+            <View style={styles.statusGroup}>
+              {notices.map(notice => <Text key={notice.id} style={[styles.statusLine, { color: t.sub }]}>{notice.text}</Text>)}
             </View>
-          ))}
-        </ScrollView>
-        {connection.ended ? (
-          <Text style={[styles.ended, { color: t.sub }]}>끝난 대화예요.</Text>
-        ) : (
-          <View style={[styles.inputRow, { borderTopColor: t.line, backgroundColor: t.bg }]}>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="메시지"
-              placeholderTextColor={t.sub}
-              style={[styles.input, { color: t.ink, backgroundColor: t.fill }]}
-              multiline
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="보내기"
-              onPress={send}
-              style={[styles.send, { backgroundColor: draft.trim() ? t.ink : t.line }]}
-            >
-              <Ionicons name="arrow-up" size={18} color={draft.trim() ? t.onInk : t.sub} />
-            </Pressable>
-          </View>
-        )}
-        {/* 메뉴는 헤더 아래에서 열린다 — 절대 위치는 SafeAreaView 패딩을 더하지 않아, 헤더 쪽에 두면 노치·상태바 기기에서 "…"를 덮는다 */}
-        {menuOpen ? (
-          <>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="메뉴 닫기"
-              onPress={() => setMenuOpen(false)}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={[styles.menu, { backgroundColor: t.bg, borderColor: t.line }]}>
-              <MenuItem
-                label="연결 끝내기"
-                onPress={() => {
-                  endConnection(connection.id);
-                  setMenuOpen(false);
-                }}
-              />
-              <MenuItem label="신고·차단 (준비 중)" disabled />
-              <MenuItem label="연락처 교환 (준비 중)" disabled />
+          </Fragment>;
+        }
+        const mine = message.from === 'me';
+        const canAnswer = !connection.ended && canAnswerMeeting(message, now);
+        const canEdit = !connection.ended && canEditSentMeeting(message, now);
+        const next = messages[index + 1];
+        const minute = message.at.slice(0, 16);
+        const startsGroup = previous?.from !== message.from || previous.at.slice(0, 16) !== minute
+          || !!previous.meetingProposal || !!message.meetingProposal;
+        const endsGroup = next?.from !== message.from || next.at.slice(0, 16) !== minute
+          || !!next.meetingProposal || !!message.meetingProposal;
+        const shape = chatBubbleShape(mine, startsGroup);
+        return (
+          <Fragment key={message.id}>
+            {dateChip}
+            <View style={[styles.messageRow, startsGroup ? chatSurfaces.messageGroupStart : chatSurfaces.messageContinuation]}>
+              {!mine && <View style={styles.avatarSlot}>
+                {startsGroup && <ChatAvatar uri={photoUri} name={connection.name} size={38} onPress={profile ? () => router.push(`/friend/${id}`) : undefined} />}
+              </View>}
+              <View style={[styles.messageColumn, mine && styles.mineColumn]}>
+                {!mine && startsGroup && <Text style={[TYPE.action, { color: t.ink }]}>{connection.name}</Text>}
+                <View style={[styles.bubbleRow, mine && styles.mineBubbleRow]}>
+                  {message.meetingProposal ? <ProposalCard proposal={message.meetingProposal} style={[shape, { width: cardWidth, flexShrink: 1 }]}
+                    onDetails={message.meetingProposal.status === 'confirmed' && !connection.ended && Date.parse(message.meetingProposal.when) > +now ? () => openDetails(message.id) : undefined}
+                    onAccept={canAnswer ? () => acceptMeeting(id, message.id) : undefined}
+                    onChange={canAnswer || canEdit ? () => router.push({ pathname: '/chat/meeting/[id]',
+                      params: canEdit ? { id, edit: message.id } : { id, replyTo: message.id } }) : undefined}
+                  /> : <Text style={[styles.bubble, mine
+                    ? { backgroundColor: colors.outgoing, color: colors.outgoingText }
+                    : { backgroundColor: colors.incoming, color: colors.incomingText },
+                    shape]}>
+                    {message.text}
+                  </Text>}
+                  {endsGroup && <Text style={[styles.timestamp, { color: t.sub }]}>{messageTime.format(new Date(message.at))}</Text>}
+                </View>
+              </View>
             </View>
-          </>
-        ) : null}
-      </KeyboardAvoidingView>
-    </Screen>
+          </Fragment>
+        );
+      })}
+    </ChatRoomLayout>
   );
 }
 
 const styles = StyleSheet.create({
+  pinned: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.l, paddingVertical: SPACE.s },
   flex: { flex: 1 },
+  headerLeft: { flex: 1, minWidth: 0, marginStart: -SPACE.m, flexDirection: 'row', alignItems: 'center' },
+  headerBack: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  headerPerson: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  roomName: { ...TYPE.body, fontWeight: '700', flexShrink: 1 },
   menu: { position: 'absolute', right: SPACE.m, top: SPACE.xs, zIndex: 10, borderWidth: 1, borderRadius: RADIUS.chip, paddingVertical: SPACE.xs, minWidth: 180 },
   menuItem: { paddingVertical: SPACE.s, paddingHorizontal: SPACE.m },
-  list: { padding: SPACE.m, gap: SPACE.s },
-  firstPage: { borderRadius: RADIUS.card, padding: SPACE.m, gap: SPACE.xs },
-  kicker: { fontSize: 11 },
-  notice: { fontSize: 12, textAlign: 'center', paddingVertical: SPACE.s },
-  mineRow: { alignItems: 'flex-end' },
-  theirRow: { alignItems: 'flex-start' },
-  bubble: { maxWidth: '80%', borderRadius: RADIUS.bubble, paddingVertical: SPACE.s, paddingHorizontal: SPACE.m, fontSize: 15, lineHeight: 22, overflow: 'hidden' },
-  ended: { textAlign: 'center', padding: SPACE.m, fontSize: 13 },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.s, padding: SPACE.s, borderTopWidth: StyleSheet.hairlineWidth },
-  input: { flex: 1, minHeight: 40, maxHeight: 120, fontSize: 15, borderRadius: 20, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s },
+  notice: { ...TYPE.caption, textAlign: 'center', paddingVertical: SPACE.s },
+  statusGroup: { alignSelf: 'stretch', marginTop: SPACE.l, marginBottom: SPACE.s, paddingHorizontal: SPACE.m, gap: SPACE.xs },
+  statusLine: { ...TYPE.caption, textAlign: 'center' },
+  messageRow: { flexDirection: 'row', gap: SPACE.s },
+  avatarSlot: { width: 38 },
+  messageColumn: { flex: 1, alignItems: 'flex-start', gap: SPACE.xs },
+  mineColumn: { alignItems: 'flex-end' },
+  bubbleRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.xs, maxWidth: '100%' },
+  mineBubbleRow: { flexDirection: 'row-reverse' },
+  timestamp: { ...TYPE.caption, flexShrink: 0 },
+  bubble: { ...TYPE.body, flexShrink: 1, maxWidth: '80%', paddingVertical: SPACE.s, paddingHorizontal: SPACE.m, overflow: 'hidden' },
+  ended: { ...TYPE.supporting, textAlign: 'center', padding: SPACE.m },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.xs, padding: SPACE.s },
+  input: { minHeight: 40, borderRadius: 20, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 });

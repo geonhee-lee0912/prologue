@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLORS } from './tokens';
+import { CHAT_THEMES, resolveChatTheme } from './chat-colors';
 
 /** WCAG 2.x 상대 휘도 대비 */
 function contrast(a: string, b: string): number {
@@ -17,7 +18,7 @@ function contrast(a: string, b: string): number {
 
 describe('색 토큰 — 흰 바탕 모노톤 (앱 IA 10.6)', () => {
   it('바탕·상자·선·글자는 무채색이다. 색은 갈피, 갈피의 방, 상대 사진에서 나온다', () => {
-    for (const hex of [COLORS.bg, COLORS.fill, COLORS.line, COLORS.ink, COLORS.sub, COLORS.onInk, COLORS.chatBg]) {
+    for (const hex of [COLORS.bg, COLORS.fill, COLORS.line, COLORS.ink, COLORS.sub, COLORS.onInk]) {
       const [r, g, b] = [1, 3, 5].map((i) => hex.slice(i, i + 2));
       expect({ hex, g, b }).toEqual({ hex, g: r, b: r });
     }
@@ -37,5 +38,24 @@ describe('색 토큰 — 흰 바탕 모노톤 (앱 IA 10.6)', () => {
   it('코랄 표시(새 말 점, 편지 리본)는 그래픽 기준 3:1 이상', () => {
     expect(contrast(COLORS.mark, COLORS.bg)).toBeGreaterThanOrEqual(3);
     expect(contrast(COLORS.mark, COLORS.fill)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('주 버튼의 배색은 원래 코랄과 흰색이다', () => {
+    expect(COLORS.mark).toBe('#C8603C');
+    expect(COLORS.onMark).toBe('#FFFFFF');
+  });
+});
+
+describe('대화방 테마', () => {
+  it('저장된 선택이 없거나 더 이상 지원하지 않으면 블루 그레이를 쓴다', () => {
+    for (const id of [null, undefined, '', 'unknown']) expect(resolveChatTheme(id).id).toBe('slate');
+  });
+
+  it.each(CHAT_THEMES)('$label 선택과 메시지 대비', theme => {
+    expect(resolveChatTheme(theme.id)).toBe(theme);
+    const c = theme.colors;
+    expect(contrast(c.outgoing, c.outgoingText)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c.incoming, c.incomingText)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c.background, COLORS.sub)).toBeGreaterThanOrEqual(4.5);
   });
 });

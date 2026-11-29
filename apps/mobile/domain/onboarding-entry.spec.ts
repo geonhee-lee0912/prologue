@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, type OnboardingStep } from '../lib/api';
+import { readSessionEntry, routeForStep, stepLabels } from '../lib/onboarding-route';
+import { saveResumeIntro } from './resume-profile-intro';
+
+const stored = async () => 'sample-session';
+const completed = async () => ({ nextStep: 'completed' as const });
+describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
+  it('토큰이 없으면 게스트이고 저장소를 읽지 못한 경우에는 다시 시도한다', async () => {
+    const fetch = vi.fn(completed);
+    expect(await readSessionEntry(async () => null, fetch)).toEqual({ kind: 'guest' });
+    expect(await readSessionEntry(async () => { throw new Error(); }, fetch)).toEqual({ kind: 'error' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('서버가 완료를 응답해야 홈으로 들어가며 복귀 목적지는 인증 화면만 허용한다', async () => {
+    expect(await readSessionEntry(stored, completed)).toEqual({ kind: 'ready', destination: '/friends' });
+    expect(await readSessionEntry(stored, completed, 'verification')).toEqual({ kind: 'ready', destination: '/my/j03-verifications' });
+    expect(await readSessionEntry(stored, completed, '/other')).toEqual({ kind: 'ready', destination: '/friends' });
+  });
+  it('인증이나 내 소개는 남은 단계에서 계속하고, 폐기되었거나 알 수 없는 단계를 홈으로 통과시키지 않는다', async () => {
+    for (const step of Object.keys(stepLabels) as Array<keyof typeof stepLabels>) {
+      expect(await readSessionEntry(stored, async () => ({ nextStep: step }), 'verification')).toEqual({ kind: 'pending', step });
+      expect(routeForStep(step)).not.toBe('/friends');
+    }
+    expect(routeForStep('face_verification')).toContain('j03-verifications');
+    expect(await readSessionEntry(stored, async () => ({ nextStep: 'unknown' as OnboardingStep }))).toEqual({ kind: 'error' });
+    expect(await readSessionEntry(stored, async () => null as never)).toEqual({ kind: 'error' });
+  });
+  it('만료·접근 제한과 일시적 실패를 구분하며 재확인은 서버만 다시 조회한다', async () => {
+    for (const [status, kind] of [[401, 'expired'], [403, 'denied'], [503, 'error']] as const) {
+      expect(await readSessionEntry(stored, async () => { throw new ApiError('mock', '', status); })).toEqual({ kind });
+    }
+    const fetch = vi.fn(completed).mockRejectedValueOnce(new Error('offline'));
+    expect(await readSessionEntry(stored, fetch)).toEqual({ kind: 'error' });
+    expect(await readSessionEntry(stored, fetch)).toEqual({ kind: 'ready', destination: '/friends' });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('로그인 계정이 그대로일 때만 확인한 소개문 한 필드를 저장하고 재확인할 수 있다', async () => {
+    const controller = new AbortController();
+    const text = '바쁜 하루 끝에 자전거로 동네를 산책하고 맛있는 빵집을 찾아 다니는 걸 좋아해요.';
+    const patch = vi.fn().mockResolvedValue(undefined);
+    expect(await saveResumeIntro(text, 'different-session', stored, patch, controller.signal)).toBe('expired');
+    expect(await saveResumeIntro('  ', 'sample-session', stored, patch, controller.signal)).toBe('invalid');
+    expect(patch).not.toHaveBeenCalled();
+    expect(await saveResumeIntro(text + ' ', 'sample-session', stored, patch, controller.signal)).toBe('saved');
+    expect(patch).toHaveBeenCalledWith('sample-session', { intro: text });
+    controller.abort();
+    expect(await saveResumeIntro(text, 'sample-session', stored, patch, controller.signal)).toBe('error');
+    expect(patch).toHaveBeenCalledTimes(1);
+  });
+});

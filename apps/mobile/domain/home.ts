@@ -57,7 +57,7 @@ export function everydayLine(now: Date): string {
 
 /** 만남 이야기를 기다리는 만남 — 아직 듣지 않았고, 만남 다음 날이나 이틀 뒤 */
 export function isMeetingPending(meeting: Meeting, now: Date): boolean {
-  if (meeting.feedbackGiven) return false;
+  if (meeting.feedbackGiven || meeting.feedbackSkipped || (meeting.attendance && meeting.attendance !== 'met')) return false;
   const diff = calendarDayDiff(now, new Date(meeting.date));
   return diff === 1 || diff === 2;
 }
@@ -82,15 +82,17 @@ export function collectHomeEvents(state: AppState, now: Date): HomeEvent[] {
   }
 
   // 2. 만남 다음 날 (이틀 뒤까지). 갈피가 대화방에서 이미 물어봤으면 답이 없어도 다시 묻지 않는다
-  const pendingMeeting = state.meetings.find((m) => isMeetingPending(m, now) && !m.askedAt);
+  const pendingMeeting = state.meetings.find((m) => isMeetingPending(m, now) && !m.askedAt &&
+    !state.connections.some(c => c.id === m.connectionId && c.ended));
   if (pendingMeeting) {
     const yesterday = calendarDayDiff(now, new Date(pendingMeeting.date)) === 1;
+    const partner = state.connections.find(c => c.id === pendingMeeting.connectionId)?.name;
+    const question = `${yesterday ? '어제' : '그저께'} ${partner ? partner + ' 님과는 ' : ''}잘 만나셨어요?`;
     events.push({
       kind: 'meetingNextDay',
-      galpiLine: yesterday ? '어제는 어땠어요?' : '지난번 만남은 어땠어요?',
+      galpiLine: question,
       card: {
-        title: yesterday ? '어제 만남은 어땠어요?' : '지난 만남은 어땠어요?',
-        subtitle: '좋았던 것도, 아니었던 것도 다 괜찮아요',
+        title: question,
         actionLabel: '들려주기',
         href: '/galpi/chat',
       },
@@ -129,7 +131,7 @@ export function collectHomeEvents(state: AppState, now: Date): HomeEvent[] {
   }
 
   // 5. 편지 고민 중 — 카드 없이 말로만
-  if (state.considering) {
+  if (state.considering && !state.settings.pauseLetters) {
     events.push({
       kind: 'letterConsidering',
       galpiLine: `편지를 쓸지 고민 중인 분이 있어요. ${state.considering.hint}`,
