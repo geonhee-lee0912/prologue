@@ -13,6 +13,10 @@
       "types": "./dist/policy.d.ts",
       "default": "./dist/policy.js"
     },
+    "./local-introduction": {
+      "types": "./dist/local-introduction.d.ts",
+      "default": "./dist/local-introduction.js"
+    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "default": "./dist/errors.js"
