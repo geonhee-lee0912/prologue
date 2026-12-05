@@ -51,7 +51,7 @@ export function startFirstRun(state: AppState, ctx: Ctx): AppState {
 }
 
 /** 갈피가 물어본 만남 — 그 만남이 아직 이야기를 기다리는 동안만 (이미 들었거나 사흘째부터는 없다) */
-function askedMeeting(state: AppState, now: Date): Meeting | undefined {
+export function askedMeeting(state: AppState, now: Date): Meeting | undefined {
   const connectionId = state.askingMeetingFeedback;
   if (connectionId === null || state.connections.some(c => c.id === connectionId && c.ended)) return undefined;
   return state.meetings.filter(m => m.connectionId === connectionId && m.askedAt && isMeetingPending(m, now))
@@ -110,7 +110,7 @@ export function answerMeetingFollowup(state: AppState, key: string, answer: Meet
     galpiMessages: [...state.galpiMessages, { id: ctx.newId(), from: 'me', kind: 'text', at: ctx.now.toISOString(), text }, response] };
 }
 
-export function sendToGalpi(state: AppState, text: string, ctx: Ctx, opts: { skipped?: boolean } = {}): AppState {
+export function sendToGalpi(state: AppState, text: string, ctx: Ctx, opts: { skipped?: boolean; free?: boolean } = {}): AppState {
   const trimmed = text.trim();
   if (!trimmed) return state;
   const asked = askedMeeting(state, ctx.now);
@@ -126,7 +126,7 @@ export function sendToGalpi(state: AppState, text: string, ctx: Ctx, opts: { ski
   }
   const mine: GalpiMessage = { id: ctx.newId(), kind: 'text', from: 'me', text: trimmed, at: ctx.now.toISOString() };
   const base: AppState = { ...state, askingMeetingFeedback: null, galpiMessages: [...state.galpiMessages, mine] };
-  const result = replyToUser(base, { skipped: opts.skipped ?? false }, ctx);
+  const result = replyToUser(base, { skipped: opts.skipped ?? false, free: opts.free ?? false }, ctx);
   return {
     ...base,
     interview: result.interview,
@@ -153,7 +153,7 @@ export function openGalpiChat(state: AppState, ctx: Ctx): AppState {
   const used = base.galpiOpeners.date === today ? base.galpiOpeners.count : 0;
   if (used >= POLICY.galpi.proactiveMessagesPerDay) return base;
   const opener = (text: string): Pick<AppState, 'galpiMessages' | 'galpiOpeners'> => ({
-    galpiMessages: [...base.galpiMessages, galpiText(ctx, text)],
+    galpiMessages: [...base.galpiMessages, { id: ctx.newId(), kind: 'text', from: 'galpi', text, at: ctx.now.toISOString(), asks: true }],
     galpiOpeners: { date: today, count: used + 1 },
   });
 

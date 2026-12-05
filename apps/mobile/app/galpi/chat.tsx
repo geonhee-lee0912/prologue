@@ -20,6 +20,8 @@ import { expiryLabel, pinnedLetter } from '../../domain/letters';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
 import { trialFollowupAt, useAppStore } from '../../state/app-store';
+import { galpiChatMode } from '../../domain/galpi-access';
+import { POLICY } from '@prologue/shared/policy';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
 import { useChatTheme } from '../../state/chat-theme';
@@ -69,7 +71,8 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     return rows;
   }, [delivered, failed]);
   const access = useAppStore(s => s.galpiChatAccess);
-  const expired = access === 'expired';
+  // 무료는 갈피가 물을 때만 짧게 답한다 (컨셉 v2 5.2)
+  const mode = useAppStore(s => galpiChatMode(s, new Date()));
   const trialEndsAt = useAppStore(s => s.trialEndsAt);
   const roomNotices = useAppStore(s => s.galpiAnnouncements);
   const refreshTrialAccess = useAppStore(s => s.refreshTrialAccess);
@@ -198,20 +201,21 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     >
       <IntroductionRequestRow />
       <View style={styles.inputRow}>
-        {expired && !draft ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="갈피와 자유 대화, 멤버십 안내 보기"
+        {mode === 'listen' && !draft ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="갈피가 물어볼 때 답할 수 있어요. 안내 보기"
             onPress={() => { showNotice(); scrollRef.current?.scrollToEnd({ animated: true }); }}
             style={styles.lockedInput}>
-            <Text style={[TYPE.body, { color: t.sub }]}>갈피와 자유 대화</Text>
-            <Ionicons name="lock-closed-outline" size={16} color={t.sub} />
+            <Text style={[TYPE.body, { color: t.sub }]}>갈피가 물어볼 때 여기서 답할 수 있어요</Text>
+            <Ionicons name="information-circle-outline" size={18} color={t.sub} />
           </Pressable>
         ) : (
           <>
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder="갈피에게 말하기"
-              accessibilityLabel="갈피에게 말하기"
+              placeholder={mode === 'answer' ? '갈피에게 답하기' : '갈피에게 말하기'}
+              accessibilityLabel={mode === 'answer' ? '갈피에게 답하기' : '갈피에게 말하기'}
+              maxLength={mode === 'answer' ? POLICY.galpi.freeAnswerMaxChars : undefined}
               placeholderTextColor={t.sub}
               style={[chatSurfaces.composerInput, styles.input, { color: t.ink }]}
               {...(Platform.OS === 'web' ? { rows: 1 } : {})}
@@ -284,10 +288,10 @@ function GalpiChat({ colors, noticeColors, ruling }: {
         </View>;
       })}
       {tasteReason && <LetterTastePrompt reason={tasteReason} colors={colors} />}
-      {!tasteLetterId && expired && noticeShown ? (
+      {!tasteLetterId && mode === 'listen' && noticeShown ? (
         <View style={[styles.infoBubble, chatSurfaces.bubble, { width: maxBubbleWidth, backgroundColor: colors.incoming }]}>
-          <Text style={[TYPE.caption, { color: t.sub }]}>멤버십 안내</Text>
-          <Text style={[TYPE.supporting, { color: t.sub }]}>멤버십에서는 지난 만남이 어땠는지, 다음에는 어떤 사람을 만나고 싶은지 갈피와 이야기할 수 있어요.</Text>
+          <Text style={[TYPE.caption, { color: t.sub }]}>갈피와 대화하는 방법</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>지금은 갈피가 먼저 물어볼 때 짧게 답할 수 있어요. 소개 편지는 그대로 받아요. 멤버십이나 7일 체험 중에는 언제든 먼저 말을 걸 수 있어요.</Text>
           <Pressable accessibilityRole="button" onPress={() => router.push('/shop/membership')} style={styles.infoLink}>
             <Text style={[TYPE.label, { color: t.ink }]}>멤버십 보기 ›</Text>
           </Pressable>

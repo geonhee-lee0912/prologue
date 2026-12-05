@@ -373,7 +373,7 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
         { id: 'area-check', kind: 'meetingAreaCheck', from: 'galpi', areas: ['서울 마포구', '서울 서대문구'], confirmed: true, at: earlier },
         { id: 'walk-context', kind: 'text', from: 'me', text: '처음엔 마주 앉아 있는 것보다 같이 걸을 때 얘기가 잘 나와요.', at: earlier },
         { id: 'first-ready', kind: 'firstIntroReady', from: 'galpi', at },
-        { id: 'walk-follow-up', kind: 'text', from: 'galpi', text: '나란히 걸으면 얘기를 꺼내기가 좀 더 편하군요. 그럴 때 떠오르는 산책길이 있어요?', at },
+        { id: 'walk-follow-up', kind: 'text', from: 'galpi', text: '나란히 걸으면 얘기를 꺼내기가 좀 더 편하군요. 그럴 때 떠오르는 산책길이 있어요?', at, asks: true },
       ],
     };
   },

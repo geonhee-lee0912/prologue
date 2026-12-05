@@ -61,6 +61,8 @@ export const POLICY = {
 
   /** 갈피 — 앱 IA 3.11, 갈피 문서 3.6, AI 엔진 문서 5·7장 */
   galpi: {
+    /** 무료 사용자가 갈피의 물음에 답하는 글자 수 상한 — 짧은 답 (컨셉 v2 5.2) */
+    freeAnswerMaxChars: 200,
     /** 갈피가 먼저 거는 말 — 하루 한 번 이하 */
     proactiveMessagesPerDay: 1,
     /** 오랜만에 왔다고 보는 기준 (일) */

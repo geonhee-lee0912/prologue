@@ -107,7 +107,8 @@ export interface LightIntro {
 }
 
 export type GalpiMessage =
-  | { id: string; kind: 'text'; from: 'galpi' | 'me'; text: string; at: string; followsLetterId?: string }
+  /** asks: 갈피가 정해진 때에 먼저 물은 말. 무료 사용자도 이 말에는 답할 수 있다 (컨셉 v2 5.2) */
+  | { id: string; kind: 'text'; from: 'galpi' | 'me'; text: string; at: string; followsLetterId?: string; asks?: boolean }
   | { id: string; kind: 'meetingFollowup'; from: 'galpi'; text: string; at: string; meetingKey: string; stage: 'attendance' | 'reflection' | 'criterion' | 'closed' }
   | { id: string; kind: 'meetingAreaCheck'; from: 'galpi'; areas: string[]; confirmed: boolean; at: string }
   | { id: string; kind: 'firstIntroReady'; from: 'galpi'; at: string }

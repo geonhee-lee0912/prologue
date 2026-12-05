@@ -62,11 +62,13 @@ export function firstMeetingMessages(ctx: ScriptContext): GalpiMessage[] {
   ];
 }
 
-export function replyToUser(state: AppState, opts: { skipped: boolean }, ctx: ScriptContext): ScriptResult {
+export function replyToUser(state: AppState, opts: { skipped: boolean; free?: boolean }, ctx: ScriptContext): ScriptResult {
   const at = ctx.now.toISOString();
   const text = (t: string): GalpiMessage => ({ id: ctx.newId(), kind: 'text', from: 'galpi', text: t, at });
 
   if (state.interview.completed) {
+    // 무료 대화는 갈피가 물은 때에 답하는 것이라, 받고 나서 새 질문을 잇지 않는다 (컨셉 v2 5.2)
+    if (opts.free) return { replies: [text('들려줘서 고마워요. 잘 적어 둘게요.')], interview: state.interview, newChapters: [] };
     const reply = EVERYDAY_REPLIES[state.galpiMessages.length % EVERYDAY_REPLIES.length];
     return { replies: [text(reply)], interview: state.interview, newChapters: [] };
   }

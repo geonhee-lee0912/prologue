@@ -63,6 +63,8 @@ it('작성 중 만료되면 초안을 보존하고 구독 후 직접 보낸다',
   state().startTrial();
   state().sendToGalpi('첫 인사');
   state().setGalpiDraft('나중에 보내고 싶은 이야기');
+  // 인터뷰 질문에는 무료로도 답할 수 있으니(컨셉 v2 5.2) 인터뷰를 마친 뒤로 본다
+  useAppStore.setState({ interview: { step: 12, completed: true } });
   vi.advanceTimersByTime(week);
   state().sendToGalpi(state().galpiDraft);
   expect(state().galpiChatAccess).toBe('expired');
