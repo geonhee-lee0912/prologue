@@ -6,6 +6,7 @@ import { remainingIntroductions } from '../domain/introduction-criteria';
 import { pinnedLetter } from '../domain/letters';
 import { ignoreCapCut } from '../domain/ticket-wallet';
 import { introductionsPausedForNoShow, noShowStatus } from '../domain/no-show';
+import { gathering } from '../domain/launch';
 import { endOfLocalDay, untilLabel } from '../domain/time';
 import { useAppStore } from '../state/app-store';
 import { SPACE, TYPE } from '../theme/tokens';
@@ -24,6 +25,7 @@ export function IntroductionRequestRow() {
   const start = useAppStore(s => s.requestNextIntroduction);
   const cancel = useAppStore(s => s.cancelIntroductionRequest);
   const noShowPaused = useAppStore(s => introductionsPausedForNoShow(s, new Date()));
+  const beforeLaunch = useAppStore(s => gathering(s));
   const [time, setTime] = useState(Date.now);
   const now = new Date(time);
   const pending = pinnedLetter(letters, now);
@@ -35,7 +37,7 @@ export function IntroductionRequestRow() {
     const sub = AppState.addEventListener('change', status => { if (status === 'active') refresh(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, [refreshAt]);
-  if (!ready || pending || request?.kind === 'first' || noShowPaused) return null;
+  if (beforeLaunch || !ready || pending || request?.kind === 'first' || noShowPaused) return null;
 
   const count = remainingIntroductions(letters, now, member, rooms);
   const capCut = ignoreCapCut(rooms, now);
@@ -84,7 +86,31 @@ export function NoShowNoticeRow() {
   </Pressable>;
 }
 
+/** 출시 전 진행률 — 운영자가 넣은 숫자를 그대로 보인다 (컨셉 v2 8장) */
+export function LaunchProgressRow() {
+  const t = useTheme();
+  const launch = useAppStore(s => s.launch);
+  const setProgress = useAppStore(s => s.setMockLaunchProgress);
+  if (launch.openedAt !== null) return null;
+  const progress = Math.floor(launch.progress);
+  return <View accessible accessibilityLabel={`소개가 열리기까지 ${progress}퍼센트`} style={[styles.row, styles.launch, { backgroundColor: t.fill }]}>
+    <View style={styles.launchHead}>
+      <Ionicons name="people-outline" size={17} color={t.sub} />
+      <Text style={[TYPE.action, styles.info, { color: t.ink }]}>소개가 열리기까지 {progress}%</Text>
+      {__DEV__ && <Pressable accessibilityRole="button" onPress={() => setProgress(progress >= 88 ? 100 : progress + 12)} style={styles.control}>
+        <Text style={[TYPE.caption, { color: t.sub }]}>모의 +12%</Text>
+      </Pressable>}
+    </View>
+    <View style={[styles.track, { backgroundColor: t.line }]}><View style={[styles.bar, { width: `${progress}%`, backgroundColor: t.mark }]} /></View>
+    <Text style={[TYPE.caption, { color: t.sub }]}>사람이 충분히 모이면 아무에게도 보이지 않게 소개가 시작돼요. 그때까지 갈피와의 대화는 모두 무료예요.</Text>
+  </View>;
+}
+
 const styles = StyleSheet.create({
+  launch: { flexDirection: 'column', alignItems: 'stretch', gap: SPACE.xs, paddingVertical: SPACE.s },
+  launchHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  bar: { height: 4, borderRadius: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.m, minHeight: 48, paddingVertical: SPACE.xs, borderRadius: 14 },
   info: { flex: 1, minWidth: 0 },
   action: { flexDirection: 'row', gap: 3, alignItems: 'center', minHeight: 24 },

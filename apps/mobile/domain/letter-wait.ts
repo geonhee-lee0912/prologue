@@ -12,17 +12,18 @@ import type { ShopLedger } from './shop';
 import type { AppState } from './types';
 
 const DAY = 86_400_000;
-type WaitState = Pick<AppState, 'letters' | 'galpiMessages' | 'letterPauses' | 'noShowReports' | 'noShowAppeal'>;
+type WaitState = Pick<AppState, 'letters' | 'galpiMessages' | 'letterPauses' | 'noShowReports' | 'noShowAppeal' | 'launch'>;
 type Membership = NonNullable<ShopLedger['membership']>;
 
 /** 지금 이어지는 기다림이 시작된 시각. 답할 편지가 있거나 아직 소개 준비 전이면 null */
 export function waitingStart(state: WaitState, now: Date): number | null {
-  if (pinnedLetter(state.letters, now)) return null;
+  if (state.launch.openedAt === null || pinnedLetter(state.letters, now)) return null;
   const marks = [
+    Date.parse(state.launch.openedAt),
     ...state.letters.map(letter => Math.min(Date.parse(letter.expiresAt), +now)),
     ...state.galpiMessages.filter(m => m.kind === 'firstIntroReady').map(m => Date.parse(m.at)),
   ];
-  return marks.length ? Math.max(...marks) : null;
+  return marks.length > 1 ? Math.max(...marks) : null;
 }
 
 /** since 이후(기본: 기다림 시작) 편지를 받을 수 있던 온전한 날 수 */

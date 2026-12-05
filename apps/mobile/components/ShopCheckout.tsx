@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { refundNotice } from '../domain/refund-notice';
+import { gathering } from '../domain/launch';
 import { membershipMonths, type ShopProduct } from '../domain/shop';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
@@ -17,6 +18,7 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
   const open = useAppStore(s => s.beginShopCheckout);
   const finish = useAppStore(s => s.finishShopCheckout);
   const trialEnd = useAppStore(s => s.galpiChatAccess === 'trial' ? s.trialEndsAt : null);
+  const beforeLaunch = useAppStore(s => gathering(s));
 
   const [checking, setChecking] = useState(false);
   // 구독은 1개월·3개월 중 무엇을 골랐든 진행 중인 구독 주문을 이어 보여 준다
@@ -33,6 +35,10 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
     if (outcome !== 'failed') onReturn();
   }
   const close = () => pending ? setChecking(false) : resolve('cancelled');
+  // 소개가 열리기 전에는 팔지 않는다 (컨셉 v2 8장, 운영자 결정 12-05)
+  if (beforeLaunch && !order) return <View style={styles.footer}>
+    <Text style={[TYPE.supporting, { color: theme.sub }]}>소개가 열리기 전에는 모든 기능이 무료예요. 소개가 열리면 구매할 수 있어요.</Text>
+  </View>;
   return <View style={styles.footer}>
     {pending && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>결제 내역을 확인하고 있어요. 확인되면 혜택을 한 번만 지급해요.</Text>}
     {failed && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>모의 결제에 실패했어요. 다시 시도할 수 있어요.</Text>}

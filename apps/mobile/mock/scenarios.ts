@@ -11,6 +11,7 @@ import { selectPreviewIntroduction } from './introduction-members';
 import { activeFeedbackCriteria, useFeedbackCriterion } from '../domain/meeting-feedback';
 import { remainingIntroductions, type IntroductionCriteria } from '../domain/introduction-criteria';
 import { introductionsPausedForNoShow } from '../domain/no-show';
+import { gathering, LAUNCH_READY_NOTE } from '../domain/launch';
 import { meetingPlaces } from './meeting-places';
 import { addDays, endOfLocalDay, localDateKey } from '../domain/time';
 import type { AppState, Connection, Letter } from '../domain/types';
@@ -39,7 +40,8 @@ export type ScenarioKey =
   | 'connected'
   | 'noShowNotice'
   | 'longWait'
-  | 'passStreak';
+  | 'passStreak'
+  | 'gathering';
 
 export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   firstRun: '첫 실행',
@@ -56,6 +58,7 @@ export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   noShowNotice: '노쇼 알림 · 소명 기간',
   longWait: '편지 없이 12일 · 구독 중',
   passStreak: '연속 3번 넘겨짐',
+  gathering: '출시 전 · 소개 열리기 전 64%',
 };
 
 // RibhavAgrawal, Pixabay Content License. 가상 인물 사진 9389101(민준), 8983478(도윤).
@@ -343,7 +346,7 @@ function withLetter(base: AppState, letter: Letter, now: Date, followUp?: string
 export function nextPreviewLetter(
   state: AppState & { signupProfile?: { photos?: string[] } | null }, now: Date, member: boolean, criteria?: IntroductionCriteria,
 ): Partial<AppState> | undefined {
-  if (!state.interview.completed || state.settings.pauseLetters || introductionsPausedForNoShow(state, now) || pinnedLetter(state.letters, now)) return;
+  if (gathering(state) || !state.interview.completed || state.settings.pauseLetters || introductionsPausedForNoShow(state, now) || pinnedLetter(state.letters, now)) return;
   if (!remainingIntroductions(state.letters, now, member, state.connections)) return;
   const taste = state.privateLetterTaste;
   const preference = firstMeetingPreference(taste?.corrections[0]?.text);
@@ -383,6 +386,13 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
       ...base.galpiMessages.filter(m => m.kind === 'text')] };
   },
   // 상대가 연속으로 세 번 넘긴 뒤 — 갈피가 먼저 "같이 다듬어 볼까요?" 묻는다 (컨셉 v2 3.5 ②)
+  // 출시 전 모이는 기간 — 기본 대화를 마치고 소개가 열리기를 기다린다 (컨셉 v2 8장)
+  gathering: now => {
+    const base = settled(now);
+    return { ...base, launch: { progress: 64, openedAt: null }, lightIntros: [],
+      galpiMessages: [...base.galpiMessages.filter(m => m.kind === 'text'),
+        { id: 'gathering-ready', kind: 'text', from: 'galpi', text: LAUNCH_READY_NOTE, at: now.toISOString() }] };
+  },
   passStreak: now => {
     const base = settled(now);
     const declined = (['a', 'b', 'a'] as const).map((id, i) => ({

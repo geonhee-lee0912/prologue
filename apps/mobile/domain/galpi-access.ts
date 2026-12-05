@@ -7,12 +7,15 @@
  */
 import { POLICY } from '@prologue/shared/policy';
 import { askedMeeting } from './actions';
+import { gathering } from './launch';
 import type { AppState } from './types';
 
 export type GalpiChatMode = 'open' | 'answer' | 'listen';
-type Access = { galpiChatAccess: 'trial' | 'expired' | 'member'; trialEndsAt: number | null };
+type Access = { galpiChatAccess: 'trial' | 'expired' | 'member'; trialEndsAt: number | null; launch?: AppState['launch'] };
 
 export function chatsFreely(state: Access, now: Date): boolean {
+  // 소개가 열리기 전에는 누구나 무료로 자유롭게 대화한다 (컨셉 v2 8장)
+  if (state.launch && gathering({ launch: state.launch })) return true;
   return state.galpiChatAccess === 'member'
     || (state.galpiChatAccess === 'trial' && state.trialEndsAt !== null && +now < state.trialEndsAt);
 }

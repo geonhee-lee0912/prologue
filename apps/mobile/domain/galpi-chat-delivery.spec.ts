@@ -150,3 +150,15 @@ it('소개를 스스로 멈춘 기간을 기록한다', () => {
   state().setSetting('pauseLetters', false);
   expect(state().letterPauses.at(-1)?.to).toBeDefined();
 });
+
+it('소개가 열리기 전에는 체험·소개 요청이 멈추고, 100%가 되면 열리며 준비된 사람은 첫 소개를 기다린다 (컨셉 v2 8장)', () => {
+  state().loadScenario('gathering');
+  expect(state().startTrial()).toBe(false);
+  expect(state().requestNextIntroduction()).toBe(false);
+  state().setMockLaunchProgress(76);
+  expect(state().galpiMessages.at(-1)).toMatchObject({ kind: 'text' });
+  state().setMockLaunchProgress(100);
+  expect(state().launch.openedAt).not.toBeNull();
+  expect(state().galpiMessages.some(m => m.kind === 'firstIntroReady')).toBe(true);
+  expect(state().introductionRequest?.kind).toBe('first');
+});

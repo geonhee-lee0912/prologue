@@ -14,13 +14,14 @@ import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
-import { IntroductionRequestRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
+import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
 import { IconButton } from '../../components/ui';
 import { expiryLabel, pinnedLetter } from '../../domain/letters';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
 import { trialFollowupAt, useAppStore } from '../../state/app-store';
 import { galpiChatMode } from '../../domain/galpi-access';
+import { gathering } from '../../domain/launch';
 import { POLICY } from '@prologue/shared/policy';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -75,6 +76,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const mode = useAppStore(s => galpiChatMode(s, new Date()));
   const trialEndsAt = useAppStore(s => s.trialEndsAt);
   const roomNotices = useAppStore(s => s.galpiAnnouncements);
+  const beforeLaunch = useAppStore(s => gathering(s));
   const refreshTrialAccess = useAppStore(s => s.refreshTrialAccess);
   useEffect(() => {
     if (access !== 'trial' || trialEndsAt === null) return;
@@ -157,7 +159,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
 
   const now = new Date();
   const pending = pinnedLetter(letters, now);
-  const announcements = roomAnnouncements(roomNotices, access, trialEndsAt);
+  const announcements = roomAnnouncements(roomNotices, access, trialEndsAt, beforeLaunch);
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
@@ -200,6 +202,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       style={[chatSurfaces.composer, styles.composer, { backgroundColor: t.bg, borderColor: t.line }]}
     >
       <NoShowNoticeRow />
+      <LaunchProgressRow />
       <IntroductionRequestRow />
       <View style={styles.inputRow}>
         {mode === 'listen' && !draft ? (

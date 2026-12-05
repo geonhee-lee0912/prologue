@@ -260,6 +260,8 @@ export interface AppState {
   settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean };
   /** 스스로 소개를 멈춘 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
   letterPauses: { from: string; to?: string }[];
+  /** 출시 전 모이는 기간 — progress는 운영자가 넣는 진행률(%), openedAt이 null이면 아직 소개가 열리지 않았다 (컨셉 v2 8장) */
+  launch: { progress: number; openedAt: string | null };
   /** 내 만남에 대해 상대가 "나오지 않았다"고 알린 기록 — 서버가 내려 준다. 화면에는 누가·언제·몇 번인지 보이지 않는다 */
   noShowReports: { partnerId: string; at: string }[];
   /** 노쇼 알림에 대한 내 소명. 사람이 읽고 판단한다 */

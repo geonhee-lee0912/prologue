@@ -13,6 +13,7 @@ import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
 import { passHelpDue, waitingNoteDue, waitRewardDue } from '../domain/letter-wait';
+import { gathering, LAUNCH_OPENED_NOTE, LAUNCH_READY_NOTE, launchProgressNote } from '../domain/launch';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
@@ -70,6 +71,8 @@ export interface AppStore extends AppState, ShopSlice {
   /** 체험이 끝나는 시각. 사용자가 체험을 시작하기 전에는 null — 한 사람당 한 번 (컨셉 v2 5.4) */
   trialEndsAt: number | null;
   startTrial: () => boolean;
+  /** 미리보기 전용 — 운영자가 넣는 출시 진행률. 100이면 소개가 열린다 */
+  setMockLaunchProgress: (progress: number) => void;
   /** 구독 권유를 거절한 뒤 다시 권하지 않는 끝 시각 (컨셉 v2 5.2) */
   pitchRestUntil: number | null;
   answerSubscriptionOffer: (id: string, answer: 'accepted' | 'later' | 'mute') => void;
@@ -135,6 +138,12 @@ function confirmAreaCard(state: AppStore, messageId: string, criteria: Introduct
   const firstReady = !state.letters.length && !state.galpiMessages.some(m => m.kind === 'firstIntroReady');
   const messages = state.galpiMessages.map(m => m.id === messageId && m.kind === 'meetingAreaCheck'
     ? { ...m, areas: criteria.meetingAreas, confirmed: true } : m);
+  // 소개가 열리기 전이면 준비만 마치고, 첫 소개는 열릴 때 시작한다 (컨셉 v2 8장)
+  if (firstReady && gathering(state)) {
+    messages.push({ id: context.newId(), kind: 'text', from: 'galpi', at, text: LAUNCH_READY_NOTE });
+    return { introductionCriteria: criteria, signupProfile: state.signupProfile ? { ...state.signupProfile, ...criteria } : null,
+      interview: { ...state.interview, completed: true }, galpiMessages: messages };
+  }
   if (firstReady) {
     messages.push({ id: context.newId(), kind: 'firstIntroReady', from: 'galpi', at },
       { id: context.newId(), kind: 'text', from: 'galpi', at, text: '기다리는 동안에도 편하게 이야기해요. 다음에 만나면 들러 보고 싶은 곳이 있어요?', asks: true });
@@ -173,9 +182,30 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setGalpiDraft: text => set({ galpiDraft: text }),
   failedGalpiReplies: [],
   trialEndsAt: null,
+  setMockLaunchProgress: progress => set(s => {
+    if (!gathering(s)) return s;
+    const now = new Date();
+    const at = now.toISOString();
+    const next = Math.max(0, Math.min(100, progress));
+    if (next < 100) {
+      const note = launchProgressNote(s.launch.progress, next);
+      return { launch: { ...s.launch, progress: next },
+        ...(note ? { galpiMessages: [...s.galpiMessages, { id: `launch-${+now}`, kind: 'text', from: 'galpi', at, text: note }] } : {}) };
+    }
+    // 열리는 순간 "소개 받을래요?" 확인은 두지 않는다. 준비를 마친 사람은 바로 첫 소개를 기다린다
+    const ready = s.interview.completed && !s.letters.length && !s.settings.pauseLetters
+      && !s.galpiMessages.some(m => m.kind === 'firstIntroReady' || (m.kind === 'meetingAreaCheck' && !m.confirmed));
+    return {
+      launch: { progress: 100, openedAt: at },
+      galpiMessages: [...s.galpiMessages, { id: `launch-open-${+now}`, kind: 'text', from: 'galpi', at, text: LAUNCH_OPENED_NOTE },
+        ...(ready ? [{ id: `launch-ready-${+now}`, kind: 'firstIntroReady' as const, from: 'galpi' as const, at }] : [])],
+      ...(ready ? { introductionRequest: introductionRequest('first') } : {}),
+    };
+  }),
   startTrial: () => {
     const s = get();
-    if (s.galpiChatAccess !== 'trial' || s.trialEndsAt !== null) return false;
+    // 소개가 열리기 전에는 모두 무료라 체험을 아낀다 (컨셉 v2 8장)
+    if (s.galpiChatAccess !== 'trial' || s.trialEndsAt !== null || gathering(s)) return false;
     const now = Date.now();
     const tickets = Array.from({ length: POLICY.trial.tickets }, (_, i) => ({ id: `trial-${now}-${i}`, kind: 'free' as const }));
     set({ trialEndsAt: now + POLICY.trial.days * 86_400_000, tickets: [...s.tickets, ...tickets] });
@@ -245,7 +275,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   requestNextIntroduction: () => {
     const s = get();
     const now = new Date();
-    if (s.settings.pauseLetters || introductionsPausedForNoShow(s, now) || !s.interview.completed || s.introductionRequest || pinnedLetter(s.letters, now)
+    if (gathering(s) || s.settings.pauseLetters || introductionsPausedForNoShow(s, now) || !s.interview.completed || s.introductionRequest || pinnedLetter(s.letters, now)
       || s.galpiMessages.some(m => m.kind === 'meetingAreaCheck' && !m.confirmed)
       || !remainingIntroductions(s.letters, now, s.galpiChatAccess === 'member', s.connections)) return false;
     set({ introductionRequest: introductionRequest('next') });

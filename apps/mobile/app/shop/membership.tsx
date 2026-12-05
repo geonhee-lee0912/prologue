@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { connectsFree } from '../../domain/actions';
+import { gathering } from '../../domain/launch';
 import { ShopCheckout } from '../../components/ShopCheckout';
 import { Button, Header, Screen } from '../../components/ui';
 import { useAppStore } from '../../state/app-store';
@@ -20,7 +21,8 @@ export default function MembershipDetails() {
   const [managingGrace, setManagingGrace] = useState(false);
   const setRenewal = useAppStore(s => s.setShopRenewal);
   const trialEndsAt = useAppStore(s => s.trialEndsAt);
-  const trialOpen = useAppStore(s => s.galpiChatAccess === 'trial' && s.trialEndsAt === null);
+  const trialOpen = useAppStore(s => s.galpiChatAccess === 'trial' && s.trialEndsAt === null && !gathering(s));
+  const beforeLaunch = useAppStore(s => gathering(s));
   const startTrial = useAppStore(s => s.startTrial);
   const owesTicket = useAppStore(s => !connectsFree(s, true, new Date()));
   const [product, setProduct] = useState<ShopProduct>('membership1');
@@ -89,7 +91,7 @@ export default function MembershipDetails() {
           <View style={styles.actions}><Button variant="secondary" label="체험 시작하기" onPress={startTrial} /></View>
         </View>}
         {!membership && trialEndsAt !== null && trialEndsAt > Date.now() && <Text style={[TYPE.supporting, { color: t.sub }]}>무료 체험 중 · {untilLabel(new Date(trialEndsAt))}</Text>}
-        {!membership && <View style={styles.section}>
+        {!membership && !beforeLaunch && <View style={styles.section}>
           <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>기간</Text>
           <View style={styles.actions}>
             {([['membership1', '1개월'], ['membership3', '3개월']] as const).map(([value, label]) =>
