@@ -1,0 +1,32 @@
+import { useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { MeetingVenueReview } from '../../components/MeetingVenueReview';
+import { SettingsPage } from '../../components/SettingsList';
+import { canReviewVenue, reviewKey } from '../../domain/venue-reviews';
+import { useAppStore } from '../../state/app-store';
+import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+
+export default function MyVenueReviews() {
+  const router = useRouter();
+  const meetings = useAppStore(s => s.meetings);
+  const preview = useAppStore(s => s.venueReviewPreview);
+  const visits = meetings.filter(m => canReviewVenue(m, new Date()) && (m.reviewAppointmentId || (__DEV__ && preview)))
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  return <SettingsPage title="내 장소 후기" back={() => router.canGoBack() ? router.back() : router.replace('/settings')}>
+    <View style={styles.body}>
+      {visits.length ? <>
+        <Text style={styles.copy}>방문한 장소의 후기를 쓰거나 추천에 보탤 항목을 바꿀 수 있어요.</Text>
+        {visits.map(meeting => <View key={reviewKey(meeting)}><Text style={styles.date}>
+          {new Date(meeting.date).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}</Text>
+          <MeetingVenueReview meeting={meeting} /></View>)}
+      </> : <><Text style={TYPE.heading}>아직 후기를 남길 장소가 없어요</Text>
+        <Text style={styles.copy}>약속 후 갈피에게 만났다고 알려주면 이곳에서 장소 후기를 남길 수 있어요.</Text></>}
+    </View>
+  </SettingsPage>;
+}
+
+const styles = StyleSheet.create({
+  body: { padding: SPACE.l, gap: SPACE.m }, date: { ...TYPE.caption, color: COLORS.sub, paddingBottom: 4 },
+  copy: { ...TYPE.supporting, color: COLORS.sub },
+});
