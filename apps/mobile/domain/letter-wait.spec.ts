@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyState } from './fixtures';
-import { waitingDays, waitingNoteDue, waitRewardDue } from './letter-wait';
+import { partnerPassStreak, passHelpDue, waitingDays, waitingNoteDue, waitRewardDue } from './letter-wait';
 import { paidUntil } from './shop';
 import type { AppState, Letter } from './types';
 
@@ -53,5 +53,25 @@ describe('오래 기다리는 사람 (컨셉 v2 3.5)', () => {
     expect(waitRewardDue(ready(30), once, now)).toBe(true);
     const twice = { ...sub, waitRewards: [{ at: ago(25), period: 0 }, { at: ago(12), period: 0 }] };
     expect(waitRewardDue(ready(30), twice, now)).toBe(false);
+  });
+});
+
+describe('연속 넘겨짐 도움 (컨셉 v2 3.5 ②)', () => {
+  const letter = (id: string, days: number, status: Letter['status'], extra: Partial<Letter> = {}) =>
+    ({ id, sentAt: ago(days), expiresAt: ago(days - 3), status, ...extra }) as Letter;
+
+  it('내가 넘긴 편지와 만료는 건너뛰고, 상대가 관심을 보인 편지에서 끊는다', () => {
+    const letters = [letter('1', 20, 'partnerDeclined'), letter('2', 16, 'connected'), letter('3', 12, 'partnerDeclined'),
+      letter('4', 9, 'passed'), letter('5', 6, 'expired'), letter('6', 3, 'partnerDeclined')];
+    expect(partnerPassStreak(letters).map(l => l.id)).toEqual(['6', '3']);
+    expect(partnerPassStreak([...letters, letter('7', 1, 'open', { otherAgreedToShare: true })]).map(l => l.id)).toEqual([]);
+  });
+
+  it('세 번째 넘겨짐에서 한 번 묻고, 같은 흐름에서는 다시 묻지 않는다', () => {
+    const three = [letter('1', 12, 'partnerDeclined'), letter('2', 8, 'partnerDeclined'), letter('3', 4, 'partnerDeclined')];
+    expect(passHelpDue({ letters: three.slice(1), galpiMessages: [] })).toBe(false);
+    expect(passHelpDue({ letters: three, galpiMessages: [] })).toBe(true);
+    const asked = [{ id: 'h', kind: 'passHelp' as const, from: 'galpi' as const, at: ago(3), answer: 'no' as const }];
+    expect(passHelpDue({ letters: [...three, letter('4', 1, 'partnerDeclined')], galpiMessages: asked })).toBe(false);
   });
 });

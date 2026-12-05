@@ -9,6 +9,7 @@ import { Text } from '../../components/AppText';
 import { profileDisclosure } from '../../domain/signup-profile';
 import { Header, IconButton, Screen } from '../../components/ui';
 import { LetterProfileOpening } from '../../components/LetterProfileOpening';
+import { PreferenceRow } from '../../components/SettingsList';
 import { useAppStore } from '../../state/app-store';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { useLetterDeadline } from '../../state/use-letter-deadline';
@@ -26,6 +27,8 @@ export default function LetterPreviewScreen() {
   const now = useLetterDeadline(nextDeadline);
   const active = letters.filter(letter => canEditOwnLetter({ connections }, letter, now));
   const profile = saved && profileDisclosure(saved, age).sharedProfile;
+  const leadWithStory = useAppStore(s => !!s.settings.leadWithStory);
+  const setSetting = useAppStore(s => s.setSetting);
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -44,6 +47,9 @@ export default function LetterPreviewScreen() {
             </Pressable>;
           })}
         </View>}
+        {/* 상대가 보는 편지 순서는 본인이 정한다 (컨셉 v2 3.5 ②, 운영자 결정 12-05) */}
+        <PreferenceRow title="이야기 먼저 보여 주기" value={leadWithStory} onChange={value => setSetting('leadWithStory', value)}
+          hint="상대에게 가는 편지에서 두 분이 맞는 이유와 내 이야기를 사진보다 먼저 보여 줘요." />
         <Text style={[styles.note, { color: t.sub }]}>
           대표 사진과 소개용 이름은 첫 편지에 담겨요. 서로 공개에 동의하면 아래 프로필을 볼 수 있어요.
         </Text>

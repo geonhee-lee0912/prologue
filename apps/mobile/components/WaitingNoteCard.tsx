@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { POLICY } from '@prologue/shared/policy';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { partnerPassStreak } from '../domain/letter-wait';
 import type { GalpiMessage } from '../domain/types';
 import { untilLabel } from '../domain/time';
 import { useAppStore } from '../state/app-store';
@@ -16,7 +17,8 @@ import { Text } from './AppText';
 export function WaitingNoteCard({ message, style }: { message: Extract<GalpiMessage, { kind: 'waitingNote' }>; style: StyleProp<ViewStyle> }) {
   const t = useTheme();
   const router = useRouter();
-  const lightIntroOff = useAppStore(s => !s.settings.lightIntroExposure);
+  // 자주 넘겨지는 사람에게는 가벼운 소개를 권하지 않는다 (컨셉 v2 3.5 ②)
+  const lightIntroOff = useAppStore(s => !s.settings.lightIntroExposure && partnerPassStreak(s.letters).length < POLICY.waiting.passStreakForHelp);
 
   return <View style={[styles.card, style]}>
     <View style={styles.caption}>

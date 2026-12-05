@@ -38,7 +38,8 @@ export type ScenarioKey =
   | 'meetingAndLetter'
   | 'connected'
   | 'noShowNotice'
-  | 'longWait';
+  | 'longWait'
+  | 'passStreak';
 
 export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   firstRun: '첫 실행',
@@ -54,6 +55,7 @@ export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   connected: '서로 수락',
   noShowNotice: '노쇼 알림 · 소명 기간',
   longWait: '편지 없이 12일 · 구독 중',
+  passStreak: '연속 3번 넘겨짐',
 };
 
 // RibhavAgrawal, Pixabay Content License. 가상 인물 사진 9389101(민준), 8983478(도윤).
@@ -379,6 +381,15 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
     const base = settled(now);
     return { ...base, galpiMessages: [{ id: 'long-wait-ready', kind: 'firstIntroReady', from: 'galpi', at: addDays(now, -12).toISOString() },
       ...base.galpiMessages.filter(m => m.kind === 'text')] };
+  },
+  // 상대가 연속으로 세 번 넘긴 뒤 — 갈피가 먼저 "같이 다듬어 볼까요?" 묻는다 (컨셉 v2 3.5 ②)
+  passStreak: now => {
+    const base = settled(now);
+    const declined = (['a', 'b', 'a'] as const).map((id, i) => ({
+      ...createLetter({ id: `declined-${i}`, sentAt: addDays(now, -(12 - i * 4)), candidates: [STORY[id]], profiles: { [id]: PROFILES[id] } }),
+      status: 'partnerDeclined' as const, chosenCandidateId: STORY[id].id,
+    }));
+    return { ...base, letters: declined, galpiMessages: base.galpiMessages.filter(m => m.kind === 'text') };
   },
   firstIntroReady: now => {
     const earlier = new Date(now.getTime() - 60000).toISOString();

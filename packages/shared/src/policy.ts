@@ -151,6 +151,8 @@ export const POLICY = {
     noLetterDays: 10,
     rewardDays: 7,
     rewardsPerPeriod: 2,
+    /** 상대가 연속으로 이만큼 넘기면 갈피가 먼저 "같이 다듬어 볼까요?" 묻는다 */
+    passStreakForHelp: 3,
   } as const,
 
   /** 체험 — 컨셉 v2 5.4. 시작은 사용자가 고르고, 자동으로 유료로 넘어가지 않는다. 한 사람당 한 번 */

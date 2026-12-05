@@ -62,3 +62,24 @@ export function waitRewardDue(state: WaitState, membership: Membership | null, n
   const since = Math.max(Date.parse(membership.startedAt), ...rewards.map(r => Date.parse(r.at)));
   return waitingDays(state, now, since) >= POLICY.waiting.noLetterDays;
 }
+
+/**
+ * 상대가 연속으로 넘긴 편지들(최근 것부터). 내가 넘긴 편지·만료된 편지·진행 중인 편지는 건너뛰고,
+ * 상대가 관심을 보인 편지(공개 동의·연결)에서 끊는다 (컨셉 v2 3.5 ②)
+ */
+export function partnerPassStreak(letters: AppState['letters']) {
+  const streak: AppState['letters'] = [];
+  for (const letter of [...letters].sort((a, b) => Date.parse(b.sentAt) - Date.parse(a.sentAt))) {
+    if (letter.status === 'partnerDeclined') streak.push(letter);
+    else if (letter.status === 'connected' || letter.status === 'profileOpen' || letter.otherAgreedToShare) break;
+  }
+  return streak;
+}
+
+/** 이번 연속 넘겨짐에서 아직 묻지 않았으면 갈피가 먼저 묻는다. 한 번 물은 뒤로는 같은 흐름에서 다시 묻지 않는다 */
+export function passHelpDue(state: Pick<AppState, 'letters' | 'galpiMessages'>): boolean {
+  const streak = partnerPassStreak(state.letters);
+  if (streak.length < POLICY.waiting.passStreakForHelp) return false;
+  const began = Date.parse(streak.at(-1)!.sentAt);
+  return !state.galpiMessages.some(m => m.kind === 'passHelp' && Date.parse(m.at) >= began);
+}

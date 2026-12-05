@@ -118,6 +118,8 @@ export type GalpiMessage =
   | { id: string; kind: 'lightIntroInvite'; from: 'galpi'; at: string }
   /** 갈피의 구독 권유 — trial: 편지가 왔을 때 체험이 있다고, continue: 체험 끝나기 하루 전 이어 갈지 (컨셉 v2 5.2·5.4) */
   /** 편지 없이 오래 기다렸을 때 갈피가 사실을 알린다. 구독자는 기다림 보상으로 늘어난 기간을 함께 (컨셉 v2 3.5) */
+  /** 연속으로 넘겨졌을 때 갈피가 먼저 묻는 도움. 아니라고 하면 멈춘다 (컨셉 v2 3.5·3.6) */
+  | { id: string; kind: 'passHelp'; from: 'galpi'; at: string; answer?: 'yes' | 'no' }
   | { id: string; kind: 'waitingNote'; from: 'galpi'; at: string; rewardUntil?: string }
   | { id: string; kind: 'subscriptionOffer'; from: 'galpi'; offer: 'trial' | 'continue'; at: string; answer?: 'accepted' | 'later' | 'mute' };
 
@@ -254,7 +256,8 @@ export interface AppState {
   /** 서고에 이야기를 남긴 분 수 (대기 카운터) */
   archiveCount: number;
   me: MyProfile;
-  settings: { lightIntroExposure: boolean; pauseLetters: boolean };
+  /** leadWithStory: 상대에게 가는 편지에서 맞는 이유와 이야기를 사진보다 앞에 둔다 — 본인이 켜는 설정 (컨셉 v2 3.5, 운영자 결정 12-05) */
+  settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean };
   /** 스스로 소개를 멈춘 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
   letterPauses: { from: string; to?: string }[];
   /** 내 만남에 대해 상대가 "나오지 않았다"고 알린 기록 — 서버가 내려 준다. 화면에는 누가·언제·몇 번인지 보이지 않는다 */

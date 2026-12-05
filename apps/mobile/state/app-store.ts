@@ -12,7 +12,7 @@ import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
-import { waitingNoteDue, waitRewardDue } from '../domain/letter-wait';
+import { passHelpDue, waitingNoteDue, waitRewardDue } from '../domain/letter-wait';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
@@ -78,6 +78,7 @@ export interface AppStore extends AppState, ShopSlice {
   refreshTrialAccess: () => void;
   /** 편지 없이 오래 기다렸으면 갈피가 알리고, 구독자에게 기다림 보상을 준다 (컨셉 v2 3.5) */
   refreshLetterWait: () => void;
+  answerPassHelp: (id: string, answer: 'yes' | 'no') => void;
   membershipNoticeShown: boolean;
   showMembershipNotice: () => void;
   requestNextIntroduction: () => boolean;
@@ -213,6 +214,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   refreshLetterWait: () => set(s => {
     const now = new Date();
+    // 연속으로 넘겨졌으면 갈피가 먼저 묻는다 (컨셉 v2 3.5 ②)
+    if (passHelpDue(s)) return { galpiMessages: [...s.galpiMessages, { id: `pass-help-${+now}`, kind: 'passHelp', from: 'galpi', at: now.toISOString() }] };
     const sub = s.shopLedger.membership;
     const reward = waitRewardDue(s, sub, now);
     if (!reward && !waitingNoteDue(s, now)) return s;
@@ -224,6 +227,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       ...(reward ? { shopLedger: { ...s.shopLedger, membership } } : {}),
     };
   }),
+  answerPassHelp: (id, answer) => set(s => ({ galpiMessages: s.galpiMessages.map(m =>
+    m.id === id && m.kind === 'passHelp' && !m.answer ? { ...m, answer } : m) })),
   membershipNoticeShown: false,
   showMembershipNotice: () => set({ membershipNoticeShown: true }),
   introductionRequest: null,
