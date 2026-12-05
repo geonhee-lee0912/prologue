@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { refundNotice } from '../domain/refund-notice';
 import { membershipMonths, type ShopProduct } from '../domain/shop';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
@@ -45,7 +46,7 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
         <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
         <SafeAreaView edges={profileSheetEdges} accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.bg }]}>
           <View style={[styles.handle, { backgroundColor: theme.line }]} />
-          <View style={styles.body}>
+          <ScrollView contentContainerStyle={styles.body}>
             <Ionicons name={member ? 'chatbubbles-outline' : 'ticket-outline'} size={26} color={theme.mark} />
             {pending ? <>
               <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>모의 결제 결과 확인</Text>
@@ -64,12 +65,17 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
               : '지금 내 연결권에 한 장을 추가해요. 산 연결권은 만료되지 않아요.'}</Text>
             <Text style={[TYPE.supporting, { color: theme.sub }]}>미리보기용 구매예요. 실제 결제 금액은 0원이에요.</Text>
             {member && days > 0 && <Text style={[TYPE.supporting, { color: theme.ink }]}>무료 체험이 {days}일 남았어요. 지금 시작하면 남은 체험 기간은 멤버십에 더해지지 않아요.</Text>}
+            {/* 결제 전에 환불 규칙과 계산을 미리 보인다 (컨셉 v2 5.7) */}
+            <View accessible accessibilityLabel={`환불 규칙. ${refundNotice(order?.product ?? product).join(' ')}`} style={[styles.refund, { backgroundColor: theme.fill }]}>
+              <Text style={[TYPE.label, { color: theme.ink }]}>환불 규칙</Text>
+              {refundNotice(order?.product ?? product).map(line => <Text key={line} style={[TYPE.supporting, { color: theme.sub }]}>· {line}</Text>)}
+            </View>
             <View style={styles.actions}>
               <Button label="취소" variant="secondary" onPress={() => resolve('cancelled')} />
               <Button label="모의 구매 확정" onPress={() => resolve('paid')} />
             </View>
             </>}
-          </View>
+          </ScrollView>
         </SafeAreaView>
       </View>
     </Modal>}
@@ -79,9 +85,10 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
 const styles = StyleSheet.create({
   footer: { paddingHorizontal: SPACE.l, paddingTop: SPACE.s, paddingBottom: SPACE.m, gap: SPACE.s },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.34)' },
-  sheet: { alignSelf: 'center', width: '100%', maxWidth: 520, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  sheet: { alignSelf: 'center', width: '100%', maxWidth: 520, maxHeight: '90%', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   handle: { width: 34, height: 4, alignSelf: 'center', borderRadius: RADIUS.chip, marginTop: 10 },
   body: { padding: SPACE.xl, gap: SPACE.m },
   actions: { flexDirection: 'row', gap: SPACE.s },
+  refund: { padding: SPACE.m, gap: SPACE.xs, borderRadius: RADIUS.card },
   wait: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
 });
