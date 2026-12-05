@@ -1,34 +1,22 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
 import type { PersonRow } from '../domain/chat-list';
-import { SPACE, TYPE } from '../theme/tokens';
+import { TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 import { Photo } from './Photo';
+import { ChatListRow } from './ChatListRow';
 
-export function PersonChatRow({ row }: { row: PersonRow }) {
+export function PersonChatRow({ row, divider }: { row: PersonRow; divider?: boolean }) {
   const router = useRouter();
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" onPress={() => router.push(`/chat/${row.id}`)} style={styles.row}>
-      <Photo uri={row.photoUri} name={row.name} height={46} width={46} rounded={17} />
-      <View style={styles.flex}>
-        <Text style={[styles.name, { color: t.ink }]}>{row.name} 님</Text>
-        <Text numberOfLines={1} style={[styles.preview, { color: t.sub }]}>
-          {row.preview}
-        </Text>
-      </View>
-      {row.unreadCount > 0 ? (
-        <Text style={[styles.badge, { backgroundColor: t.ink, color: t.onInk }]}>{row.unreadCount}</Text>
-      ) : null}
-    </Pressable>
+    <ChatListRow
+      avatar={<Photo uri={row.photoUri} name={row.name} height={50} width={50} rounded={14} />}
+      title={<Text numberOfLines={1} style={[TYPE.label, { color: t.ink }]}>{row.name}</Text>}
+      preview={row.preview} at={row.lastAt} unread={row.unreadCount} divider={divider}
+      profileLabel={`${row.name} 님 소개 프로필 보기`}
+      chatLabel={`${row.name} 님과의 대화, ${row.preview}${row.unreadCount ? `, 안 읽은 메시지 ${row.unreadCount}개` : ''}`}
+      onProfile={() => router.push(`/friend/${row.id}`)} onChat={() => router.push(`/chat/${row.id}`)}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.l, paddingVertical: SPACE.s },
-  name: TYPE.label,
-  preview: { ...TYPE.supporting, marginTop: 2 },
-  badge: { ...TYPE.caption, borderRadius: 9, minWidth: 18, textAlign: 'center', paddingHorizontal: 5, paddingVertical: 1, overflow: 'hidden' },
-});

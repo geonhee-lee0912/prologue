@@ -48,15 +48,18 @@ export function IconButton({
   label,
   onPress,
   size = 22,
+  edge,
 }: {
   name: IconName;
   label: string;
   onPress: () => void;
   size?: number;
+  edge?: 'left' | 'right';
 }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8} style={styles.iconButton}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8}
+      style={edge ? [styles.edgeButton, { alignItems: edge === 'left' ? 'flex-start' : 'flex-end' }] : styles.iconButton}>
       <Ionicons name={name} size={size} color={t.ink} />
     </Pressable>
   );
@@ -91,11 +94,13 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  compact = false,
 }: {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary';
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const t = useTheme();
   const colors = {
@@ -107,8 +112,10 @@ export function Button({
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
+      hitSlop={compact ? { top: 3, bottom: 3 } : undefined}
       style={[
         styles.button,
+        compact && styles.compactButton,
         {
           backgroundColor: colors.backgroundColor,
           borderColor: colors.borderColor,
@@ -116,7 +123,7 @@ export function Button({
         },
       ]}
     >
-      <Text style={[variant === 'primary' ? styles.primaryButtonText : styles.buttonText, { color: colors.text }]}>{label}</Text>
+      <Text style={[variant === 'primary' ? styles.primaryButtonText : styles.buttonText, compact && TYPE.action, { color: colors.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -166,6 +173,7 @@ const styles = StyleSheet.create({
   headerRight: { justifyContent: 'flex-end' },
   headerTitle: { ...TYPE.heading, flex: 1, textAlign: 'center' },
   iconButton: { padding: SPACE.xs },
+  edgeButton: { width: 44, minHeight: 44, justifyContent: 'center' },
   section: { ...TYPE.caption, marginTop: SPACE.l, marginBottom: SPACE.s, paddingHorizontal: SPACE.l },
   card: {
     borderRadius: RADIUS.card,
@@ -181,6 +189,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingVertical: SPACE.m,
   },
+  compactButton: { flex: 0, minHeight: 38, paddingVertical: SPACE.xs, borderRadius: 8 },
   primaryButtonText: { ...TYPE.primaryButton, textAlign: 'center' },
   buttonText: TYPE.action,
   galpiText: TYPE.body,

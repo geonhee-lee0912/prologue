@@ -20,8 +20,8 @@ export const COLORS = {
   onMark: '#FFFFFF',
   /** 되돌릴 수 없는 동작의 글자 */
   danger: '#C8372D',
-  /** 대화방 바탕. 배경 바꾸기(테마)는 갈피 대화방 고도화 때 (BACKLOG 8) */
-  chatBg: '#FFFFFF',
+  /** 기본 블루 그레이 대화방 바탕 */
+  chatBg: '#D6E1E7',
   /** 갈피 프로필의 방 — 앱에서 유일하게 따뜻한 곳. 화면의 틀은 그대로, 방 안만 밤이 된다 (IA 3.6) */
   room: {
     wall: '#F1EBDF',
@@ -45,6 +45,7 @@ export const TYPE = {
   body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
   label: { fontSize: 16, lineHeight: 24, fontWeight: '600' },
   supporting: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
+  notice: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
   action: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   caption: { fontSize: 12, lineHeight: 18, fontWeight: '400' },
   primaryButton: { fontSize: 16, lineHeight: 24, fontWeight: '700' },

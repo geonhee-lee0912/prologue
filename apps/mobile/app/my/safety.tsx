@@ -1,0 +1,63 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../../components/AppText';
+import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
+import { Button } from '../../components/ui';
+import { findSafetySubject } from '../../domain/connection-safety';
+import { useAppStore } from '../../state/app-store';
+import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+
+export default function SafetyScreen() {
+  const router = useRouter();
+  const { roomId, letterId } = useLocalSearchParams<{roomId?: string; letterId?: string}>();
+  const rooms = useAppStore(s => s.connections);
+  const letters = useAppStore(s => s.letters);
+  const receipts = useAppStore(s => s.reportReceipts);
+  const block = useAppStore(s => s.blockIntroduction);
+  const subject = findSafetySubject({ connections: rooms, letters }, { roomId, letterId }, new Date());
+  const room = subject?.room;
+  const name = subject?.name;
+  const blocked = subject?.blocked;
+  const close = () => router.canGoBack() ? router.back() : router.replace('/settings');
+  const report = () => {
+    if (!subject) return;
+    router.push({ pathname: '/report', params: room ? { previewRoom: room.id, from: 'safety' } : { previewLetter: letterId, from: 'safety' } });
+  };
+  if (roomId || letterId) {
+    return <SettingsPage title="안전 관리" back={close}>
+      <View style={styles.body}>
+        <Text accessibilityRole="header" style={TYPE.title}>{name ? name + ' 님' : '상대를 찾을 수 없어요'}</Text>
+        {!!name && <Text style={styles.hint}>{blocked ? '차단한 상대예요. 다시 소개되거나 메시지를 받을 수 없어요.' :
+          '차단하면 서로의 프로필과 대화가 닫히고 예정된 약속도 취소돼요. 상대에게 차단 사실을 따로 알리지 않아요.'}</Text>}
+        {!!name && !blocked && <View style={styles.action}><Button label="이 상대 차단하기" variant="secondary"
+          onPress={() => block(room ? { roomId: room.id } : { letterId })} /></View>}
+        {!!name && <SettingsRow label="신고하기" icon="flag-outline" onPress={report} />}
+        {blocked && <View style={styles.action}><Button label="홈으로" onPress={() => router.dismissTo('/friends')} /></View>}
+      </View>
+    </SettingsPage>;
+  }
+  const blockedRooms = rooms.filter(r => r.blockedByMe);
+  const blockedLetters = letters.filter(l => l.blockedByMe && !blockedRooms.some(r => r.letterId === l.id));
+  return <SettingsPage title="차단·신고 관리" back={close}>
+    <SettingsGroup title="차단한 상대">
+      {blockedRooms.map(r => <SettingsRow key={r.id} label={r.name} detail="차단됨"
+        onPress={() => router.push({pathname:'/my/safety', params:{roomId:r.id}})} />)}
+      {blockedLetters.map(l => <SettingsRow key={l.id} label={l.profiles[l.chosenCandidateId!]?.name ?? '소개 상대'} detail="차단됨"
+        onPress={() => router.push({pathname:'/my/safety', params:{letterId:l.id}})} />)}
+      {!blockedRooms.length && !blockedLetters.length && <Text style={styles.empty}>차단한 상대가 없어요.</Text>}
+    </SettingsGroup>
+    <SettingsGroup title="신고 기록">
+      {!receipts.length ? <Text style={styles.empty}>아직 신고 기록이 없어요.</Text> : [...receipts].reverse().map(r => (
+        <View key={r.key} style={styles.receipt}><Text style={TYPE.body}>신고 접수 미리보기</Text>
+          <Text style={styles.hint}>{new Date(r.at).toLocaleDateString('ko-KR')}</Text></View>))}
+    </SettingsGroup>
+    <SettingsGroup title="도움받기"><SettingsRow label="고객센터" onPress={() => router.push('/my/help')} /></SettingsGroup>
+  </SettingsPage>;
+}
+const styles = StyleSheet.create({
+  body: { padding: SPACE.xl, gap: SPACE.m },
+  hint: { ...TYPE.supporting, color: COLORS.sub },
+  empty: { ...TYPE.body, color: COLORS.sub, paddingVertical: SPACE.m },
+  action: { flexDirection: 'row', marginTop: SPACE.m },
+  receipt: { gap: SPACE.xs, paddingVertical: SPACE.s },
+});

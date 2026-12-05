@@ -1,5 +1,6 @@
 import { TYPE } from '../../theme/tokens';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { WithdrawalPreview } from '../../components/WithdrawalPreview';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -15,6 +16,11 @@ import { authStorage } from '../../lib/auth-storage';
  *  - 탈퇴 버튼
  */
 export default function J07Withdraw() {
+  const { mode } = useLocalSearchParams<{mode?: string}>();
+  return __DEV__ && mode === 'preview' ? <WithdrawalPreview /> : <AccountWithdrawal />;
+}
+
+function AccountWithdrawal() {
   const router = useRouter();
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);

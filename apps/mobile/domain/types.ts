@@ -44,6 +44,7 @@ export interface LetterProfile {
   selfIntroduction?: string;
   /** mock 은 null → 자리표시 */
   photoUri: string | null;
+  additionalPhotoUris?: string[];
   age: number;
   /** 생활권 */
   area: string;
@@ -53,6 +54,10 @@ export interface LetterProfile {
   badges: string[];
   /** 본인이 허락한 조건 정보만 (하드룰 8) */
   allowedConditions: string[];
+  /** 본인이 소개 편지에 쓰도록 확인한 이야기 문단만 담는다. */
+  approvedStoryParagraphs?: string[];
+  /** 소개에 써도 좋다고 본인이 확인한 가치관과 그 맥락. 대화 원문은 담지 않는다. */
+  approvedValues?: { title: string; story: string }[];
   /** "왜 이 분인가" */
   why: string;
 }
@@ -65,16 +70,21 @@ export type LetterStatus =
   | 'acceptedWaiting' // 내가 수락, 상대 답 대기
   | 'connected' // 서로 수락
   | 'passed' // 내가 넘김
+  | 'partnerDeclined' // 상대가 직접 넘김. 이유를 받지 않는다
   | 'expired'; // 답 없이 만료, 또는 상대 쪽 만료
 
 export interface Letter {
   id: string;
+  blockedByMe?: boolean;
   /** 1~2명 */
   candidates: StoryCandidate[];
   chosenCandidateId: string | null;
-  /** 열람은 revealedProfile() 로만 */
+  /** 대표 사진은 letterStampPhoto(), 상호 동의 후 전체 프로필은 revealedProfile()로 열람한다. */
   profiles: Record<string, LetterProfile>;
   status: LetterStatus;
+  otherAgreedToShare?: boolean;
+  invitedWithSpecialTicket?: boolean;
+  reservedTicketId?: string;
   openedByMe?: boolean;
   sentAt: string;
   expiresAt: string;
@@ -97,14 +107,26 @@ export interface LightIntro {
 }
 
 export type GalpiMessage =
-  | { id: string; kind: 'text'; from: 'galpi' | 'me'; text: string; at: string }
+  | { id: string; kind: 'text'; from: 'galpi' | 'me'; text: string; at: string; followsLetterId?: string }
+  | { id: string; kind: 'meetingFollowup'; from: 'galpi'; text: string; at: string; meetingKey: string; stage: 'attendance' | 'reflection' | 'criterion' | 'closed' }
+  | { id: string; kind: 'meetingAreaCheck'; from: 'galpi'; areas: string[]; confirmed: boolean; at: string }
+  | { id: string; kind: 'firstIntroReady'; from: 'galpi'; at: string }
   | { id: string; kind: 'emoticon'; from: 'galpi'; expression: Expression; at: string }
-  | { id: string; kind: 'letter'; from: 'galpi'; letterId: string; at: string }
+  | { id: string; kind: 'letter'; from: 'galpi'; letterId: string; at: string; receivedFor?: string }
+  | { id: string; kind: 'profileShared'; from: 'galpi'; letterId: string; at: string }
   | { id: string; kind: 'lightIntroInvite'; from: 'galpi'; at: string };
 
+export interface MeetingDetails {
+  when: string;
+  place: string;
+  address?: string;
+  venueId?: string;
+}
+
 export interface PersonMessage {
+  meetingProposal?: MeetingDetails & { status?: 'confirmed' | 'replaced' | 'cancelled'; replyTo?: string; revisionOf?: string };
   id: string;
-  from: 'me' | 'them';
+  from: 'me' | 'them' | 'system';
   text: string;
   at: string;
 }
@@ -112,11 +134,15 @@ export interface PersonMessage {
 /** 서로 수락한 사람과의 대화 (IA 6장) */
 export interface Connection {
   id: string;
+  blockedByMe?: boolean;
   name: string;
   photoUri: string | null;
-  /** 첫 장이 되는 편지 */
+  /** 현재 사용자가 받은 편지 */
   letterId: string;
+  connectedAt?: string;
   ended: boolean;
+  endedAt?: string;
+  endKind?: 'me' | 'them' | 'review';
   /** "서로 수락" 카드를 한 번 보여줬는지 */
   celebrated: boolean;
   messages: PersonMessage[];
@@ -125,9 +151,19 @@ export interface Connection {
 }
 
 export interface Meeting {
+  proposalId?: string;
+  place?: string;
+  address?: string;
+  venueId?: string;
+  /** 서버가 연결해 준 약속에만 있다. 로컬 제안 ID를 운영 후기 키로 쓰지 않는다. */
+  reviewAppointmentId?: string;
   connectionId: string;
   date: string;
   feedbackGiven: boolean;
+  attendance?: 'met' | 'postponed' | 'notMet' | 'declined';
+  feedbackSkipped?: boolean;
+  suggestedCriterion?: import('./meeting-feedback').FeedbackKey;
+  feedbackCriterion?: import('./meeting-feedback').FeedbackCriterion;
   /** 갈피가 대화방에서 이 만남을 물어본 때. 답이 없어도 다시 묻지 않는다 (갈피 문서 3.6 ③) */
   askedAt?: string;
 }
@@ -165,14 +201,33 @@ export interface MyProfile {
   allowedConditions: string[];
 }
 
+export interface OwnStoryVersion {
+  text: string;
+  state: 'suggested' | 'approved' | 'omitted';
+}
+
+/** 수신한 프로필과 분리된 작성자 전용 초안. */
+export interface OwnLetterStory extends OwnStoryVersion {
+  id: string;
+  previous?: OwnStoryVersion;
+}
+
 export interface AppState {
+  /** 가상 회원 전용. 표시 이름·사진에서 회원 신원이나 성별을 추정하지 않는다. */
+  localIntroductionViewer?: 'reader' | 'b' | 'c';
+  localIntroductionPool?: 'standard' | 'oneSided';
+  tickets: import('@prologue/shared').ConnectionTicket[];
   userName: string;
   firstRunDone: boolean;
   /** step = 지금까지 지난 질문 수 */
   interview: { step: number; completed: boolean };
   galpiMessages: GalpiMessage[];
   galpiLastReadAt: string | null;
+  /** 같은 시각에 온 답장도 실제 화면에 보인 항목만 읽음 처리한다. */
+  galpiReadIds?: string[];
   letters: Letter[];
+  ownLetterStories?: Record<string, OwnLetterStory[]>;
+  privateLetterTaste?: import('./letter-taste').PrivateLetterTaste;
   lightIntros: LightIntro[];
   connections: Connection[];
   meetings: Meeting[];

@@ -5,6 +5,8 @@ import { Text } from '../../components/AppText';
 import { AreaSelect, Check, ChoiceField, Choices, MbtiField, ReligionField, Field, Group, Input } from '../../components/ProfileFields';
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
+import { ProfileDisclosurePreview } from '../../components/ProfileDisclosurePreview';
+import { IntroductionCriteriaFields } from '../../components/IntroductionCriteriaFields';
 import { Button, Header, Screen } from '../../components/ui';
 import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
   introductionLimit, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
@@ -35,6 +37,7 @@ export default function WriteProfileScreen() {
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
   const [p, setProfile] = useState<SignupProfile>(() => editableProfile(saved));
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [activityDrafts, setActivityDrafts] = useState<Record<string, string>>({});
   const prompt = activityPrompts[p.activity];
   const level = p.details.educationLevel;
@@ -70,7 +73,14 @@ export default function WriteProfileScreen() {
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos} onChange={photos => update({ photos })} />}>
+        <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos}
+          onChange={photos => update({ photos })} onPreview={() => setPreviewOpen(true)} />}>
+          {!isSignup && <View style={s.introSection}>
+            <Field title="소개용 이름">
+              <Input accessibilityLabel="소개용 이름" placeholder="첫 편지에 쓸 이름" maxLength={20}
+                value={p.introductionName ?? ''} onChangeText={introductionName => update({ introductionName })} />
+            </Field>
+          </View>}
           <View style={s.introSection}>
             <Text accessibilityRole="header" style={s.sectionTitle}>내 소개</Text>
             <View style={s.introBox}>
@@ -134,23 +144,7 @@ export default function WriteProfileScreen() {
         {!isSignup && <>
         <Group title="소개받고 싶은 상대" summary={[p.targetGender, p.anyAge ? '연령 무관' : (p.minAge && p.maxAge ? p.minAge + '~' + p.maxAge + '세' : '')].filter(Boolean).join(' · ')}>
           <Text style={s.copy}>갈피가 소개할 때 참고해요. 상대에게는 공개되지 않아요.</Text>
-          <Field title="상대 성별"><Choices columns={2} options={['여성 (기본)', '남성']} selected={p.targetGender === '여성' ? '여성 (기본)' : p.targetGender}
-            onSelect={value => update({ targetGender: value === '여성 (기본)' ? '여성' : value })} />
-          </Field>
-          <Field title="상대 연령 범위">
-            <Check label="나이는 크게 상관없어요" value={p.anyAge} onChange={anyAge => update({ anyAge })} />
-            {!p.anyAge && <View style={s.line}>
-              <Input accessibilityLabel="최소 만 나이" keyboardType="number-pad" maxLength={3} style={s.number} placeholder="최소 만 나이" value={p.minAge} onChangeText={minAge => update({ minAge })} />
-              <Text>~</Text>
-              <Input accessibilityLabel="최대 만 나이" keyboardType="number-pad" maxLength={3} style={s.number} placeholder="최대 만 나이" value={p.maxAge} onChangeText={maxAge => update({ maxAge })} />
-            </View>}
-          </Field>
-          <Field title="추가로 만날 수 있는 지역">
-            <Choices columns={2} options={p.meetingAreas} selected={p.meetingAreas} onSelect={area => update({ meetingAreas: toggle(p.meetingAreas, area) })} />
-            <AreaSelect label="만남 지역 추가" onSelect={area => update({ meetingAreas: [...new Set([...p.meetingAreas, area])] })} />
-          </Field>
-          <Field title="장거리 연애"><Choices columns={1} options={['괜찮아요', '상황에 따라 달라요', '어려워요']} selected={p.longDistance}
-            onSelect={v => update({ longDistance: v === p.longDistance ? '' : v })} /></Field>
+          <IntroductionCriteriaFields value={p} update={update} />
         </Group>
         <Group title="내 프로필 더 채우기">
           <Field title="정치 성향">
@@ -199,6 +193,7 @@ export default function WriteProfileScreen() {
         {isSignup && <Text style={s.footerNote}>취향과 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
       </ScrollView>
     </KeyboardAvoidingView>
+    {previewOpen && <ProfileDisclosurePreview draft={p} age={age} onClose={() => setPreviewOpen(false)} />}
   </Screen>;
 }
 

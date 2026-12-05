@@ -70,24 +70,277 @@ const frame = (appUrl) => `<!DOCTYPE html>
 </body>
 </html>`;
 
-const comparison = `<!doctype html><html lang="ko"><meta charset="utf-8">
+const compareFrames = (title, items, switchable = items.length > 2, singleOnNarrow = false) => `<!doctype html><html lang="ko"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>소개 탭 · 첫 편지 전과 도착 후</title>
+<title>${title}</title>
 <style>
   * { box-sizing: border-box; } body { margin: 0; font: 600 15px system-ui, sans-serif; color: #191919; }
   main { display: flex; justify-content: center; flex-wrap: wrap; }
   section { width: min(50%, 450px); text-align: center; }
   h2 { font: inherit; margin: 12px 0 0; } iframe { display: block; width: 100%; height: calc(100dvh - 40px); border: 0; }
   @media (max-width: 600px) { section { width: 100%; } }
-</style><main>
-  <section><h2>첫 편지 전</h2><iframe src="/intro-before" title="첫 편지 전 앱 화면"></iframe></section>
-  <section><h2>편지 도착 후</h2><iframe src="/intro-after" title="편지 도착 후 앱 화면"></iframe></section>
-</main></html>`;
+  nav { display: none; }
+  ${switchable ? `section { width: min(${items.length === 2 ? 50 : 33.333}%, 450px); }
+  @media (max-width: 850px) {
+    nav { display: flex; height: 44px; justify-content: center; align-items: center; gap: 16px; }
+    nav a { font: inherit; color: #344D60; text-underline-offset: 4px; }
+    main { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; }
+    section { flex: 0 0 100%; scroll-snap-align: start; }
+    iframe { height: calc(100dvh - 84px); }
+  }` : ''}
+  ${items.length > 3 ? `@media (min-width: 851px) {
+    main { display: grid; grid-template-columns: repeat(3, minmax(0, 450px)); }
+    section { width: 100%; }
+  }
+  @media (max-width: 850px) {
+    nav { display: grid; grid-template-columns: repeat(3, max-content); height: 68px; gap: 2px 16px; }
+    iframe { height: calc(100dvh - 108px); }
+  }` : ''}
+${singleOnNarrow ? `@media (max-width: 850px) {
+  body { overflow: hidden; } nav { gap: 4px; padding: 0 4px; }
+  nav a { text-decoration: none; font-size: 13px; padding: 6px 8px; border-radius: 12px; }
+  nav a[aria-current=page] { color: white; background: #344740; }
+  main { display: block; overflow: hidden; } section { width: 100%; }
+  section:not([data-current]), h2 { display: none; } iframe { height: calc(100dvh - 44px); }
+}` : ''}
+</style>
+${switchable ? `<nav aria-label="비교할 시안">${items.map(([label], i) => `<a href="#view-${i}">${label}</a>`).join('')}</nav>` : ''}
+<main>
+  ${items.map(([label, src], i) => `<section id="view-${i}"><h2>${label}</h2><iframe ${singleOnNarrow ? 'data-src' : 'src'}="${src}" title="${label} 앱 화면"></iframe></section>`).join('')}
+</main>
+${singleOnNarrow ? `<script>
+  const narrow = matchMedia('(max-width: 850px)');
+  const sections = [...document.querySelectorAll('section')];
+  const links = document.querySelectorAll('nav a');
+  function showSelected() {
+    const selected = sections.find(item => '#' + item.id === location.hash) || sections[0];
+    sections.forEach((section, i) => {
+      const active = section === selected;
+      section.toggleAttribute('data-current', active);
+      if (active) links[i].setAttribute('aria-current', 'page');
+      else links[i].removeAttribute('aria-current');
+      const frame = section.querySelector('iframe');
+      if ((active || !narrow.matches) && !frame.hasAttribute('src')) frame.src = frame.dataset.src;
+    });
+  }
+  narrow.addEventListener('change', showSelected);
+  addEventListener('hashchange', showSelected);
+  showSelected();
+</script>` : ''}</html>`;
+
+const denimFrame = ['B · 데님', '/blue-gray/denim'];
+const skyFrame = ['D · 하늘과 아이보리', '/blue-gray/sky'];
+const denimIvoryFrame = ['B+D · 데님과 아이보리', '/blue-gray/denim-ivory'];
+const denimNoticeFrames = [
+  ['흰색 공지', '/blue-gray/denim-ivory-white'],
+  ['나이트 공지', '/blue-gray/denim-ivory-night'],
+];
+const letterDesigns = [
+  ['A · 봉인한 편지', 'seal'],
+  ['B · 갈피의 엽서', 'postcard'],
+  ['C · 책의 첫 장', 'book'],
+];
+const blueGrayFrames = [
+  ['A · 미스트', '/blue-gray/mist'], denimFrame, ['C · 나이트', '/blue-gray/dusk'],
+  skyFrame, ['E · 잉크 블루', '/blue-gray/ink'], ['F · 데님 편지지', '/blue-gray/stationery'],
+];
 
 const server = http.createServer((req, res) => {
-  const path = new URL(req.url, 'http://localhost').pathname;
+  const requestUrl = new URL(req.url, 'http://localhost');
+  const path = requestUrl.pathname;
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  if (path === '/compare-intro') return res.end(comparison);
+  if (path === '/profile/photo-preview') {
+    return res.end(frame(new URL('/me/write-profile?mode=edit&preview=profile-photos', APP_URL).href));
+  }
+  if (path === '/home/first-intro-check') {
+    return res.end(frame(new URL('/friends?preview=meeting-area-check', APP_URL).href));
+  }
+  if (path === '/compare-next-letters' || path === '/compare-introductions') {
+    const items = [
+      ['취향 수정 후', '/galpi-chat/letter/next-corrected'],
+      ['기존 취향', '/galpi-chat/letter/next-usual'],
+    ];
+    if (path === '/compare-introductions') items.push(['상대 조건으로 대기', '/galpi-chat/letter/mutual-waiting']);
+    return res.end(compareFrames(path === '/compare-introductions' ? '두 사람의 소개 조건 비교' : '취향을 바로잡은 뒤 받는 편지', items, true, true));
+  }
+  const introductionPreview = {
+    '/galpi-chat/letter/next-corrected': 'taste-corrected',
+    '/galpi-chat/letter/next-usual': 'taste-usual',
+    '/galpi-chat/letter/mutual-waiting': 'mutual-waiting',
+  }[path];
+  if (introductionPreview) {
+    const app = new URL('/galpi/chat', APP_URL);
+    app.searchParams.set('preview', introductionPreview);
+    return res.end(frame(app.href));
+  }
+  if (path === '/compare-first-letters') {
+    return res.end(compareFrames('첫 소개 편지 · 카드 비교', letterDesigns.map(([label, design]) =>
+      [label, '/galpi-chat/letter?design=' + design]), true, true));
+  }
+  if (path === '/compare-blue-gray')
+    return res.end(compareFrames('갈피 대화방 · 블루 그레이 비교', blueGrayFrames.slice(0, 3)));
+  if (path === '/compare-messenger-palettes')
+    return res.end(compareFrames('갈피 대화방 · 메신저 배색 비교', blueGrayFrames));
+  if (path === '/compare-denim-ivory')
+    return res.end(compareFrames('갈피 대화방 · 데님과 아이보리 비교', [denimFrame, denimIvoryFrame, skyFrame]));
+  if (path === '/compare-denim-notices')
+    return res.end(compareFrames('갈피 대화방 · 공지색 비교', denimNoticeFrames, true));
+  if ([...blueGrayFrames, denimIvoryFrame, ...denimNoticeFrames].some(([, url]) => url === path)) {
+    const app = new URL('/galpi/chat', APP_URL);
+    app.searchParams.set('preview', 'home-after-greeting');
+    app.searchParams.set('palette', path.split('/').pop());
+    return res.end(frame(app.href));
+  }
+  if (path === '/compare-chat-colors') {
+    const options = [['mono', 'A · 모노톤'], ['peach', 'B · 피치 코랄'], ['slate', 'C · 블루 그레이']];
+    const selected = options.some(([key]) => key === requestUrl.searchParams.get('color'))
+      ? requestUrl.searchParams.get('color') : 'slate';
+    return res.end(`<!doctype html><html lang="ko"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1"><title>대화방 색상 비교</title>
+      <style>
+        *{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;font:600 14px system-ui;color:#191919}
+        nav{display:flex;justify-content:center;gap:6px;padding:8px 4px;flex-wrap:wrap}button{font:inherit;color:inherit;border:1px solid #ddd;background:#fff;border-radius:18px;padding:6px 12px;cursor:pointer}
+        button[aria-pressed=true]{background:#191919;color:#fff}main{position:relative;flex:1}iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+      </style><nav aria-label="대화방 색상 시안">${options.map(([key, label]) =>
+        `<button data-color="${key}" aria-pressed="${key === selected}">${label}</button>`).join('')}</nav>
+      <main>${options.map(([key, label]) => `<iframe title="${label}" ${key === selected ? 'src' : 'hidden data-src'}="/chat-colors/${key}"></iframe>`).join('')}</main>
+      <script>
+        const buttons = Array.from(document.querySelectorAll('button'));
+        const frames = document.querySelectorAll('iframe');
+        buttons.forEach((button, i) => button.onclick = () => {
+          buttons.forEach((item, j) => {
+            item.setAttribute('aria-pressed', String(i === j));
+            frames[j].hidden = i !== j;
+          });
+          if (!frames[i].hasAttribute('src')) frames[i].src = frames[i].dataset.src;
+          history.replaceState(null, '', '?color=' + button.dataset.color);
+        });
+      </script></html>`);
+  }
+  if (['/chat-colors/mono', '/chat-colors/peach', '/chat-colors/slate'].includes(path)) {
+    const app = new URL('/galpi/chat', APP_URL);
+    app.searchParams.set('preview', 'home-after-greeting');
+    app.searchParams.set('previewPalette', path.split('/').pop());
+    return res.end(frame(app.href));
+  }
+  if (path === '/galpi-chat/first-reply-failed') {
+    const app = new URL('/galpi/chat', APP_URL);
+    app.searchParams.set('preview', 'first-reply-failed');
+    return res.end(frame(app.href));
+  }
+  if (path === '/galpi-chat/meeting-area' || path === '/galpi-chat/first-intro-ready') {
+    const app = new URL('/galpi/chat', APP_URL);
+    app.searchParams.set('preview', path.endsWith('/meeting-area') ? 'meeting-area-check' : 'first-intro-ready');
+    return res.end(frame(app.href));
+  }
+  if (path === '/galpi-chat/letter' || path === '/galpi-chat/greeting') {
+    const app = new URL('/galpi/chat', APP_URL);
+    app.searchParams.set('preview', path === '/galpi-chat/letter' ? 'chat-letter' : 'saved-profile');
+    const design = requestUrl.searchParams.get('design');
+    if (path === '/galpi-chat/letter' && letterDesigns.some(([, key]) => key === design)) app.searchParams.set('letterDesign', design);
+    return res.end(frame(app.href));
+  }
+  if (path === '/galpi-chat/letter/open' || path === '/compare-letter-photo') {
+    return res.end(frame(new URL('/letter/L-one?preview=chat-letter', APP_URL).href));
+  }
+  if (path === '/shop/payment-pending' || path === '/shop/renewal-grace') {
+    const kind = path.endsWith('payment-pending') ? 'shop-pending' : 'shop-grace';
+    return res.end(frame(new URL('/shop/membership?preview=' + kind, APP_URL).href));
+  }
+  if (path === '/shop/recovery') {
+    return res.end(frame(new URL('/shop/recovery?preview=isolated-billing-recovery', APP_URL).href));
+  }
+  if (path === '/notifications/new-letter' || path === '/notifications/closed-letter') {
+    const kind = path.endsWith('/new-letter') ? 'letter-alert-open' : 'letter-alert-closed';
+    return res.end(frame(new URL('/me/notifications?preview=' + kind, APP_URL).href));
+  }
+  if (['/settings', '/me/introduction-settings', '/me/notifications', '/my/help', '/shop/wallet'].includes(path)) {
+    return res.end(frame(new URL(path + '?preview=home-after-greeting', APP_URL).href));
+  }
+  if (path === '/galpi-chat/profile-shared') {
+    return res.end(frame(new URL('/galpi/chat?preview=chat-letter&stage=profile-open', APP_URL).href));
+  }
+  if (path === '/galpi-chat/letter/connected-home') {
+    return res.end(frame(new URL('/friends?preview=mutual-accept-home', APP_URL).href));
+  }
+  if (path === '/connection/end-early') {
+    return res.end(frame(new URL('/chat/end/preview-connection-1?preview=first-reply', APP_URL).href));
+  }
+  if (path === '/galpi-chat/letter/sharing-waiting' || path === '/galpi-chat/letter/profile-open') {
+    const app = new URL('/letter/L-one?preview=chat-letter', APP_URL);
+    app.searchParams.set('stage', path.endsWith('/profile-open') ? 'profile-open' : 'sharing-waiting');
+    return res.end(frame(app.href));
+  }
+  if (path === '/compare-chat-states') {
+    return res.end(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>홈 대화 목록 비교</title><style>
+      body{margin:0;display:flex;flex-direction:column;height:100dvh;font:14px system-ui;color:#191919}
+      nav{display:flex;justify-content:center;gap:4px;padding:8px}button{font:inherit;background:white;color:inherit;border:1px solid #ddd;border-radius:8px;padding:7px 12px;cursor:pointer}
+      button[aria-pressed=true]{background:#191919;color:white;border-color:#191919}iframe{border:0;width:100%;flex:1}
+      </style><nav aria-label="갈피 대화 상태"><button data-src="/home-chats" aria-pressed="false">일반 대화</button><button data-src="/home-chat-choice" aria-pressed="false">선택 요청</button><button data-src="/home-chat-letter" aria-pressed="true">편지 도착</button></nav>
+      <nav aria-label="AI 배지 색상"><button data-badge="light" aria-pressed="false">A · 하늘색 바탕</button><button data-badge="solid" aria-pressed="true">B · 파랑 바탕 · 흰 글자</button></nav>
+      <iframe title="선택한 상태의 홈 화면" src="/home-chat-letter?aiBadge=solid"></iframe><script>
+      document.querySelectorAll('nav').forEach(group => {
+        group.addEventListener('click', e => {
+          const button = e.target.closest('button');
+          if (!button || button.getAttribute('aria-pressed') === 'true') return;
+          group.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+          const path = document.querySelector('[data-src][aria-pressed=true]').dataset.src;
+          const badge = document.querySelector('[data-badge][aria-pressed=true]').dataset.badge;
+          document.querySelector('iframe').src = path + '?aiBadge=' + badge;
+        });
+      });
+      </script></html>`);
+  }
+  if (path === '/home-chats' || path === '/home-chat-letter' || path === '/home-chat-choice') {
+    const app = new URL('/friends', APP_URL);
+    app.searchParams.set('preview', path === '/home-chats' ? 'chat-rows' : path.slice('/home-'.length));
+    if (requestUrl.searchParams.get('aiBadge') === 'solid') app.searchParams.set('aiBadge', 'solid');
+    return res.end(frame(app.href));
+  }
+  if (path === '/compare-intro') return res.end(compareFrames('소개 탭 · 첫 편지 전과 도착 후', [
+    ['첫 편지 전', '/intro-before'], ['편지 도착 후', '/intro-after'],
+  ]));
+  if (path === '/compare-banner') return res.end(compareFrames('홈 배너 위치 비교', [
+    ['A · 칩 위 (현재)', '/banner-above'], ['B · 칩 아래', '/banner-below'],
+  ]));
+  if (path === '/home-question-card' || path === '/home-after-greeting' || path === '/home-first-greeting' || path === '/banner-above' || path === '/banner-below') {
+    const app = new URL('/friends', APP_URL);
+    const afterGreeting = path === '/home-after-greeting' || path === '/home-question-card';
+    app.searchParams.set('preview', afterGreeting ? 'home-after-greeting' : 'saved-profile');
+    if (path === '/home-question-card') app.searchParams.set('guideCard', 'question');
+    if (path === '/banner-below') app.searchParams.set('bannerPosition', 'below-tabs');
+    return res.end(frame(app.href));
+  }
+  if (['/followup/met', '/followup/postponed', '/followup/missed', '/followup/venue'].includes(path)) {
+    const app = new URL(path === '/followup/venue' ? '/me/venue-review/first-cafe' : '/galpi/chat', APP_URL);
+    app.searchParams.set('preview', 'followup-' + path.slice('/followup/'.length));
+    return res.end(frame(app.href));
+  }
+  if (path === '/place/recommendations') {
+    return res.end(frame(new URL('/chat/meeting/preview-connection-1?preview=venue-recommendations', APP_URL).href));
+  }
+  if (['/place/send', '/place/received', '/place/confirmed', '/place/change', '/place/changed', '/place/cancelled'].includes(path)) {
+    const sending = path.endsWith('/send');
+    const app = new URL(sending ? '/chat/meeting/preview-connection-1' : '/chat/preview-connection-1', APP_URL);
+    app.searchParams.set('preview', 'venue-' + path.slice('/place/'.length));
+    return res.end(frame(app.href));
+  }
+  if (path === '/meeting/received' || path === '/meeting/confirmed') {
+    const app = new URL('/chat/preview-connection-1', APP_URL);
+    app.searchParams.set('preview', path.endsWith('/received') ? 'meeting-received' : 'meeting-confirmed');
+    return res.end(frame(app.href));
+  }
+  if (path === '/first-reply/chat' || path === '/first-reply/home') {
+    const app = new URL(path.endsWith('/chat') ? '/chat/preview-connection-1' : '/friends', APP_URL);
+    app.searchParams.set('preview', 'first-reply');
+    return res.end(frame(app.href));
+  }
+  if (path === '/first-page/jieun' || path === '/first-page/doyun') {
+    const app = new URL('/chat/preview-connection-1', APP_URL);
+    app.searchParams.set('preview', path === '/first-page/jieun' ? 'connected-first-page' : 'partner-first-page');
+    return res.end(frame(app.href));
+  }
   if (path === '/intro-before' || path === '/intro-after') {
     const app = new URL('/friends', APP_URL);
     app.searchParams.set('preview', path === '/intro-before' ? 'saved-profile' : 'letter-and-chat');
