@@ -7,7 +7,7 @@ import { connectsFree } from '../../domain/actions';
 import { ShopCheckout } from '../../components/ShopCheckout';
 import { Button, Header, Screen } from '../../components/ui';
 import { useAppStore } from '../../state/app-store';
-import { paidUntil, type ShopProduct } from '../../domain/shop';
+import { paidUntil, waitRewardDays, type ShopProduct } from '../../domain/shop';
 import { untilLabel } from '../../domain/time';
 import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -41,7 +41,7 @@ export default function MembershipDetails() {
           <Text style={[TYPE.body, { color: t.sub }]}>{membership?.grace
             ? '유예 기간에는 갈피와 계속 대화할 수 있어요.'
             : membership
-            ? `이번 이용 기간은 ${untilLabel(paidUntil(membership))}예요.`
+            ? `이번 이용 기간은 ${untilLabel(paidUntil(membership))}예요.${waitRewardDays(membership) ? ` 기다림 보상 ${waitRewardDays(membership)}일이 들어 있어요.` : ''}`
             : '지난 만남은 어땠는지, 다음엔 어떤 사람을 만나고 싶은지 갈피에게 들려주세요.'}</Text>
           {membership?.grace && <View style={styles.section}>
             {managingGrace ? <View style={[styles.grace, { backgroundColor: t.fill }]}>

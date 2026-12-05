@@ -143,6 +143,16 @@ export const POLICY = {
     pitchRestDays: { later: 7, mute: 30 },
   } as const,
 
+  /**
+   * 오래 기다리는 사람 — 컨셉 v2 3.5. 편지를 받을 수 있던 날(스스로 멈춘 날·노쇼 멈춤·답할 편지가 있는 동안은 빼고)만 센다.
+   * 그만큼 편지가 없으면 갈피가 사실을 알리고, 구독자는 정해진 날수만큼 기간을 늘린다(운영자 결정 12-05: 절대치, 한 결제 기간 최대 2번)
+   */
+  waiting: {
+    noLetterDays: 10,
+    rewardDays: 7,
+    rewardsPerPeriod: 2,
+  } as const,
+
   /** 체험 — 컨셉 v2 5.4. 시작은 사용자가 고르고, 자동으로 유료로 넘어가지 않는다. 한 사람당 한 번 */
   trial: {
     days: 7,

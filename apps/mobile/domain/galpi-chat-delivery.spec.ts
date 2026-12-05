@@ -130,3 +130,23 @@ it('쉬는 기간이 아니면 체험 끝 안내는 거절할 수 있는 권유 
   state().answerSubscriptionOffer('trial-followup', 'mute');
   expect(state().pitchRestUntil).toBe(Date.now() + 30 * 24 * 3_600_000);
 });
+
+it('편지 없이 오래 기다린 구독자에게 갈피가 한 번 알리고 멤버십을 7일 늘린다 (컨셉 v2 3.5)', () => {
+  state().loadScenario('longWait');
+  const before = state().shopLedger.membership!;
+  state().openGalpiChat();
+  state().openGalpiChat();
+  const notes = state().galpiMessages.filter(m => m.kind === 'waitingNote');
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toHaveProperty('rewardUntil');
+  expect(state().shopLedger.membership!.waitRewards).toHaveLength(1);
+  expect(before.waitRewards).toBeUndefined();
+});
+
+it('소개를 스스로 멈춘 기간을 기록한다', () => {
+  state().loadScenario('waiting');
+  state().setSetting('pauseLetters', true);
+  expect(state().letterPauses.at(-1)?.to).toBeUndefined();
+  state().setSetting('pauseLetters', false);
+  expect(state().letterPauses.at(-1)?.to).toBeDefined();
+});

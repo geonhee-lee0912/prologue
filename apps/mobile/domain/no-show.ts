@@ -36,18 +36,33 @@ export function noShowTriggers(reports: AppState['noShowReports']): number[] {
   return triggers;
 }
 
-export function noShowStatus(state: Pick<AppState, 'noShowReports' | 'noShowAppeal'>, now: Date): NoShowStatus {
-  const { noShowPauseDays, noShowAppealDays } = POLICY.conduct;
+/** 가장 최근 판정과 멈춤 시작 시각. 소명을 받아들였으면 없고, 읽는 중이면 시작이 정해지지 않았다 */
+function latestTrigger(state: Pick<AppState, 'noShowReports' | 'noShowAppeal'>, now: Date) {
   const triggeredAt = noShowTriggers(state.noShowReports.filter(r => Date.parse(r.at) <= +now)).at(-1);
-  if (triggeredAt === undefined) return { kind: 'none' };
+  if (triggeredAt === undefined) return null;
   const appeal = state.noShowAppeal?.triggeredAt === triggeredAt ? state.noShowAppeal : null;
-  if (appeal?.status === 'accepted') return { kind: 'none' };
-  const pauseFrom = triggeredAt + noShowAppealDays * DAY;
-  if (appeal?.status === 'reviewing') return { kind: 'reviewing', triggeredAt };
-  const start = appeal?.status === 'rejected' ? Math.max(pauseFrom, Date.parse(appeal.decidedAt ?? appeal.at)) : pauseFrom;
-  if (+now < start) return { kind: 'notice', triggeredAt, pauseFrom: start, ...(appeal?.status === 'rejected' ? { appealRejected: true } : {}) };
-  const until = start + noShowPauseDays * DAY;
+  if (appeal?.status === 'accepted') return null;
+  const pauseFrom = triggeredAt + POLICY.conduct.noShowAppealDays * DAY;
+  const start = appeal?.status === 'reviewing' ? null
+    : appeal?.status === 'rejected' ? Math.max(pauseFrom, Date.parse(appeal.decidedAt ?? appeal.at)) : pauseFrom;
+  return { triggeredAt, start, rejected: appeal?.status === 'rejected' };
+}
+
+export function noShowStatus(state: Pick<AppState, 'noShowReports' | 'noShowAppeal'>, now: Date): NoShowStatus {
+  const latest = latestTrigger(state, now);
+  if (!latest) return { kind: 'none' };
+  const { triggeredAt, start } = latest;
+  if (start === null) return { kind: 'reviewing', triggeredAt };
+  if (+now < start) return { kind: 'notice', triggeredAt, pauseFrom: start, ...(latest.rejected ? { appealRejected: true } : {}) };
+  const until = start + POLICY.conduct.noShowPauseDays * DAY;
   return +now < until ? { kind: 'paused', triggeredAt, until } : { kind: 'none' };
+}
+
+/** 이미 시작된(끝났을 수도 있는) 가장 최근 멈춤 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
+export function noShowPauseRange(state: Pick<AppState, 'noShowReports' | 'noShowAppeal'>, now: Date): { from: number; until: number } | null {
+  const start = latestTrigger(state, now)?.start;
+  if (start == null || +now < start) return null;
+  return { from: start, until: start + POLICY.conduct.noShowPauseDays * DAY };
 }
 
 /** 소명은 알림을 받은 뒤 멈춤이 시작되기 전까지 한 번 보낼 수 있다 */

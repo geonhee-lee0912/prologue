@@ -37,7 +37,8 @@ export type ScenarioKey =
   | 'letterOne'
   | 'meetingAndLetter'
   | 'connected'
-  | 'noShowNotice';
+  | 'noShowNotice'
+  | 'longWait';
 
 export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   firstRun: '첫 실행',
@@ -52,6 +53,7 @@ export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   meetingAndLetter: '만남 다음 날 + 편지',
   connected: '서로 수락',
   noShowNotice: '노쇼 알림 · 소명 기간',
+  longWait: '편지 없이 12일 · 구독 중',
 };
 
 // RibhavAgrawal, Pixabay Content License. 가상 인물 사진 9389101(민준), 8983478(도윤).
@@ -372,6 +374,12 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
     { partnerId: 'preview-partner-a', at: addDays(now, -40).toISOString() },
     { partnerId: 'preview-partner-b', at: new Date(now.getTime() - 3_600_000).toISOString() },
   ] }),
+  // 첫 소개 준비가 끝나고 편지 없이 12일 — 기다림 알림과 구독자 기다림 보상 (컨셉 v2 3.5). 멤버십은 loadScenario가 붙인다
+  longWait: now => {
+    const base = settled(now);
+    return { ...base, galpiMessages: [{ id: 'long-wait-ready', kind: 'firstIntroReady', from: 'galpi', at: addDays(now, -12).toISOString() },
+      ...base.galpiMessages.filter(m => m.kind === 'text')] };
+  },
   firstIntroReady: now => {
     const earlier = new Date(now.getTime() - 60000).toISOString();
     const at = now.toISOString();

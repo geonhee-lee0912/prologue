@@ -6,7 +6,8 @@ export type ShopProduct = 'membership1' | 'membership3' | 'ticket';
 export const membershipMonths = (product: ShopProduct) => product === 'membership3' ? 3 : product === 'membership1' ? 1 : null;
 interface Checkout { id: number; product: ShopProduct; status: 'review' | 'pending' | 'cancelled' | 'failed' | 'paid'; submittedAt?: string }
 /** period: 지금 몇 번째 결제 주기인지(0부터). 자동 갱신(renews)은 사용자가 켤 때만 (컨셉 v2 5.5) */
-interface Membership { startedAt: string; months: 1 | 3; period: number; renews: boolean; grace?: boolean }
+/** waitRewards: 기다림 보상으로 늘린 기록. 늘린 날만큼 이용 기간과 다음 결제일이 밀린다 (컨셉 v2 3.5) */
+interface Membership { startedAt: string; months: 1 | 3; period: number; renews: boolean; grace?: boolean; waitRewards?: { at: string; period: number }[] }
 export interface ShopLedger {
   order: Checkout | null;
   membership: Membership | null;
@@ -24,7 +25,9 @@ export function billingDate(anchor: Date, months: number): Date {
   return date;
 }
 
-export const paidUntil = (sub: Membership) => billingDate(new Date(sub.startedAt), (sub.period + 1) * sub.months);
+export const waitRewardDays = (sub: Membership) => (sub.waitRewards?.length ?? 0) * POLICY.waiting.rewardDays;
+export const paidUntil = (sub: Membership) =>
+  new Date(+billingDate(new Date(sub.startedAt), (sub.period + 1) * sub.months) + waitRewardDays(sub) * 86_400_000);
 
 export function openCheckout(shop: ShopLedger, product: ShopProduct): ShopLedger {
   if (shop.order?.status === 'pending' || shop.order?.status === 'review' || (membershipMonths(product) !== null && shop.membership)) return shop;

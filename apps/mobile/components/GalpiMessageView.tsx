@@ -14,6 +14,7 @@ import { MeetingAreaCheck } from './MeetingAreaCheck';
 import { MeetingFollowupCard } from './MeetingFollowupCard';
 import { FirstIntroReadyCard } from './FirstIntroReadyCard';
 import { SubscriptionOfferCard } from './SubscriptionOfferCard';
+import { WaitingNoteCard } from './WaitingNoteCard';
 import { ChatDateChip, chatBubbleShape, chatSurfaces } from './ChatRoomLayout';
 import { FirstLetterCard, type LetterConcept } from './FirstLetterCard';
 
@@ -130,6 +131,9 @@ export function GalpiMessageView({
       );
       break;
     }
+    case 'waitingNote':
+      content = bubbleLine(<WaitingNoteCard message={message} style={cardSurface} />);
+      break;
     case 'subscriptionOffer':
       content = bubbleLine(<SubscriptionOfferCard message={message} style={cardSurface} />);
       break;

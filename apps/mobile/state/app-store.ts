@@ -12,6 +12,7 @@ import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
+import { waitingNoteDue, waitRewardDue } from '../domain/letter-wait';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
@@ -21,7 +22,7 @@ import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenario
 import { findNewsQuestion } from '../mock/news-questions';
 import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety';
 import { createShopSlice, type ShopSlice } from './shop-slice';
-import { emptyShop } from '../domain/shop';
+import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
 import type { VenueFeedbackInput } from '@prologue/shared';
 
@@ -75,6 +76,8 @@ export interface AppStore extends AppState, ShopSlice {
   submitNoShowAppeal: (text: string) => boolean;
   decideMockNoShowAppeal: (outcome: 'accepted' | 'rejected') => void;
   refreshTrialAccess: () => void;
+  /** 편지 없이 오래 기다렸으면 갈피가 알리고, 구독자에게 기다림 보상을 준다 (컨셉 v2 3.5) */
+  refreshLetterWait: () => void;
   membershipNoticeShown: boolean;
   showMembershipNotice: () => void;
   requestNextIntroduction: () => boolean;
@@ -208,6 +211,19 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       ? { id: TRIAL_FOLLOWUP_ID, kind: 'subscriptionOffer', from: 'galpi', offer: 'continue', at }
       : { id: TRIAL_FOLLOWUP_ID, kind: 'text', from: 'galpi', at, text: '체험이 내일 끝나요. 그대로 두면 무료로 돌아가고, 결제는 되지 않아요.' }] };
   }),
+  refreshLetterWait: () => set(s => {
+    const now = new Date();
+    const sub = s.shopLedger.membership;
+    const reward = waitRewardDue(s, sub, now);
+    if (!reward && !waitingNoteDue(s, now)) return s;
+    const at = now.toISOString();
+    const membership = reward && sub ? { ...sub, waitRewards: [...(sub.waitRewards ?? []), { at, period: sub.period }] } : sub;
+    return {
+      galpiMessages: [...s.galpiMessages, { id: `wait-${+now}`, kind: 'waitingNote', from: 'galpi', at,
+        ...(reward && membership ? { rewardUntil: paidUntil(membership).toISOString() } : {}) }],
+      ...(reward ? { shopLedger: { ...s.shopLedger, membership } } : {}),
+    };
+  }),
   membershipNoticeShown: false,
   showMembershipNotice: () => set({ membershipNoticeShown: true }),
   introductionRequest: null,
@@ -329,14 +345,19 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const sample = SCENARIOS[key](new Date());
     set({ venueReviewPreview: typeof __DEV__ !== 'undefined' && __DEV__, previewVenueReviews: {} });
     const ended = key === 'trialEnded';
-    set({ ...sample, scenario: key, signupProfile: null, questionActivity: {}, introductionCriteria: null, shopLedger: emptyShop(),
+    const longWait = key === 'longWait';
+    set({ ...sample, scenario: key, signupProfile: null, questionActivity: {}, introductionCriteria: null,
+      shopLedger: longWait ? { ...emptyShop(), membership: { startedAt: new Date(Date.now() - 14 * 86_400_000).toISOString(), months: 1, period: 0, renews: false } } : emptyShop(),
       introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
-      galpiChatAccess: ended ? 'expired' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
+      galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
       trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
       chatConsent: false, advertisingPushConsent: false });
   },
-  beginSession: () => set((s) => A.beginSession(s, ctx())),
+  beginSession: () => {
+    set((s) => A.beginSession(s, ctx()));
+    get().refreshLetterWait();
+  },
   startFirstRun: () => set((s) => A.startFirstRun(s, ctx())),
   sendToGalpi: (text, opts) => set(s => {
     const context = ctx();
@@ -362,6 +383,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   openGalpiChat: () => {
     get().refreshShopAccess();
     get().refreshTrialAccess();
+    get().refreshLetterWait();
     set(s => {
       const context = ctx();
       // 갈피가 정해진 때에 먼저 묻는 말은 무료에도 간다 (컨셉 v2 5.2)
@@ -440,8 +462,11 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     if (s.settings[key] === value) return s;
     const next = A.setSetting(s, key, value);
     if (key !== 'pauseLetters') return next;
+    // 스스로 멈춘 기간은 기다린 날에서 뺀다 (컨셉 v2 3.5)
+    const at = new Date().toISOString();
+    const letterPauses = value ? [...s.letterPauses, { from: at }] : s.letterPauses.map(p => p.to ? p : { ...p, to: at });
     const first = !value && !s.letters.length && s.galpiMessages.some(m => m.kind === 'firstIntroReady');
-    return { ...next, introductionRequest: first ? introductionRequest('first') : null };
+    return { ...next, letterPauses, introductionRequest: first ? introductionRequest('first') : null };
   }),
 }));
 

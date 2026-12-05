@@ -55,6 +55,8 @@ export function galpiPreview(message: GalpiMessage | undefined): string {
       return '첫 소개 준비가 끝났어요';
     case 'lightIntroInvite':
       return '가볍게 볼 분이 있어요';
+    case 'waitingNote':
+      return '요즘 편지가 뜸했죠';
     case 'subscriptionOffer':
       return message.offer === 'trial' ? '7일 체험이 있어요' : '체험이 내일 끝나요';
   }

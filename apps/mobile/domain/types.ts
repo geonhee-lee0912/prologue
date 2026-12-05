@@ -117,6 +117,8 @@ export type GalpiMessage =
   | { id: string; kind: 'profileShared'; from: 'galpi'; letterId: string; at: string }
   | { id: string; kind: 'lightIntroInvite'; from: 'galpi'; at: string }
   /** 갈피의 구독 권유 — trial: 편지가 왔을 때 체험이 있다고, continue: 체험 끝나기 하루 전 이어 갈지 (컨셉 v2 5.2·5.4) */
+  /** 편지 없이 오래 기다렸을 때 갈피가 사실을 알린다. 구독자는 기다림 보상으로 늘어난 기간을 함께 (컨셉 v2 3.5) */
+  | { id: string; kind: 'waitingNote'; from: 'galpi'; at: string; rewardUntil?: string }
   | { id: string; kind: 'subscriptionOffer'; from: 'galpi'; offer: 'trial' | 'continue'; at: string; answer?: 'accepted' | 'later' | 'mute' };
 
 export interface MeetingDetails {
@@ -253,6 +255,8 @@ export interface AppState {
   archiveCount: number;
   me: MyProfile;
   settings: { lightIntroExposure: boolean; pauseLetters: boolean };
+  /** 스스로 소개를 멈춘 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
+  letterPauses: { from: string; to?: string }[];
   /** 내 만남에 대해 상대가 "나오지 않았다"고 알린 기록 — 서버가 내려 준다. 화면에는 누가·언제·몇 번인지 보이지 않는다 */
   noShowReports: { partnerId: string; at: string }[];
   /** 노쇼 알림에 대한 내 소명. 사람이 읽고 판단한다 */
