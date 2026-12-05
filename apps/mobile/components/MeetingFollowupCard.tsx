@@ -73,6 +73,7 @@ export function MeetingFollowupCard({ message, style }: { message: Extract<Galpi
     {message.stage === 'attendance' && pending && !meeting.attendance && <View style={styles.options}>
       <Choice label="만났어요" onPress={() => answer(message.meetingKey, { kind: 'attendance', value: 'met' })} />
       <Choice label="약속을 미뤘어요" onPress={() => answer(message.meetingKey, { kind: 'attendance', value: 'postponed' })} />
+      <Choice label="상대가 나오지 않았어요" onPress={() => answer(message.meetingKey, { kind: 'attendance', value: 'noShow' })} />
       <Choice label="만나지 못했어요" onPress={() => answer(message.meetingKey, { kind: 'attendance', value: 'notMet' })} />
       <Choice label="답하지 않을게요" onPress={() => answer(message.meetingKey, { kind: 'attendance', value: 'declined' })} />
     </View>}

@@ -127,6 +127,12 @@ export const POLICY = {
     ignoreRepeatCount: 2,
     ignorePenaltyDays: 30,
     ignoreWeeklyCapCut: 1,
+    /** 노쇼 — 컨셉 v2 4.4. 180일 안 서로 다른 상대 2명이 알리면 30일 소개 멈춤. 멈추기 전 3일 소명 */
+    noShowWindowDays: 180,
+    noShowDistinctPartners: 2,
+    noShowPauseDays: 30,
+    noShowAppealDays: 3,
+    noShowAppealMaxChars: 500,
   } as const,
 
   /** 구독 — 컨셉 v2 5.3·5.5. 자동 갱신 기본은 꺼짐("1개월만") */

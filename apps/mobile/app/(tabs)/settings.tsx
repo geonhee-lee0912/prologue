@@ -6,6 +6,7 @@ import { DevPanel } from '../../components/DevPanel';
 import { Photo } from '../../components/Photo';
 import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { Text } from '../../components/AppText';
+import { noShowStatus } from '../../domain/no-show';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -14,6 +15,7 @@ export default function SettingsTab() {
   const name = useAppStore(s => s.userName);
   const profile = useAppStore(s => s.signupProfile);
   const paused = useAppStore(s => s.settings.pauseLetters);
+  const noShow = useAppStore(s => noShowStatus(s, new Date()).kind);
   const member = useAppStore(s => s.galpiChatAccess === 'member');
   const [showScenarios, setShowScenarios] = useState(false);
   return <SettingsPage title="설정" back={() => router.canGoBack() ? router.back() : router.replace('/friends')}>
@@ -26,6 +28,8 @@ export default function SettingsTab() {
     <SettingsGroup title="나의 소개">
       <SettingsRow icon="options-outline" label="소개 기준과 쉬기" detail={paused ? '쉬는 중' : undefined}
         onPress={() => router.push('/me/introduction-settings')} />
+      {noShow !== 'none' && <SettingsRow icon="information-circle-outline" label="만남에 관한 안내"
+        detail={noShow === 'paused' ? '소개 멈춤' : noShow === 'reviewing' ? '읽는 중' : '확인 필요'} onPress={() => router.push('/me/no-show-notice')} />}
       <SettingsRow icon="mail-outline" label="내 편지 미리보기" onPress={() => router.push('/me/letter-preview')} />
       <SettingsRow icon="location-outline" label="내 장소 후기" onPress={() => router.push('/me/venue-reviews')} />
       <SettingsRow icon="sparkles-outline" label="가벼운 소개" onPress={() => router.push('/light-intro')} />

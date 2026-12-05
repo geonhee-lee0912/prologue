@@ -14,7 +14,7 @@ import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
-import { IntroductionRequestRow } from '../../components/IntroductionRequestRow';
+import { IntroductionRequestRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
 import { IconButton } from '../../components/ui';
 import { expiryLabel, pinnedLetter } from '../../domain/letters';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
@@ -199,6 +199,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     <View
       style={[chatSurfaces.composer, styles.composer, { backgroundColor: t.bg, borderColor: t.line }]}
     >
+      <NoShowNoticeRow />
       <IntroductionRequestRow />
       <View style={styles.inputRow}>
         {mode === 'listen' && !draft ? (

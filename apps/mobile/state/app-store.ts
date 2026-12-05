@@ -10,6 +10,7 @@ import { criteriaFrom, remainingIntroductions, savedCriteria, type IntroductionC
 import { validAgeRange } from '../domain/signup-profile';
 import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
+import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
@@ -67,6 +68,8 @@ export interface AppStore extends AppState, ShopSlice {
   /** 체험이 끝나는 시각. 사용자가 체험을 시작하기 전에는 null — 한 사람당 한 번 (컨셉 v2 5.4) */
   trialEndsAt: number | null;
   startTrial: () => boolean;
+  submitNoShowAppeal: (text: string) => boolean;
+  decideMockNoShowAppeal: (outcome: 'accepted' | 'rejected') => void;
   refreshTrialAccess: () => void;
   membershipNoticeShown: boolean;
   showMembershipNotice: () => void;
@@ -170,6 +173,17 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     set({ trialEndsAt: now + POLICY.trial.days * 86_400_000, tickets: [...s.tickets, ...tickets] });
     return true;
   },
+  submitNoShowAppeal: text => {
+    const s = get();
+    const next = submitNoShowAppeal(s, text, new Date());
+    if (next === s) return false;
+    set({ noShowAppeal: next.noShowAppeal });
+    return true;
+  },
+  decideMockNoShowAppeal: outcome => {
+    if (!__DEV__) return;
+    set(s => ({ noShowAppeal: decideMockNoShowAppeal(s, outcome, new Date()).noShowAppeal }));
+  },
   refreshTrialAccess: () => set(s => {
     if (s.galpiChatAccess !== 'trial' || s.trialEndsAt === null) return s;
     const now = Date.now();
@@ -195,7 +209,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   requestNextIntroduction: () => {
     const s = get();
     const now = new Date();
-    if (s.settings.pauseLetters || !s.interview.completed || s.introductionRequest || pinnedLetter(s.letters, now)
+    if (s.settings.pauseLetters || introductionsPausedForNoShow(s, now) || !s.interview.completed || s.introductionRequest || pinnedLetter(s.letters, now)
       || s.galpiMessages.some(m => m.kind === 'meetingAreaCheck' && !m.confirmed)
       || !remainingIntroductions(s.letters, now, s.galpiChatAccess === 'member', s.connections)) return false;
     set({ introductionRequest: introductionRequest('next') });

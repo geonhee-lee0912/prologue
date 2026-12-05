@@ -5,6 +5,7 @@ import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { remainingIntroductions } from '../domain/introduction-criteria';
 import { pinnedLetter } from '../domain/letters';
 import { ignoreCapCut } from '../domain/ticket-wallet';
+import { introductionsPausedForNoShow, noShowStatus } from '../domain/no-show';
 import { endOfLocalDay, untilLabel } from '../domain/time';
 import { useAppStore } from '../state/app-store';
 import { SPACE, TYPE } from '../theme/tokens';
@@ -22,6 +23,7 @@ export function IntroductionRequestRow() {
   const request = useAppStore(s => s.introductionRequest);
   const start = useAppStore(s => s.requestNextIntroduction);
   const cancel = useAppStore(s => s.cancelIntroductionRequest);
+  const noShowPaused = useAppStore(s => introductionsPausedForNoShow(s, new Date()));
   const [time, setTime] = useState(Date.now);
   const now = new Date(time);
   const pending = pinnedLetter(letters, now);
@@ -33,7 +35,7 @@ export function IntroductionRequestRow() {
     const sub = AppState.addEventListener('change', status => { if (status === 'active') refresh(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, [refreshAt]);
-  if (!ready || pending || request?.kind === 'first') return null;
+  if (!ready || pending || request?.kind === 'first' || noShowPaused) return null;
 
   const count = remainingIntroductions(letters, now, member, rooms);
   const capCut = ignoreCapCut(rooms, now);
@@ -57,6 +59,29 @@ export function IntroductionRequestRow() {
   </>;
   return action && !control ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={action} style={row}>{contents}</Pressable>
     : <View style={row}>{contents}</View>;
+}
+
+/** 노쇼 알림·소명·멈춤을 알리는 줄. 누가·언제·몇 번인지는 보이지 않는다 (컨셉 v2 4.4) */
+export function NoShowNoticeRow() {
+  const t = useTheme();
+  const router = useRouter();
+  const reports = useAppStore(s => s.noShowReports);
+  const appeal = useAppStore(s => s.noShowAppeal);
+  const status = noShowStatus({ noShowReports: reports, noShowAppeal: appeal }, new Date());
+  if (status.kind === 'none') return null;
+  const label = status.kind === 'notice' ? '만남에 관한 안내가 있어요'
+    : status.kind === 'reviewing' ? '보내 주신 사정을 읽고 있어요' : '새 소개를 잠시 멈췄어요';
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push('/me/no-show-notice')}
+    style={[styles.row, { backgroundColor: t.fill }]}>
+    <Ionicons name="information-circle-outline" size={17} color={t.sub} />
+    <View style={styles.info}>
+      <View style={styles.action}>
+        <Text style={[TYPE.action, { color: t.ink }]}>{label}</Text>
+        <Ionicons name="chevron-forward" size={14} color={t.sub} />
+      </View>
+      {status.kind === 'paused' && <Text style={[TYPE.caption, { color: t.sub }]}>{untilLabel(new Date(status.until))}</Text>}
+    </View>
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({

@@ -10,6 +10,7 @@ import { firstMeetingPreference } from '../domain/letter-taste';
 import { selectPreviewIntroduction } from './introduction-members';
 import { activeFeedbackCriteria, useFeedbackCriterion } from '../domain/meeting-feedback';
 import { remainingIntroductions, type IntroductionCriteria } from '../domain/introduction-criteria';
+import { introductionsPausedForNoShow } from '../domain/no-show';
 import { meetingPlaces } from './meeting-places';
 import { addDays, endOfLocalDay, localDateKey } from '../domain/time';
 import type { AppState, Connection, Letter } from '../domain/types';
@@ -35,7 +36,8 @@ export type ScenarioKey =
   | 'letterTwo'
   | 'letterOne'
   | 'meetingAndLetter'
-  | 'connected';
+  | 'connected'
+  | 'noShowNotice';
 
 export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   firstRun: '첫 실행',
@@ -49,6 +51,7 @@ export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   letterOne: '첫 소개 편지 도착',
   meetingAndLetter: '만남 다음 날 + 편지',
   connected: '서로 수락',
+  noShowNotice: '노쇼 알림 · 소명 기간',
 };
 
 // RibhavAgrawal, Pixabay Content License. 가상 인물 사진 9389101(민준), 8983478(도윤).
@@ -336,7 +339,7 @@ function withLetter(base: AppState, letter: Letter, now: Date, followUp?: string
 export function nextPreviewLetter(
   state: AppState & { signupProfile?: { photos?: string[] } | null }, now: Date, member: boolean, criteria?: IntroductionCriteria,
 ): Partial<AppState> | undefined {
-  if (!state.interview.completed || state.settings.pauseLetters || pinnedLetter(state.letters, now)) return;
+  if (!state.interview.completed || state.settings.pauseLetters || introductionsPausedForNoShow(state, now) || pinnedLetter(state.letters, now)) return;
   if (!remainingIntroductions(state.letters, now, member, state.connections)) return;
   const taste = state.privateLetterTaste;
   const preference = firstMeetingPreference(taste?.corrections[0]?.text);
@@ -364,6 +367,11 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
   }),
 
   waiting: (now) => settled(now),
+  // 서로 다른 두 상대가 만남에 나오지 않았다고 알린 직후 — 소명할 수 있는 3일 (컨셉 v2 4.4)
+  noShowNotice: now => ({ ...settled(now), noShowReports: [
+    { partnerId: 'preview-partner-a', at: addDays(now, -40).toISOString() },
+    { partnerId: 'preview-partner-b', at: new Date(now.getTime() - 3_600_000).toISOString() },
+  ] }),
   firstIntroReady: now => {
     const earlier = new Date(now.getTime() - 60000).toISOString();
     const at = now.toISOString();

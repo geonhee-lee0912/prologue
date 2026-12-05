@@ -68,10 +68,11 @@ export type MeetingAnswer =
   | { kind: 'feedback'; text: string }
   | { kind: 'skipFeedback' };
 
-const attendanceLabels = { met: '만났어요', notMet: '만나지 못했어요', postponed: '약속을 미뤘어요', declined: '답하지 않을게요' } as const;
+const attendanceLabels = { met: '만났어요', notMet: '만나지 못했어요', noShow: '상대가 나오지 않았어요', postponed: '약속을 미뤘어요', declined: '답하지 않을게요' } as const;
 const spokenAttendance = new Map<string, NonNullable<Meeting['attendance']>>([
   ...['만났어요', '네만났어요', '응만났어', '잘만났어요', '네'].map(text => [text, 'met'] as const),
   ...['만나지못했어요', '못만났어요', '안만났어요'].map(text => [text, 'notMet'] as const),
+  ...['상대가나오지않았어요', '상대가안나왔어요', '안나왔어요', '나오지않았어요'].map(text => [text, 'noShow'] as const),
   ...['약속을미뤘어요', '다음주로미뤘어요', '다음주로미뤘어', '미뤘어요'].map(text => [text, 'postponed'] as const),
 ]);
 
@@ -90,6 +91,8 @@ export function answerMeetingFollowup(state: AppState, key: string, answer: Meet
     response = answer.value === 'met'
       ? followupCard(ctx, meeting, 'reflection', '직접 만나 보니 어땠어요? 편했던 점이나 아쉬웠던 점을 저에게만 들려주세요.')
       : answer.value === 'declined' ? galpiText(ctx, '알겠어요. 이 질문은 여기까지 할게요.')
+      // 힘든 순간에는 구독을 권하지 않고 위로만 한다 (컨셉 v2 5.2)
+      : answer.value === 'noShow' ? followupCard(ctx, meeting, 'closed', '기다리느라 많이 속상했겠어요. 알려 줘서 고마워요. 다음 소개에 잘 참고할게요.')
       : followupCard(ctx, meeting, 'closed', '알겠어요. 이번 만남 이야기는 여기까지 할게요.');
   } else {
     if (meeting.attendance !== 'met') return state;
