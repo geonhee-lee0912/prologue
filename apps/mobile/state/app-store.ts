@@ -11,6 +11,7 @@ import { validAgeRange } from '../domain/signup-profile';
 import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
+import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
@@ -68,6 +69,9 @@ export interface AppStore extends AppState, ShopSlice {
   /** 체험이 끝나는 시각. 사용자가 체험을 시작하기 전에는 null — 한 사람당 한 번 (컨셉 v2 5.4) */
   trialEndsAt: number | null;
   startTrial: () => boolean;
+  /** 구독 권유를 거절한 뒤 다시 권하지 않는 끝 시각 (컨셉 v2 5.2) */
+  pitchRestUntil: number | null;
+  answerSubscriptionOffer: (id: string, answer: 'accepted' | 'later' | 'mute') => void;
   submitNoShowAppeal: (text: string) => boolean;
   decideMockNoShowAppeal: (outcome: 'accepted' | 'rejected') => void;
   refreshTrialAccess: () => void;
@@ -173,6 +177,14 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     set({ trialEndsAt: now + POLICY.trial.days * 86_400_000, tickets: [...s.tickets, ...tickets] });
     return true;
   },
+  pitchRestUntil: null,
+  answerSubscriptionOffer: (id, answer) => {
+    const s = get();
+    const offer = s.galpiMessages.find(m => m.id === id);
+    if (answer === 'accepted' && offer?.kind === 'subscriptionOffer' && offer.offer === 'trial' && !get().startTrial()) return;
+    const next = answerOffer(get(), id, answer, Date.now());
+    if (next) set(next);
+  },
   submitNoShowAppeal: text => {
     const s = get();
     const next = submitNoShowAppeal(s, text, new Date());
@@ -190,8 +202,11 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     if (now >= s.trialEndsAt) return { galpiChatAccess: 'expired' };
     // 끝나기 하루 전 한 번 묻는다. 자동으로 유료로 넘어가지 않는다 (컨셉 v2 5.4)
     if (now < trialFollowupAt(s.trialEndsAt) || s.galpiMessages.some(m => m.id === TRIAL_FOLLOWUP_ID)) return s;
-    return { galpiMessages: [...s.galpiMessages, { id: TRIAL_FOLLOWUP_ID, kind: 'text', from: 'galpi', at: new Date(now).toISOString(),
-      text: '체험이 내일 끝나요. 이어 가고 싶으면 상점에서 구독을 고를 수 있어요. 그대로 두면 무료로 돌아가고, 결제는 되지 않아요.' }] };
+    const at = new Date(now).toISOString();
+    // 권유를 거절하고 쉬는 중이면 끝난다는 사실만 알린다 (5.2)
+    return { galpiMessages: [...s.galpiMessages, canPitch(s, now)
+      ? { id: TRIAL_FOLLOWUP_ID, kind: 'subscriptionOffer', from: 'galpi', offer: 'continue', at }
+      : { id: TRIAL_FOLLOWUP_ID, kind: 'text', from: 'galpi', at, text: '체험이 내일 끝나요. 그대로 두면 무료로 돌아가고, 결제는 되지 않아요.' }] };
   }),
   membershipNoticeShown: false,
   showMembershipNotice: () => set({ membershipNoticeShown: true }),
@@ -220,8 +235,11 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     if (s.introductionRequest?.id !== requestId) return s;
     const next = nextPreviewLetter(s, new Date(), s.galpiChatAccess === 'member', savedCriteria(s));
     if (!next) return s;
-    const messages = next.galpiMessages ?? s.galpiMessages;
+    const delivered = next.galpiMessages ?? s.galpiMessages;
     const previous = new Set(s.galpiMessages.map(m => m.id));
+    // 편지가 왔을 때 체험을 아직 쓰지 않았으면 갈피가 한 번 알린다 (5.4)
+    const offer = trialOfferAfterLetter({ ...s, galpiMessages: delivered }, `trial-offer-${requestId}`, Date.now());
+    const messages = offer ? [...delivered, offer] : delivered;
     return { ...next, introductionRequest: null, galpiMessages: recipient
       ? messages.map(m => m.kind === 'letter' && !previous.has(m.id) ? { ...m, receivedFor: recipient } : m) : messages };
   }),
@@ -314,7 +332,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     set({ ...sample, scenario: key, signupProfile: null, questionActivity: {}, introductionCriteria: null, shopLedger: emptyShop(),
       introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
-      galpiChatAccess: ended ? 'expired' : 'trial', membershipNoticeShown: false,
+      galpiChatAccess: ended ? 'expired' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
       trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
       chatConsent: false, advertisingPushConsent: false });
   },

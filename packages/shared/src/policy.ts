@@ -139,6 +139,8 @@ export const POLICY = {
   membership: {
     periodsMonths: [1, 3],
     renewsByDefault: false,
+    /** 갈피의 구독·체험 권유를 거절하면 이만큼 다시 권하지 않는다 — 5.2 (전자상거래법 반복 간섭 금지) */
+    pitchRestDays: { later: 7, mute: 30 },
   } as const,
 
   /** 체험 — 컨셉 v2 5.4. 시작은 사용자가 고르고, 자동으로 유료로 넘어가지 않는다. 한 사람당 한 번 */

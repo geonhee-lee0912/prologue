@@ -104,3 +104,29 @@ it('첫 홈 인사부터 시작해 지역을 확인하면 첫 편지를 자동�
   expect(state().galpiMessages.filter(message => message.kind === 'firstIntroReady')).toHaveLength(1);
   expect(state().introductionRequest?.kind).toBe('first');
 });
+
+it('체험 권유 카드에서 시작하면 체험이 열리고, 거절해 쉬는 중엔 체험 끝 안내가 사실만 남는다 (컨셉 v2 5.2·5.4)', () => {
+  vi.useFakeTimers();
+  state().loadScenario('firstRun');
+  useAppStore.setState({ galpiMessages: [...state().galpiMessages,
+    { id: 'offer', kind: 'subscriptionOffer', from: 'galpi', offer: 'trial', at: new Date().toISOString() }] });
+  state().answerSubscriptionOffer('offer', 'accepted');
+  expect(state().trialEndsAt).toBe(Date.now() + week);
+  expect(state().pitchRestUntil).toBeNull();
+
+  useAppStore.setState({ pitchRestUntil: Date.now() + week * 2 });
+  vi.advanceTimersByTime(week - 24 * 3_600_000);
+  state().refreshTrialAccess();
+  expect(state().galpiMessages.find(m => m.id === 'trial-followup')?.kind).toBe('text');
+});
+
+it('쉬는 기간이 아니면 체험 끝 안내는 거절할 수 있는 권유 카드로 온다', () => {
+  vi.useFakeTimers();
+  state().loadScenario('firstRun');
+  state().startTrial();
+  vi.advanceTimersByTime(week - 24 * 3_600_000);
+  state().refreshTrialAccess();
+  expect(state().galpiMessages.find(m => m.id === 'trial-followup')).toMatchObject({ kind: 'subscriptionOffer', offer: 'continue' });
+  state().answerSubscriptionOffer('trial-followup', 'mute');
+  expect(state().pitchRestUntil).toBe(Date.now() + 30 * 24 * 3_600_000);
+});

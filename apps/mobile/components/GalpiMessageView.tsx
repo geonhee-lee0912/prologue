@@ -13,6 +13,7 @@ import { GalpiAvatar } from './GalpiAvatar';
 import { MeetingAreaCheck } from './MeetingAreaCheck';
 import { MeetingFollowupCard } from './MeetingFollowupCard';
 import { FirstIntroReadyCard } from './FirstIntroReadyCard';
+import { SubscriptionOfferCard } from './SubscriptionOfferCard';
 import { ChatDateChip, chatBubbleShape, chatSurfaces } from './ChatRoomLayout';
 import { FirstLetterCard, type LetterConcept } from './FirstLetterCard';
 
@@ -129,6 +130,9 @@ export function GalpiMessageView({
       );
       break;
     }
+    case 'subscriptionOffer':
+      content = bubbleLine(<SubscriptionOfferCard message={message} style={cardSurface} />);
+      break;
     case 'lightIntroInvite':
       content = bubbleLine(
         <Pressable accessibilityRole="button" onPress={onOpenLightIntro}

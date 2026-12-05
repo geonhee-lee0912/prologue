@@ -115,7 +115,9 @@ export type GalpiMessage =
   | { id: string; kind: 'emoticon'; from: 'galpi'; expression: Expression; at: string }
   | { id: string; kind: 'letter'; from: 'galpi'; letterId: string; at: string; receivedFor?: string }
   | { id: string; kind: 'profileShared'; from: 'galpi'; letterId: string; at: string }
-  | { id: string; kind: 'lightIntroInvite'; from: 'galpi'; at: string };
+  | { id: string; kind: 'lightIntroInvite'; from: 'galpi'; at: string }
+  /** 갈피의 구독 권유 — trial: 편지가 왔을 때 체험이 있다고, continue: 체험 끝나기 하루 전 이어 갈지 (컨셉 v2 5.2·5.4) */
+  | { id: string; kind: 'subscriptionOffer'; from: 'galpi'; offer: 'trial' | 'continue'; at: string; answer?: 'accepted' | 'later' | 'mute' };
 
 export interface MeetingDetails {
   when: string;
