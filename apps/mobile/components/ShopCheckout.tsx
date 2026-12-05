@@ -1,0 +1,84 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ShopProduct } from '../domain/shop';
+import { useAppStore } from '../state/app-store';
+import { RADIUS, SPACE, TYPE } from '../theme/tokens';
+import { useTheme } from '../theme/use-theme';
+import { Text } from './AppText';
+import { profileSheetEdges } from './profile-sheet-insets';
+import { Button } from './ui';
+
+export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onReturn: () => void }) {
+  const theme = useTheme();
+  const order = useAppStore(s => s.shopLedger.order);
+  const open = useAppStore(s => s.beginShopCheckout);
+  const finish = useAppStore(s => s.finishShopCheckout);
+  const trialEnd = useAppStore(s => s.galpiChatAccess === 'trial' ? s.trialEndsAt : null);
+  const member = product === 'membership';
+  const [checking, setChecking] = useState(false);
+  const mine = order?.product === product;
+  const isReview = mine && order.status === 'review';
+  const pending = mine && order.status === 'pending';
+  const failed = mine && order.status === 'failed';
+  const days = trialEnd ? Math.ceil((trialEnd - Date.now()) / 86_400_000) : 0;
+  function resolve(outcome: 'paid' | 'cancelled' | 'failed') {
+    if (!order || !finish(order.id, outcome)) return;
+    setChecking(false);
+    if (outcome !== 'failed') onReturn();
+  }
+  const close = () => pending ? setChecking(false) : resolve('cancelled');
+  return <View style={styles.footer}>
+    {pending && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>결제 내역을 확인하고 있어요. 확인되면 혜택을 한 번만 지급해요.</Text>}
+    {failed && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>모의 결제에 실패했어요. 다시 시도할 수 있어요.</Text>}
+    <View style={styles.actions}>
+      <Button disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
+        label={!__DEV__ ? '판매 준비 중' : pending ? '결제 내역 확인' : failed ? '다시 모의 구매하기' : '모의 구매하기'}
+        onPress={() => pending ? setChecking(true) : open(product)} />
+    </View>
+    {(isReview || (pending && checking)) && <Modal transparent animationType="slide" onRequestClose={close}>
+      <View style={styles.overlay}>
+        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
+        <SafeAreaView edges={profileSheetEdges} accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.bg }]}>
+          <View style={[styles.handle, { backgroundColor: theme.line }]} />
+          <View style={styles.body}>
+            <Ionicons name={member ? 'chatbubbles-outline' : 'ticket-outline'} size={26} color={theme.mark} />
+            {pending ? <>
+              <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>모의 결제 결과 확인</Text>
+              <Text style={[TYPE.body, { color: theme.sub }]}>이전 구매의 스토어 응답을 선택해 보세요.</Text>
+              <View style={styles.actions}>
+                <Button variant="secondary" label="실패 응답" onPress={() => resolve('failed')} />
+                <Button label="승인 응답" onPress={() => resolve('paid')} />
+              </View>
+              <Pressable accessibilityRole="button" onPress={close} style={styles.wait}>
+                <Text style={[TYPE.action, { color: theme.sub }]}>아직 확인 중</Text>
+              </Pressable>
+            </> : <>
+              <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? '월 멤버십' : '일반 연결권 1장'}</Text>
+            <Text style={[TYPE.body, { color: theme.sub }]}>{member
+              ? '오늘부터 갈피와 자유롭게 대화하고 일반 연결권 3장과 특별 연결권 1장을 받아요.'
+              : '지금 내 연결권에 일반 연결권 한 장을 추가해요.'}</Text>
+            <Text style={[TYPE.supporting, { color: theme.sub }]}>미리보기용 구매예요. 실제 결제 금액은 0원이에요.</Text>
+            {member && days > 0 && <Text style={[TYPE.supporting, { color: theme.ink }]}>무료 체험이 {days}일 남았어요. 지금 시작하면 남은 체험 기간은 멤버십에 더해지지 않아요.</Text>}
+            <View style={styles.actions}>
+              <Button label="취소" variant="secondary" onPress={() => resolve('cancelled')} />
+              <Button label="모의 구매 확정" onPress={() => resolve('paid')} />
+            </View>
+            </>}
+          </View>
+        </SafeAreaView>
+      </View>
+    </Modal>}
+  </View>;
+}
+
+const styles = StyleSheet.create({
+  footer: { paddingHorizontal: SPACE.l, paddingTop: SPACE.s, paddingBottom: SPACE.m, gap: SPACE.s },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.34)' },
+  sheet: { alignSelf: 'center', width: '100%', maxWidth: 520, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  handle: { width: 34, height: 4, alignSelf: 'center', borderRadius: RADIUS.chip, marginTop: 10 },
+  body: { padding: SPACE.xl, gap: SPACE.m },
+  actions: { flexDirection: 'row', gap: SPACE.s },
+  wait: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+});
