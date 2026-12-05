@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { activityLine, editableProfile, emptyProfile, introductionFacts, letterDetails, profileIssues, reorderProfilePhotos, type SignupProfile } from './signup-profile';
+import { letterInfoSections } from './letter-profile-info';
+import { activityLine, editableProfile, emptyProfile, introductionFacts, letterDetails, profileDisclosure, profileIssues, reorderProfilePhotos, type SignupProfile } from './signup-profile';
 
 const complete: SignupProfile = {
   ...emptyProfile, photos: ['local-photo'], area: '서울 마포구', height: '170.5',
@@ -9,6 +10,25 @@ const complete: SignupProfile = {
 };
 
 describe('홈 진입 전 프로필', () => {
+  it('첫 편지에는 미저장 대표 사진과 직접 정한 소개용 이름만, 상호 공개 뒤에는 공개한 값만 투영한다', () => {
+    const draft = {
+      ...complete, photos: ['cover', 'second', 'third'], userName: '계정 표시명', email: 'private@example.org',
+      religion: { visible: false, value: '비공개 종교' }, meetingAreas: ['비공개 만남 지역'],
+      details: { school: { value: '비공개 학교', visible: false }, major: { value: '디자인', visible: true } },
+    };
+    const before = profileDisclosure(draft, 29);
+    expect(before.firstLetter).toEqual({ name: '', photoUri: 'cover' });
+    expect(before.sharedProfile).toMatchObject({ name: '', photoUri: 'cover', additionalPhotoUris: ['second', 'third'], age: 29,
+      allowedConditions: ['전공 · 디자인', '170.5cm'], badges: [] });
+    for (const hidden of [draft.userName, draft.email, draft.religion.value, draft.meetingAreas[0], draft.details.school.value, draft.mbti]) {
+      expect(JSON.stringify(before)).not.toContain(hidden);
+    }
+    const reordered = profileDisclosure({ ...draft, introductionName: ' 봄날 ', photos: reorderProfilePhotos(draft.photos, 2, 0) }, 29);
+    expect(reordered.firstLetter).toEqual({ name: '봄날', photoUri: 'third' });
+    expect(reordered.sharedProfile.additionalPhotoUris).toEqual(['cover', 'second']);
+    expect(draft.photos).toEqual(['cover', 'second', 'third']);
+    expect(profileDisclosure(emptyProfile, 29).firstLetter).toEqual({ name: '', photoUri: null });
+  });
   it('프로필 사진은 세 장까지 저장하고 놓은 위치를 기준으로 대표와 순서를 정한다', () => {
     const photos = ['a', 'b', 'c'];
     expect(profileIssues({ ...complete, photos })).toEqual([]);
@@ -80,6 +100,22 @@ describe('홈 진입 전 프로필', () => {
     expect(letterDetails(profile)).toEqual(['170.5cm']);
     expect(profileIssues({ ...profile, email: 'invalid', mbti: 'XXXX' })).toEqual(['이메일', 'MBTI']);
   });
+
+  it.each([[true, false], [false, true], [true, true], [false, false]])(
+    '계약 연봉(%s)과 연간 소득(%s)은 공개를 고른 항목만 기본 정보에 표시한다', (salaryVisible, incomeVisible) => {
+      const details = {
+        salary: { value: '5천만~6천만 원 (2026년 계약)', visible: salaryVisible },
+        annualIncome: { value: '2025년, 6천만~7천만 원', visible: incomeVisible },
+      };
+      const allowedConditions = letterDetails({ ...emptyProfile, details }, 'labeled');
+      const sections = letterInfoSections({ area: '', practical: [], allowedConditions });
+      const rows = [
+        ...(salaryVisible ? [{ label: '계약 연봉', value: details.salary.value }] : []),
+        ...(incomeVisible ? [{ label: '연간 소득', value: details.annualIncome.value }] : []),
+      ];
+      expect(sections).toEqual(rows.length ? [{ title: '기본 정보', rows }] : []);
+    },
+  );
 
   it('학력 구분은 항상 담고 학력 세부 항목은 각각 공개 여부를 따른다', () => {
     const profile = { ...complete, details: {

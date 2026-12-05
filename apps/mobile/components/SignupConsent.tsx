@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAppStore } from '../state/app-store';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS, SPACE, TYPE } from '../theme/tokens';
-import { signupDocuments } from '../domain/signup-documents';
+import { signupDocumentIds, signupDocuments, type SignupDocument } from '../domain/signup-documents';
 import { Text } from './AppText';
 import { Button, Header, Screen } from './ui';
 
@@ -15,17 +15,18 @@ type RowProps = {
 };
 
 function ConsentRow({ document, checked, onToggle }: RowProps) {
-  const label = signupDocuments[document].title;
+  const { title: label, required } = signupDocuments[document];
+  const kind = required ? '필수' : '선택';
   return (
     <View style={styles.item}>
       <View style={styles.row}>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel={`필수, ${label}`}
+        <Pressable accessibilityRole="checkbox" accessibilityLabel={`${kind}, ${label}`}
           aria-checked={checked} accessibilityState={{ checked }} onPress={onToggle} style={styles.choice}>
           <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? COLORS.mark : COLORS.sub} />
         </Pressable>
         <Link href={{ pathname: '/signup-documents/[document]', params: { document } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`${label} 상세 보기`} style={styles.details}>
-            <Text style={styles.label}>[필수] {label}</Text>
+            <Text style={styles.label}>[{kind}] {label}</Text>
             <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
           </Pressable>
         </Link>
@@ -35,17 +36,20 @@ function ConsentRow({ document, checked, onToggle }: RowProps) {
 }
 
 type SignupConsentProps = {
-  terms: boolean;
-  privacy: boolean;
-  toggleTerms: () => void;
-  togglePrivacy: () => void;
   onBack: () => void;
   onContinue: () => void;
+  identityCancelled?: boolean;
 };
 
-export function SignupConsent({ terms, privacy, toggleTerms, togglePrivacy, onBack, onContinue }: SignupConsentProps) {
+export function SignupConsent({ onBack, onContinue, identityCancelled = false }: SignupConsentProps) {
   // 상세 문안은 검토 중이다. 미리보기의 체크를 서버의 민감정보 처리 동의로 기록하지 않는다.
-  const [sensitive, setSensitive] = useState(false);
+  const [selected, setSelected] = useState<SignupDocument[]>([]);
+  const all = selected.length === signupDocumentIds.length;
+  const requiredAgreed = signupDocumentIds.every(id => !signupDocuments[id].required || selected.includes(id));
+  const aggregate = all || (selected.length > 0 ? 'mixed' : false);
+  function toggle(id: SignupDocument) {
+    setSelected(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]);
+  }
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
@@ -53,13 +57,24 @@ export function SignupConsent({ terms, privacy, toggleTerms, togglePrivacy, onBa
         <ScrollView contentContainerStyle={styles.body}>
           <Text accessibilityRole="header" style={styles.title}>{'가입에 필요한 약관을\n확인해 주세요'}</Text>
           <Text style={styles.intro}>동의 후 본인인증으로 성인 여부를 확인해요.</Text>
-          <ConsentRow document="terms" checked={terms} onToggle={toggleTerms} />
-          <ConsentRow document="privacy" checked={privacy} onToggle={togglePrivacy} />
-          <ConsentRow document="sensitive" checked={sensitive} onToggle={() => setSensitive(value => !value)} />
+          <Pressable accessibilityRole="checkbox" accessibilityLabel="모두 동의, 선택 항목 포함"
+            aria-checked={aggregate} accessibilityState={{ checked: aggregate }}
+            onPress={() => setSelected(all ? [] : signupDocumentIds)} style={styles.all}>
+            <View style={styles.choice}>
+              <Ionicons name={all ? 'checkbox' : selected.length ? 'remove-circle-outline' : 'square-outline'}
+                size={22} color={selected.length ? COLORS.mark : COLORS.sub} />
+            </View>
+            <Text style={styles.allTitle}>모두 동의</Text>
+            <Text style={styles.hint}>선택 항목 포함</Text>
+          </Pressable>
+          {signupDocumentIds.map(id => (
+            <ConsentRow key={id} document={id} checked={selected.includes(id)} onToggle={() => toggle(id)} />
+          ))}
         </ScrollView>
+        {identityCancelled && <Text style={styles.cancelHint} accessibilityLiveRegion="polite">본인인증을 취소했어요. 체크한 약관은 그대로예요.</Text>}
         <View style={styles.footer}>
-          <Button label="본인인증으로 계속" disabled={!terms || !privacy || !sensitive} onPress={() => {
-            useAppStore.getState().confirmChatConsent();
+          <Button label={identityCancelled ? '본인인증 다시 시작' : '본인인증으로 계속'} disabled={!requiredAgreed} onPress={() => {
+            useAppStore.getState().confirmSignupConsent(selected.includes('advertising'));
             onContinue();
           }} />
         </View>
@@ -73,10 +88,14 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingTop: 40, paddingBottom: SPACE.xl },
   title: { ...TYPE.hero, color: COLORS.ink },
   intro: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s, marginBottom: 32 },
+  all: { flexDirection: 'row', alignItems: 'center', minHeight: 56, backgroundColor: COLORS.fill, borderRadius: 12, marginBottom: SPACE.s },
+  allTitle: { ...TYPE.label, color: COLORS.ink },
+  hint: { ...TYPE.caption, color: COLORS.sub, marginLeft: SPACE.s },
   item: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   row: { flexDirection: 'row', minHeight: 56 },
   choice: { width: 44, alignItems: 'center', justifyContent: 'center' },
   label: { ...TYPE.label, flex: 1, color: COLORS.ink },
   details: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: SPACE.s, gap: SPACE.s },
   footer: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
+  cancelHint: { ...TYPE.supporting, color: COLORS.sub, paddingHorizontal: SPACE.xl, paddingTop: SPACE.s },
 });

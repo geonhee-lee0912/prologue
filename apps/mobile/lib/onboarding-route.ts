@@ -1,22 +1,34 @@
-/**
- * 온보딩 nextStep → expo-router 경로 매핑.
- *
- * 2026-09 컨셉 재설정으로 기존 온보딩 단계(나이 확인, 관계 설문, 매너 서약,
- * 싱글 서약, 조건표형 프로필)는 폐기됐다. 새 온보딩은 동의 3종 분리 수집 →
- * 기본 정보 → AI 인터뷰이며 아직 구현 전이다.
- *
- * 화면 흐름 설계 2장(A 진입) 참조.
- */
-import type { OnboardingStep } from './api';
+import { ApiError, sessionReadFailure, type OnboardingStatus, type OnboardingStep } from './api';
 
-export function routeForStep(step: OnboardingStep): string {
-  switch (step) {
-    case 'identity_verification':
-      return '/a03-login';
-    case 'completed':
-      return '/friends';
-    default:
-      // 새 온보딩 화면이 서기 전까지는 루트로 보낸다
-      return '/friends';
+type PendingStep = Exclude<OnboardingStep, 'completed'>;
+export const stepLabels: Record<PendingStep, string> = {
+  identity_verification: '본인인증', face_verification: '얼굴 인증', age_check: '나이 확인',
+  relationship_survey: '관계 설문', manner_pledge: '매너 서약', single_pledge: '싱글 서약', profile_intro: '내 소개',
+};
+
+export function routeForStep(step: 'completed', returnTo?: string): '/friends' | '/my/j03-verifications';
+export function routeForStep(step: PendingStep, returnTo?: string): '/my/j03-verifications?entry=onboarding' | null;
+export function routeForStep(step: OnboardingStep, returnTo?: string) {
+  if (step === 'completed') return returnTo === 'verification' ? '/my/j03-verifications' : '/friends';
+  if (['identity_verification', 'face_verification', 'age_check'].includes(step)) return '/my/j03-verifications?entry=onboarding';
+  return null;
+}
+
+export type SessionEntry =
+  | { kind: 'ready'; destination: '/friends' | '/my/j03-verifications' }
+  | { kind: 'pending'; step: PendingStep }
+  | { kind: 'guest' | 'expired' | 'denied' | 'error' };
+
+export async function readSessionEntry(readToken: () => Promise<string | null>,
+  fetchStatus: (token: string) => Promise<Pick<OnboardingStatus, 'nextStep'>>, returnTo?: string): Promise<SessionEntry> {
+  try {
+    const token = await readToken();
+    if (!token) return { kind: 'guest' };
+    const step = (await fetchStatus(token))?.nextStep;
+    if (step === 'completed') return { kind: 'ready', destination: routeForStep(step, returnTo) };
+    if (typeof step === 'string' && Object.hasOwn(stepLabels, step)) return { kind: 'pending', step };
+    return { kind: 'error' };
+  } catch (error) {
+    return { kind: error instanceof ApiError && error.status === 403 ? 'denied' : sessionReadFailure(error) };
   }
 }

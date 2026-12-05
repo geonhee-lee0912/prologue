@@ -9,7 +9,7 @@ export default function SignupDocumentScreen() {
   const router = useRouter();
   const { document } = useLocalSearchParams<{ document: string }>();
   const consentPage = { pathname: '/a03-login', params: { mode: 'signup' } } as const;
-  if (document !== 'terms' && document !== 'privacy' && document !== 'sensitive') return <Redirect href={consentPage} />;
+  if (document !== 'terms' && document !== 'privacy' && document !== 'sensitive' && document !== 'advertising') return <Redirect href={consentPage} />;
   const goBack = () => router.canGoBack() ? router.back() : router.replace(consentPage);
   const { title, summary } = signupDocuments[document];
 

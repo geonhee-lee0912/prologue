@@ -6,7 +6,7 @@ it('종교 저장은 확정한 선택 동의가 있어야 하고 편지에는 �
   const state = useAppStore.getState;
   state().loadScenario('firstRun');
   const profile = { ...emptyProfile, religion: { value: '불교', visible: true } };
-  state().confirmChatConsent();
+  state().confirmSignupConsent(false);
   state().saveSignupProfile(profile);
   expect(state().signupProfile?.religion).toBeNull();
   state().saveSignupProfile(profile, '불교');

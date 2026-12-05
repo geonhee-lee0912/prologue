@@ -46,6 +46,8 @@ export type Detail = { value: string; visible: boolean };
 
 export interface SignupProfile {
   photos: string[];
+  /** 직접 고른 소개용 이름. 본인 인증이나 계정에서 가져오지 않는다. */
+  introductionName?: string;
   selfIntroduction?: string;
   area: string;
   email: string;
@@ -110,6 +112,10 @@ function adultAge(value: string) {
   return /^\d{2,3}$/.test(value) && Number(value) >= 19;
 }
 
+export function validAgeRange(p: Pick<SignupProfile, 'anyAge' | 'minAge' | 'maxAge'>) {
+  return p.anyAge || (!p.minAge && !p.maxAge) || (adultAge(p.minAge) && adultAge(p.maxAge) && Number(p.minAge) <= Number(p.maxAge));
+}
+
 export const introductionLimit = 300;
 
 export function profileIssues(p: SignupProfile): string[] {
@@ -131,11 +137,11 @@ export function profileIssues(p: SignupProfile): string[] {
   if (marriage && marriage !== '미혼' && !p.children) issues.push('자녀 여부');
   if (p.children === '있음' && !p.livesWithChildren) issues.push('자녀 동거 여부');
   if (p.children === '있음' && !p.raisesChildren) issues.push('직접 양육 여부');
-  if (!p.anyAge && (p.minAge || p.maxAge) && !(adultAge(p.minAge) && adultAge(p.maxAge) && Number(p.minAge) <= Number(p.maxAge))) issues.push('상대 연령 범위');
+  if (!validAgeRange(p)) issues.push('상대 연령 범위');
   return issues;
 }
 
-export function letterDetails(p: SignupProfile): string[] {
+export function letterDetails(p: SignupProfile, format: 'text' | 'labeled' = 'text'): string[] {
   const details = (Object.keys(detailLabels) as DetailKey[]).flatMap(key => {
     const item = p.details[key];
     const value = item?.value.trim();
@@ -145,6 +151,28 @@ export function letterDetails(p: SignupProfile): string[] {
   if (p.politicalView?.visible && p.politicalView.value.trim()) {
     details.push('정치 성향 · ' + p.politicalView.value.trim());
   }
-  if (p.showHobbies) details.push(...p.hobbies, p.hobbyNote.trim());
-  return [...details, ...p.activities.filter(item => item.visible).map(item => item.value.trim())].filter(Boolean);
+  const addValues = (label: string, values: string[]) => {
+    for (const value of values.map(text => text.trim()).filter(Boolean)) {
+      details.push(format === 'labeled' ? label + ' · ' + value : value);
+    }
+  };
+  if (p.showHobbies) addValues('취미', [...p.hobbies, p.hobbyNote]);
+  addValues('추가 활동', p.activities.filter(item => item.visible).map(item => item.value));
+  return details;
+}
+
+/** 공개 단계를 나눈다. 작성 중인 계정 정보·상대 조건 등은 결과에 복사하지 않는다. */
+export function profileDisclosure(draft: SignupProfile, age: number) {
+  const name = draft.introductionName?.trim() ?? '';
+  const photos = draft.photos.filter(Boolean).slice(0, profilePhotoLimit);
+  const photoUri = photos[0] ?? null;
+  return {
+    firstLetter: { name, photoUri },
+    sharedProfile: {
+      name, photoUri, additionalPhotoUris: photos.slice(1), age, area: draft.area.trim(),
+      selfIntroduction: draft.selfIntroduction?.trim() ?? '',
+      practical: [activityLine(draft), ...introductionFacts(draft)].filter(Boolean),
+      allowedConditions: letterDetails(draft, 'labeled'), badges: [],
+    },
+  };
 }
