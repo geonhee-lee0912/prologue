@@ -55,17 +55,20 @@ describe('mock 시나리오', () => {
       expect(letter.candidates[0].introductionReason).not.toContain(story);
     }
   });
-  it('체험이 끝나도 무료 편지를 받고, 열린 편지가 있거나 당일 상한에 도달하면 더 받지 않는다', () => {
-    const base = SCENARIOS.trialEnded(now);
-    const first = { ...base, ...nextPreviewLetter(base, now, false) };
+  it('체험이 끝나도 무료 편지를 받고, 열린 편지가 있거나 하루·주 상한에 도달하면 더 받지 않는다', () => {
+    const at = (day: number) => new Date(2026, 9, day, 9, 0); // 10월 12일이 월요일
+    const base = SCENARIOS.trialEnded(at(12));
+    const first = { ...base, ...nextPreviewLetter(base, at(12), false) };
     expect(first.letters).toHaveLength(1);
-    expect(nextPreviewLetter(first, now, false)).toBeUndefined();
+    expect(nextPreviewLetter(first, at(12), false)).toBeUndefined();
     const closed = { ...first, letters: first.letters.map(l => ({ ...l, status: 'passed' as const })) };
-    const second = nextPreviewLetter(closed, now, false);
+    expect(nextPreviewLetter(closed, at(12), false)).toBeUndefined();
+    const second = nextPreviewLetter(closed, at(13), false);
     expect(second?.letters?.[1].chosenCandidateId).not.toBe(first.letters[0].chosenCandidateId);
-    const atLimit = { ...closed, letters: Array.from({ length: 2 }, (_, i) => ({ ...closed.letters[0], id: 'past-' + i })) };
-    expect(nextPreviewLetter(atLimit, now, false)).toBeUndefined();
-    expect(nextPreviewLetter(atLimit, now, true)?.letters).toHaveLength(3);
+    const weekFull = { ...closed, letters: [12, 13].map(day => ({ ...closed.letters[0], id: 'past-' + day, sentAt: at(day).toISOString() })) };
+    expect(nextPreviewLetter(weekFull, at(14), false)).toBeUndefined();
+    expect(nextPreviewLetter(weekFull, at(14), true)?.letters).toHaveLength(3);
+    expect(nextPreviewLetter(weekFull, at(19), false)?.letters).toHaveLength(3);
   });
   it('상대가 연결을 끝낸 뒤 내 홈에는 지난 대화와 취소된 약속 기록만 남는다', () => {
     const state = partnerEndedPreview(now);

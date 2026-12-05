@@ -20,10 +20,10 @@ export default function MembershipDetails() {
   const [managingGrace, setManagingGrace] = useState(false);
   const setRenewal = useAppStore(s => s.setShopRenewal);
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/shop');
-  const caps = POLICY.introduction.dailyCapByPlan;
+  const caps = POLICY.introduction.weeklyCapByPlan;
   const rows = [
     ['갈피와 자유 대화', '체험 기간에', '구독 기간 내내'],
-    ['다음 소개 받기', `하루 최대 ${caps.free}명`, `하루 최대 ${caps.member}명`],
+    ['소개 편지', `주 최대 ${caps.free}통`, `주 최대 ${caps.member}통`],
     ['연결권', '개별 구매', '매달 포함'],
   ];
   return (

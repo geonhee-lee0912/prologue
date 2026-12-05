@@ -29,10 +29,12 @@ export const POLICY = {
    * 후보 품질이 임계 미만이면 소개하지 않는다.
    */
   introduction: {
-    /** 하루 상한. 실측 후 확정(TBD). 상한은 되고 "매일 N명" 약속은 안 된다 */
-    dailyCap: null,
-    /** 실제 전달된 인원 상한이며 요청 횟수나 보장 수량이 아니다. */
-    dailyCapByPlan: { free: 2, member: 3 },
+    /**
+     * 편지 상한 (컨셉 v2 3.2). 실제 도착한 편지 수의 상한이며 요청 횟수나 보장 수량이 아니다.
+     * 하루는 누구나 1통, 주(월요일 시작)는 무료 2통·구독 3통. "매일 N명" 약속은 안 된다
+     */
+    dailyCap: 1,
+    weeklyCapByPlan: { free: 2, member: 3 },
     /** 품질 임계값. 실측 전까지 미확정이므로 런타임에서 별도 주입한다. */
     minQualityThreshold: null,
     /** 넘긴 상대를 다시 소개하지 않는 기간 (일) */
@@ -41,8 +43,8 @@ export const POLICY = {
     llmCandidateLimit: 5,
     /** 한 번에 한 통 — 지금 편지에 답하기 전엔 다음 편지가 오지 않는다 (앱 IA 4.1) */
     oneAtATime: true,
-    /** 편지 만료 (일). 만료되면 닫히고 다음 편지를 받을 수 있다 */
-    letterExpiryDays: 7,
+    /** 편지 기한 (시간). 누구에게나 같다. 만료되면 닫히고 다음 편지를 받을 수 있다 (컨셉 v2 3.3) */
+    letterExpiryHours: 72,
     /** 기준을 넘는 후보가 둘이면 이야기 한 줄로 하나를 고른다 */
     maxStoryChoices: 2,
   } as const,
@@ -110,7 +112,7 @@ export const POLICY = {
   credit: {
     chargeOn: 'conversationEstablished',
     firstGreetingHours: 48,
-    firstReplyHours: 72,
+    firstReplyHours: 48,
     membershipRegularTickets: 3,
     membershipSpecialTickets: 1,
     membershipCarryOverMonths: 1,

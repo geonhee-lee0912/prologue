@@ -3,10 +3,10 @@
  *
  * - 후보가 둘이면 이야기 한 줄로 하나를 고른다. 고른 쪽만 열린다
  * - 한 번에 한 통. 지금 편지에 답하기 전엔 다음 편지가 오지 않는다
- * - 7일 뒤 만료. 넘기거나 만료되면 사진까지 닫힌다
+ * - 72시간 뒤 만료. 넘기거나 만료되면 사진까지 닫힌다
  */
 import { POLICY } from '@prologue/shared/policy';
-import { addDays, untilLabel } from './time';
+import { untilLabel } from './time';
 import { ticketIsAvailable, ticketStatus } from './ticket-wallet';
 import type { AppState, Connection, Letter, LetterProfile, LetterStatus, StoryCandidate } from './types';
 
@@ -31,7 +31,7 @@ export function createLetter(args: {
     chosenCandidateId: single ? candidates[0].id : null,
     status: single ? 'open' : 'choosing',
     sentAt: sentAt.toISOString(),
-    expiresAt: addDays(sentAt, POLICY.introduction.letterExpiryDays).toISOString(),
+    expiresAt: new Date(sentAt.getTime() + POLICY.introduction.letterExpiryHours * 3_600_000).toISOString(),
   };
 }
 

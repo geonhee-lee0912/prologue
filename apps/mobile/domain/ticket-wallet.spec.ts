@@ -23,10 +23,10 @@ describe('연결권 예약·정산', () => {
     expect(connectionTicketOutcome(room(), after(47)).stage).toBe('firstGreeting');
     expect(connectionTicketOutcome(room([message('system', 1), message('me', 48)]), after(48))).toEqual({ stage: 'noGreeting', status: 'used' });
   });
-  it('먼저 인사한 사람만 72시간 뒤 복원, 이전 만료일 이후에는 사용 불가', () => {
-    const sent = room([message('me', 1), message('them', 75)]);
-    expect(connectionTicketOutcome(sent, after(72)).stage).toBe('firstReply');
-    expect(ticketStatus(ticket, [letter], [sent], after(74))).toBe('restored');
+  it('먼저 인사한 사람만 첫 답장 기한(48시간) 뒤 복원, 이전 만료일 이후에는 사용 불가', () => {
+    const sent = room([message('me', 1), message('them', 51)]);
+    expect(connectionTicketOutcome(sent, after(48)).stage).toBe('firstReply');
+    expect(ticketStatus(ticket, [letter], [sent], after(50))).toBe('restored');
     expect(ticketStatus(ticket, [letter], [sent], after(98))).toBe('restoredExpired');
     expect(connectionTicketOutcome(room([message('them', 1)]), after(74)).status).toBe('used');
   });

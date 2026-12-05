@@ -24,9 +24,19 @@ export function savedCriteria(state: {
     ? { ...original, meetingAreas: confirmed.areas } : original;
 }
 
+/** 이번 주 월요일 0시 (기기 시간대) */
+function weekStart(now: Date): number {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return start.getTime();
+}
+
+/** 오늘 더 받을 수 있는 편지 수 — 하루 상한과 주 상한 중 작은 쪽 (컨셉 v2 3.2). 편지 한 통은 후보 수와 관계없이 한 통이다 */
 export function remainingIntroductions(letters: Letter[], now: Date, member: boolean): number {
   const today = localDateKey(now);
-  const delivered = letters.reduce((count, letter) => localDateKey(new Date(letter.sentAt)) === today
-    ? count + letter.candidates.length : count, 0);
-  return Math.max(0, POLICY.introduction.dailyCapByPlan[member ? 'member' : 'free'] - delivered);
+  const fromWeek = weekStart(now);
+  const sentToday = letters.filter(letter => localDateKey(new Date(letter.sentAt)) === today).length;
+  const sentThisWeek = letters.filter(letter => Date.parse(letter.sentAt) >= fromWeek).length;
+  const { dailyCap, weeklyCapByPlan } = POLICY.introduction;
+  return Math.max(0, Math.min(dailyCap - sentToday, weeklyCapByPlan[member ? 'member' : 'free'] - sentThisWeek));
 }

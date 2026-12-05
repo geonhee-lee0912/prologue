@@ -12,8 +12,8 @@ import {
 } from './time';
 
 describe('정책 상수', () => {
-  it('편지는 7일 동안 열려 있다', () => {
-    expect(POLICY.introduction.letterExpiryDays).toBe(7);
+  it('편지는 72시간 동안 열려 있다', () => {
+    expect(POLICY.introduction.letterExpiryHours).toBe(72);
   });
 });
 

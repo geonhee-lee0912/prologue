@@ -12,7 +12,7 @@ it('요청·중복 클릭·취소는 당일 횟수를 쓰지 않고, 이전 요�
   expect(store().requestNextIntroduction()).toBe(true);
   const abandoned = store().introductionRequest!.id;
   expect(store().requestNextIntroduction()).toBe(false);
-  expect(remaining()).toBe(2);
+  expect(remaining()).toBe(1);
   store().cancelIntroductionRequest();
   expect(store().requestNextIntroduction()).toBe(true);
   const active = store().introductionRequest!.id;
@@ -23,11 +23,11 @@ it('요청·중복 클릭·취소는 당일 횟수를 쓰지 않고, 이전 요�
   store().cancelIntroductionRequest();
   expect(store().introductionRequest).toBeNull();
   expect(store().letters).toHaveLength(1);
-  expect(remaining()).toBe(1);
+  expect(remaining()).toBe(0);
   expect(store().requestNextIntroduction()).toBe(false);
 });
 
-it('23시대에 요청해도 실제 도착한 날에 계산하고 구독 상태마다 같은 편지를 센다', () => {
+it('23시대에 요청해도 실제 도착한 날에 계산하고, 하루 1통은 구독 여부와 관계없다', () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 29, 23, 59));
   store().loadScenario('trialEnded');
@@ -37,9 +37,11 @@ it('23시대에 요청해도 실제 도착한 날에 계산하고 구독 상태�
   store().deliverRequestedIntroduction(request.id);
   const [letter] = store().letters;
   expect(new Date(letter.sentAt).getDate()).toBe(30);
-  expect(remaining()).toBe(1);
+  expect(remaining()).toBe(0);
   useAppStore.setState({ galpiChatAccess: 'member' });
-  expect(remaining()).toBe(2);
+  expect(remaining()).toBe(0);
+  vi.setSystemTime(new Date(2026, 11, 1, 9, 0));
+  expect(remaining()).toBe(1);
 });
 
 it('쉬기 전 대기 요청을 중단하고, 이미 받은 편지는 원래 기한과 응답을 유지한다', () => {
@@ -68,7 +70,7 @@ it('체험 종료 후에도 확인한 기준을 바꿔 보류 중인 다음 소�
   const request = store().introductionRequest!;
   store().deliverRequestedIntroduction(request.id);
   expect(store().introductionRequest).toEqual(request);
-  expect(remaining()).toBe(2);
+  expect(remaining()).toBe(1);
   store().saveIntroductionCriteria({ ...savedCriteria(store()), minAge: '33', maxAge: '35' });
   store().saveSignupProfile({ ...emptyProfile, area: '서울 중구' });
   expect(store().signupProfile).toMatchObject({ area: '서울 중구', minAge: '33', meetingAreas: ['서울 성동구'] });

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { useAppStore } from '../state/app-store';
 import { nextPreviewLetter, SCENARIOS } from '../mock/scenarios';
 import { LETTER_TASTE_EXAMPLE, LETTER_TASTE_PREVIEW_REPLY, correctedLetterTaste, editableTasteReason, firstMeetingPreference } from './letter-taste';
@@ -9,7 +9,7 @@ import type { AppState, Meeting } from './types';
 
 const now = new Date(2026, 10, 29, 12);
 const store = useAppStore.getState;
-afterEach(() => store().loadScenario('firstRun'));
+afterEach(() => { vi.useRealTimers(); store().loadScenario('firstRun'); });
 
 it('체험 뒤에도 직접 저장한 취향만 기억하고 공개 동의·답·연결권·자유 대화 초안을 보존한다', () => {
   store().loadScenario('letterOne');
@@ -98,12 +98,15 @@ it('저장된 취향의 예시 후보가 필수 나이 기준 밖이면 다른 �
 
 it('첫 소개 준비에서 자동 도착한 편지로 시작해도 같은 전달 규칙을 따른다', () => {
   const receiveNext = (corrected: boolean) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
     store().loadScenario('firstIntroReady');
     store().deliverRequestedIntroduction(store().introductionRequest!.id);
     const first = store().letters[0];
     expect(first.candidates[0].introductionReason?.split('\n\n')).toHaveLength(3);
     if (corrected) expect(store().saveLetterTaste(first.id, LETTER_TASTE_PREVIEW_REPLY)).toBe(true);
     store().answerLetter(first.id, 'pass');
+    vi.setSystemTime(addDays(now, 1)); // 편지는 하루 1통
     expect(store().requestNextIntroduction()).toBe(true);
     const request = store().introductionRequest!;
     store().deliverRequestedIntroduction(request.id);

@@ -114,8 +114,8 @@ describe('편지 만들기', () => {
     ).toThrow();
   });
 
-  it('만료는 보낸 때로부터 정확히 7일', () => {
-    expect(new Date(one().expiresAt).getTime() - sentAt.getTime()).toBe(7 * 24 * 60 * 60 * 1000);
+  it('만료는 보낸 때로부터 정확히 72시간', () => {
+    expect(new Date(one().expiresAt).getTime() - sentAt.getTime()).toBe(72 * 60 * 60 * 1000);
   });
 });
 
@@ -128,7 +128,7 @@ describe('만료', () => {
   });
 
   it('기한 표기는 날짜, 요일, 닫히는 시각', () => {
-    expect(expiryLabel(one())).toBe('10월 17일 토요일 오전 10시까지 열려 있어요');
+    expect(expiryLabel(one())).toBe('10월 13일 화요일 오전 10시까지 열려 있어요');
   });
 
   it('만료되면 답을 기다리는 편지가 아니고, 닫힌다', () => {
