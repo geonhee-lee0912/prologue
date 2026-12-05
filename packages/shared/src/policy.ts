@@ -31,6 +31,8 @@ export const POLICY = {
   introduction: {
     /** 하루 상한. 실측 후 확정(TBD). 상한은 되고 "매일 N명" 약속은 안 된다 */
     dailyCap: null,
+    /** 실제 전달된 인원 상한이며 요청 횟수나 보장 수량이 아니다. */
+    dailyCapByPlan: { free: 2, member: 3 },
     /** 품질 임계값. 실측 전까지 미확정이므로 런타임에서 별도 주입한다. */
     minQualityThreshold: null,
     /** 넘긴 상대를 다시 소개하지 않는 기간 (일) */
@@ -101,12 +103,17 @@ export const POLICY = {
   /**
    * 연결권 — 하드룰 4
    *
-   * 차감은 "양쪽 수락 후 앱 내 대화가 성립한 시점"에만.
+   * 양쪽 수락 후 대화가 성립하면 예약한 권을 차감한다. 첫인사·답장 기한 및 자진 종료에는 별도 정산 규칙을 적용한다.
    * 좋아요·사진 공개·대화방 개설·매칭 자체에는 과금하지 않는다.
    * 만남도 과금 대상이 아니다 (돈을 걸면 사용자가 만남을 숨겨 학습 루프가 죽는다).
    */
   credit: {
     chargeOn: 'conversationEstablished',
+    firstGreetingHours: 48,
+    firstReplyHours: 72,
+    membershipRegularTickets: 3,
+    membershipSpecialTickets: 1,
+    membershipCarryOverMonths: 1,
     /** 양쪽이 각각 이 턴 수 이상 주고받아야 대화 성립으로 본다. 실측 후 확정. */
     turnsRequiredEachSide: 2,
     /** 미사용 연결권 이월 상한 */
