@@ -8,6 +8,12 @@
       "port": 8081
     },
     {
+      "name": "mobile-web-offline",
+      "runtimeExecutable": "corepack",
+      "runtimeArgs": ["pnpm", "--filter", "mobile", "exec", "expo", "start", "--web", "--offline"],
+      "port": 8081
+    },
+    {
       "name": "device-frame",
       "runtimeExecutable": "node",
       "runtimeArgs": ["scripts/device-frame.mjs"],
