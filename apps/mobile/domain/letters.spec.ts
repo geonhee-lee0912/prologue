@@ -12,9 +12,11 @@ import {
   isExpired,
   isLetterClosed,
   letterCardView,
+  letterStampPhoto,
   passLetter,
   pinnedLetter,
   revealedProfile,
+  withdrawSharing,
 } from './letters';
 import { addDays } from './time';
 import type { Letter } from './types';
@@ -39,6 +41,49 @@ const one = () =>
   });
 const shared = (letter: Letter) => consentToShare(consentToShare(letter, 'me', sentAt), 'other', sentAt);
 const deadline = (l: Letter) => new Date(l.expiresAt);
+
+describe('소개 편지의 사진 우표', () => {
+  const makeLetter = () => createLetter({
+    id: 'stamp-example', sentAt, candidates: two().candidates,
+    profiles: {
+      a: profile('민준', { photoUri: 'main-a', additionalPhotoUris: ['extra-a'] }),
+      b: profile('도윤', { photoUri: 'main-b', additionalPhotoUris: ['extra-b'] }),
+    },
+  });
+
+  it('후보를 고른 뒤 대표 사진만 볼 수 있고 공개 대기 중에도 같은 사진을 쓴다', () => {
+    const letter = makeLetter();
+    expect(letterStampPhoto(letter, sentAt)).toBeNull();
+    const selected = chooseCandidate(letter, 'b');
+    for (const state of [selected, consentToShare(selected, 'me', sentAt)]) {
+      expect(letterStampPhoto(state, sentAt)).toBe('main-b');
+      expect(revealedProfile(state)).toBeNull();
+    }
+  });
+
+  it('종료·만료·넘김 또는 대표 사진이 없는 편지는 확대할 사진이 없다', () => {
+    const selected = chooseCandidate(makeLetter(), 'a');
+    expect(letterStampPhoto(selected, sentAt, true)).toBeNull();
+    expect(letterStampPhoto(selected, deadline(selected))).toBeNull();
+    expect(letterStampPhoto(passLetter(selected), sentAt)).toBeNull();
+    expect(letterStampPhoto(one(), sentAt)).toBeNull();
+  });
+});
+
+describe('공개 동의 대기 중 소개 그만두기', () => {
+  const waiting = consentToShare(one(), 'me', sentAt);
+  it('편지가 닫히면 뒤늦은 상대 동의로 열리지 않는다', () => {
+    const closed = withdrawSharing(waiting, sentAt);
+    expect(isLetterClosed(closed, sentAt)).toBe(true);
+    expect(consentToShare(closed, 'other', sentAt)).toBe(closed);
+    expect(revealedProfile(closed)).toBeNull();
+  });
+  it('상대 동의 또는 기한 만료가 먼저면 대기 중 철회를 적용하지 않는다', () => {
+    const sharedLetter = consentToShare(waiting, 'other', sentAt);
+    expect(withdrawSharing(sharedLetter, sentAt)).toBe(sharedLetter);
+    expect(withdrawSharing(waiting, deadline(waiting))).toBe(waiting);
+  });
+});
 
 describe('편지 만들기', () => {
   it('후보가 둘이면 고르는 단계에서 시작한다', () => {
@@ -138,18 +183,18 @@ describe('대화방의 편지 카드', () => {
   const line = (text: string) => ({ kind: 'line', text });
   const card = (text: string) => ({ kind: 'card', text, openable: true });
 
-  it('넘긴 편지는 기한 안이어도 "넘긴 편지" 한 줄', () => {
-    expect(letterCardView(passLetter(one()), sentAt, false)).toEqual(line('넘긴 편지'));
+  it('내가 넘긴 편지는 직접 넘긴 상태로 표시한다', () => {
+    expect(letterCardView(passLetter(one()), sentAt, false)).toEqual(line('내가 이번 소개를 넘겼어요.'));
   });
 
-  it('만료된 편지는 "닫힌 편지" 한 줄', () => {
-    expect(letterCardView({ ...one(), status: 'expired' }, sentAt, false)).toEqual(line('닫힌 편지'));
+  it('만료된 편지는 응답 기한이 지난 상태를 알린다', () => {
+    expect(letterCardView({ ...one(), status: 'expired' }, sentAt, false)).toEqual(line('응답 기한이 지나 이번 소개가 끝났어요.'));
   });
 
   it('수락했다가 기한이 지난 편지도 "닫힌 편지" — 넘겼다고 하지 않는다', () => {
     const l = acceptLetter(shared(one()));
-    expect(letterCardView(l, deadline(l), false)).toEqual(line('닫힌 편지'));
-    expect(letterCardView(applyExpiry([l], deadline(l))[0], deadline(l), false)).toEqual(line('닫힌 편지'));
+    expect(letterCardView(l, deadline(l), false)).toEqual(line('응답 기한이 지나 이번 소개가 끝났어요.'));
+    expect(letterCardView(applyExpiry([l], deadline(l))[0], deadline(l), false)).toEqual(line('응답 기한이 지나 이번 소개가 끝났어요.'));
   });
 
   it.each([
@@ -157,7 +202,7 @@ describe('대화방의 편지 카드', () => {
     ['열린', one],
   ] as [string, () => Letter][])('%s 편지도 기한이 지나면 "닫힌 편지"', (_name, make) => {
     const l = make();
-    expect(letterCardView(l, deadline(l), false)).toEqual(line('닫힌 편지'));
+    expect(letterCardView(l, deadline(l), false)).toEqual(line('응답 기한이 지나 이번 소개가 끝났어요.'));
   });
 
   it('기한 안의 편지는 상태를 말하는 카드', () => {
@@ -166,11 +211,12 @@ describe('대화방의 편지 카드', () => {
     expect(letterCardView(acceptLetter(shared(one())), sentAt, false)).toEqual(card('상대분의 답을 기다리는 중이에요'));
   });
 
-  it('연결된 편지는 기한이 지나도 카드, 연결이 끝나면 "지난 대화예요"', () => {
+  it('연결된 편지는 기한이 지나도 열리고, 연결이 끝나면 카드와 편지 본문이 모두 닫힌다', () => {
     const l: Letter = { ...one(), status: 'connected' };
     const later = addDays(deadline(l), 30);
     expect(letterCardView(l, later, false)).toEqual(card('서로 이야기 나눠 보기로 했어요'));
-    expect(letterCardView(l, later, true)).toEqual(card('지난 대화예요'));
+    expect(letterCardView(l, later, true)).toEqual(line('닫힌 편지'));
+    expect(isLetterClosed(l, later, true)).toBe(true);
   });
 });
 
