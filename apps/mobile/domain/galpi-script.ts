@@ -7,8 +7,8 @@ import { POLICY } from '@prologue/shared/policy';
 import type { AppState, Chapter, GalpiMessage } from './types';
 
 export const INTERVIEW_QUESTIONS: readonly string[] = [
-  '가볍게 시작해 볼까요? 요즘 퇴근하고 나면 주로 뭐 해요?',
-  '그 시간이 좋은 이유가 뭐예요?',
+  '요즘 하루를 마치면 주로 뭐 하세요? 다른 얘기가 먼저 떠오르면 그 얘기부터 들려주세요.',
+  '그 얘기, 조금 더 들려주실래요?',
   '주말에는 주로 어떻게 보내요?',
   '최근에 웃었던 일 하나만 들려줄래요?',
   '가까운 친구들은 당신을 어떤 사람이라고 말해요?',
@@ -52,16 +52,13 @@ export interface ScriptResult {
 export function firstMeetingMessages(ctx: ScriptContext): GalpiMessage[] {
   const at = ctx.now.toISOString();
   return [
-    { id: ctx.newId(), kind: 'emoticon', from: 'galpi', expression: 'wave', at },
-    { id: ctx.newId(), kind: 'text', from: 'galpi', text: '안녕하세요, 갈피예요. 이 서고의 기록 인형이에요.', at },
     {
       id: ctx.newId(),
       kind: 'text',
       from: 'galpi',
-      text: '여기서 들려주시는 이야기는 소개를 위해서만 써요. 다른 사용자에게는 보여주지 않아요.',
+      text: ['반가워요, 소개를 도와드릴 갈피예요.', '대화 원문은 다른 사용자에게는 보여주지 않아요. 편지에는 직접 확인한 문장만 담아요.', INTERVIEW_QUESTIONS[0]].join('\n\n'),
       at,
     },
-    { id: ctx.newId(), kind: 'text', from: 'galpi', text: INTERVIEW_QUESTIONS[0], at },
   ];
 }
 
@@ -87,7 +84,8 @@ export function replyToUser(state: AppState, opts: { skipped: boolean }, ctx: Sc
   const completed = answered >= total;
   if (completed) {
     replies.push({ id: ctx.newId(), kind: 'emoticon', from: 'galpi', expression: 'proud', at });
-    replies.push(text('이야기 들려줘서 고마워요. 제가 읽은 당신을 편지로 써서 갈피의 방 책장에 두었어요 ✉️'));
+    replies.push({ id: ctx.newId(), kind: 'meetingAreaCheck', from: 'galpi', areas: [], confirmed: false, at });
+    replies.push(text('처음 만날 때 편하게 갈 수 있는 지역을 골라 주세요. 동네가 여러 곳이어도 괜찮아요.'));
   } else {
     replies.push(text(INTERVIEW_QUESTIONS[answered]));
   }

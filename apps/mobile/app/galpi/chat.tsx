@@ -4,146 +4,311 @@
  * 답을 기다리는 편지는 위에 공지로 고정한다.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ChatRoomLayout, chatSurfaces, useChatBubbleWidth } from '../../components/ChatRoomLayout';
 import { Text, TextInput } from '../../components/AppText';
-import { GalpiAvatar } from '../../components/GalpiAvatar';
+import { ChatAnnouncement } from '../../components/ChatAnnouncement';
+import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
-import { Header, Screen } from '../../components/ui';
+import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
+import { editableTasteReason } from '../../domain/letter-taste';
+import { IntroductionRequestRow } from '../../components/IntroductionRequestRow';
+import { IconButton } from '../../components/ui';
 import { expiryLabel, pinnedLetter } from '../../domain/letters';
+import { canEditOwnLetter } from '../../domain/own-letter-stories';
+import { isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
-import { useTheme } from '../../theme/use-theme';
+import { ThemeContext, useTheme } from '../../theme/use-theme';
+import { useChatTheme } from '../../state/chat-theme';
+import type { ChatColors, NoticeColors } from '../../theme/chat-colors';
+import { chatPalettePreview } from '../../mock/chat-palette-preview';
+import { ChatStationery } from '../../mock/ChatStationery';
 
 export default function GalpiChatScreen() {
+  const { preview, palette, message } = useLocalSearchParams<{ preview?: string; palette?: string; message?: string }>();
+  const savedTheme = useChatTheme(s => s.theme);
+  const sample = __DEV__ && Platform.OS === 'web' && preview === 'home-after-greeting'
+    ? chatPalettePreview(palette) : undefined;
+  return <ThemeContext.Provider value={sample?.ui ?? savedTheme.ui}>
+    <GalpiChat key={message ?? 'unread'} colors={sample?.bubbles ?? savedTheme.colors} noticeColors={sample?.notice ?? savedTheme.notice}
+      ruling={sample?.ruling} />
+  </ThemeContext.Provider>;
+}
+
+function GalpiChat({ colors, noticeColors, ruling }: {
+  colors: ChatColors; noticeColors: NoticeColors; ruling?: string;
+}) {
   const t = useTheme();
+  const maxBubbleWidth = useChatBubbleWidth();
   const router = useRouter();
-  const messages = useAppStore((s) => s.galpiMessages);
-  const letters = useAppStore((s) => s.letters);
-  const connections = useAppStore((s) => s.connections);
+  const galpiMessages = useAppStore(s => s.galpiMessages);
+  const letters = useAppStore(s => s.letters);
+  const connections = useAppStore(s => s.connections);
+  const ownStories = useAppStore(s => s.ownLetterStories);
+  const [clock, setClock] = useState(Date.now);
+  const delivered = useMemo(() => visibleGalpiMessages({ galpiMessages, letters, connections }, new Date(clock)),
+    [galpiMessages, letters, connections, clock]);
+  useEffect(() => {
+    const deadlines = letters.filter(l => ['choosing', 'open', 'sharingRequested', 'profileOpen', 'acceptedWaiting'].includes(l.status))
+      .map(l => Date.parse(l.expiresAt)).filter(at => at > clock);
+    if (!deadlines.length) return;
+    const timer = setTimeout(() => setClock(Date.now()), Math.min(2_147_483_647, Math.max(0, Math.min(...deadlines) - Date.now())));
+    return () => clearTimeout(timer);
+  }, [letters, clock]);
+  const failed = useAppStore(s => s.failedGalpiReplies);
+  const messages = useMemo(() => {
+    if (!failed.length) return delivered;
+    const rows = [...delivered];
+    for (const item of failed) {
+      const i = rows.findIndex(message => message.at > item.at);
+      rows.splice(i < 0 ? rows.length : i, 0, item);
+    }
+    return rows;
+  }, [delivered, failed]);
+  const access = useAppStore(s => s.galpiChatAccess);
+  const expired = access === 'expired';
+  const trialEndsAt = useAppStore(s => s.trialEndsAt);
+  const roomNotices = useAppStore(s => s.galpiAnnouncements);
+  const refreshTrialAccess = useAppStore(s => s.refreshTrialAccess);
+  useEffect(() => {
+    if (access !== 'trial' || trialEndsAt === null) return;
+    const timeout = setTimeout(refreshTrialAccess, Math.max(0, trialEndsAt - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [access, trialEndsAt, refreshTrialAccess]);
+  const noticeShown = useAppStore(s => s.membershipNoticeShown);
+  const showNotice = useAppStore(s => s.showMembershipNotice);
   const firstRunDone = useAppStore((s) => s.firstRunDone);
-  const interviewDone = useAppStore((s) => s.interview.completed);
   const startFirstRun = useAppStore((s) => s.startFirstRun);
   const openGalpiChat = useAppStore((s) => s.openGalpiChat);
   const sendToGalpi = useAppStore((s) => s.sendToGalpi);
   const markGalpiRead = useAppStore((s) => s.markGalpiRead);
-  const [draft, setDraft] = useState('');
+  const draft = useAppStore(s => s.galpiDraft);
+  const setDraft = useAppStore(s => s.setGalpiDraft);
   const scrollRef = useRef<ScrollView>(null);
+  const { message: targetId, preview, letterDesign, tasteLetter } = useLocalSearchParams<{
+    message?: string; preview?: string; letterDesign?: string; tasteLetter?: string;
+  }>();
+  const tasteLetterId = typeof tasteLetter === 'string' ? tasteLetter : undefined;
+  const tasteReason = tasteLetterId ? editableTasteReason(letters.find(l => l.id === tasteLetterId),
+    connections.some(c => c.letterId === tasteLetterId && c.ended), new Date(clock)) : undefined;
+  const letterConcept = __DEV__ && preview === 'chat-letter' &&
+    (letterDesign === 'seal' || letterDesign === 'postcard' || letterDesign === 'book') ? letterDesign : undefined;
+  const [entryMessageY, setEntryMessageY] = useState<number | null>(null);
+  const [firstUnread] = useState(() => unreadGalpiMessages(useAppStore.getState())[0]?.id);
+  const entryId = tasteLetterId ? undefined : targetId ?? firstUnread;
+  const hasTarget = !!entryId && messages.some(m => m.id === entryId);
+  const rows = useRef(new Map<string, { y: number; height: number }>());
+  const viewport = useRef<{ top: number; bottom: number } | null>(null);
+  const focused = useRef(false);
+  const nextFrame = useRef<number | null>(null);
+  const checkVisible = useCallback(() => {
+    if (!focused.current || nextFrame.current !== null) return;
+    nextFrame.current = requestAnimationFrame(() => {
+      nextFrame.current = null;
+      const window = viewport.current;
+      if (!window || !focused.current || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
+      const ids = unreadGalpiMessages(useAppStore.getState()).filter(message => {
+        const row = rows.current.get(message.id);
+        return row && isRowInView(row, window.top, window.bottom);
+      }).map(message => message.id);
+      if (ids.length) markGalpiRead(ids);
+    });
+  }, [markGalpiRead]);
+  const onVisibleWindow = useCallback((top: number, bottom: number) => {
+    viewport.current = { top, bottom };
+    checkVisible();
+  }, [checkVisible]);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    setClock(Date.now());
+    useAppStore.getState().refreshShopAccess();
+    refreshTrialAccess();
+    checkVisible();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        setClock(Date.now());
+        useAppStore.getState().refreshShopAccess();
+        refreshTrialAccess();
+        checkVisible();
+      }
+    });
+    return () => {
+      focused.current = false;
+      subscription.remove();
+      if (nextFrame.current !== null) cancelAnimationFrame(nextFrame.current);
+      nextFrame.current = null;
+    };
+  }, [refreshTrialAccess, checkVisible]));
 
   // 어느 입구로 들어와도 같은 대화 — 갈피가 먼저 건넬 말이 있으면 그 말에 바로 답하는 상태로 열린다 (앱 IA 3.5)
   useEffect(() => {
+    if (tasteLetterId) return;
     if (!firstRunDone) startFirstRun();
     else openGalpiChat();
-  }, [firstRunDone, startFirstRun, openGalpiChat]);
-
-  useEffect(() => {
-    markGalpiRead();
-  }, [messages.length, markGalpiRead]);
+  }, [firstRunDone, startFirstRun, openGalpiChat, tasteLetterId]);
 
   const now = new Date();
   const pending = pinnedLetter(letters, now);
+  const announcements = roomAnnouncements(roomNotices, access, trialEndsAt);
 
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/friends'));
-  const send = () => {
-    if (!draft.trim()) return;
-    sendToGalpi(draft);
-    setDraft('');
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else if (tasteLetterId) router.replace({ pathname: '/letter/[id]', params: { id: tasteLetterId } });
+    else router.replace('/friends');
+  };
+  const openProfile = () => router.push('/galpi/profile');
+  const send = (text: string, retryId?: string) => {
+    if (!text.trim()) return;
+    useAppStore.getState().refreshShopAccess();
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    sendToGalpi(text, { retryId, offline });
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   };
 
-  return (
-    <Screen edges={['top', 'bottom']}>
-      <Header
-        title="갈피"
-        onBack={goBack}
-        right={
-          <Pressable accessibilityRole="button" accessibilityLabel="갈피 프로필" onPress={() => router.push('/galpi/profile')}>
-            <GalpiAvatar size={30} />
+  const header = <>
+    <IconButton name="arrow-back" label="뒤로" edge="left" onPress={goBack} />
+    <Text accessibilityRole="header" style={[TYPE.heading, styles.flex, { color: t.ink }]}>갈피</Text>
+    <IconButton name="settings-outline" size={24} label="대화방 설정" edge="right" onPress={() => router.navigate('/galpi/chat-settings')} />
+  </>;
+  const notices = <>
+    <ChatAnnouncement notices={announcements} colors={noticeColors} />
+    {pending ? (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push(`/letter/${pending.id}`)}
+        style={[chatSurfaces.notice, styles.notice, { backgroundColor: t.bg }]}
+      >
+        {/* 고정 표시는 갈피의 코랄 책갈피 */}
+        <Ionicons name="bookmark" size={14} color={t.mark} />
+        <Text style={[styles.noticeText, styles.flex, { color: t.ink }]}>
+          {pending.status === 'sharingRequested' ? '프로필 공개 동의 대기 중' : pending.status === 'profileOpen' ? '두 분의 프로필이 공개됐어요' : pending.status === 'acceptedWaiting' ? '답을 기다리는 편지' : '편지가 왔어요'} · {expiryLabel(pending)}
+        </Text>
+        <Ionicons name="chevron-forward" size={16} color={t.sub} />
+      </Pressable>
+    ) : null}
+  </>;
+  const composer = (
+    <View
+      style={[chatSurfaces.composer, styles.composer, { backgroundColor: t.bg, borderColor: t.line }]}
+    >
+      <IntroductionRequestRow />
+      <View style={styles.inputRow}>
+        {expired && !draft ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="갈피와 자유 대화, 멤버십 안내 보기"
+            onPress={() => { showNotice(); scrollRef.current?.scrollToEnd({ animated: true }); }}
+            style={styles.lockedInput}>
+            <Text style={[TYPE.body, { color: t.sub }]}>갈피와 자유 대화</Text>
+            <Ionicons name="lock-closed-outline" size={16} color={t.sub} />
           </Pressable>
-        }
-      />
-      {pending ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push(`/letter/${pending.id}`)}
-          style={[styles.notice, { backgroundColor: t.fill }]}
-        >
-          {/* 고정 표시는 갈피의 코랄 책갈피 */}
-          <Ionicons name="bookmark" size={14} color={t.mark} />
-          <Text style={[styles.noticeText, { color: t.ink }]}>
-            {pending.status === 'sharingRequested' ? '프로필 공개 동의 대기 중' : pending.status === 'acceptedWaiting' ? '답을 기다리는 편지' : '편지가 왔어요'} · {expiryLabel(pending)}
-          </Text>
-        </Pressable>
-      ) : null}
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          ref={scrollRef}
-          style={styles.flex}
-          contentContainerStyle={styles.list}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
-        >
-          <Text style={[styles.disclosure, { color: t.sub }]}>
-            갈피는 AI예요. 들려주신 이야기는 소개를 위해서만 쓰이고, 다른 사용자에게 보여주지 않아요.
-          </Text>
-          {messages.map((m) => (
-            <GalpiMessageView
-              key={m.id}
-              message={m}
-              letter={m.kind === 'letter' ? letters.find((l) => l.id === m.letterId) : undefined}
-              connectionEnded={m.kind === 'letter' && connections.find((c) => c.letterId === m.letterId)?.ended === true}
-              now={now}
-              onOpenLetter={(id) => router.push(`/letter/${id}`)}
-              onOpenLightIntro={() => router.push('/light-intro')}
+        ) : (
+          <>
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="갈피에게 말하기"
+              accessibilityLabel="갈피에게 말하기"
+              placeholderTextColor={t.sub}
+              style={[chatSurfaces.composerInput, styles.input, { color: t.ink }]}
+              {...(Platform.OS === 'web' ? { rows: 1 } : {})}
+              multiline
             />
-          ))}
-        </ScrollView>
-        {!interviewDone ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => sendToGalpi('이 질문은 넘어갈게요', { skipped: true })}
-            style={styles.skip}
-          >
-            <Text style={[styles.skipText, { color: t.sub }]}>이 질문은 넘어갈게요</Text>
-          </Pressable>
-        ) : null}
-        <View style={[styles.inputRow, { borderTopColor: t.line, backgroundColor: t.bg }]}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="갈피에게 말하기"
-            placeholderTextColor={t.sub}
-            style={[styles.input, { color: t.ink, backgroundColor: t.fill }]}
-            multiline
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="보내기"
-            onPress={send}
-            style={[styles.send, { backgroundColor: draft.trim() ? t.ink : t.line }]}
-          >
-            <Ionicons name="arrow-up" size={18} color={draft.trim() ? t.onInk : t.sub} />
+            <Pressable accessibilityRole="button" accessibilityLabel="보내기" disabled={!draft.trim()}
+              onPress={() => send(draft)} style={styles.sendTarget}>
+              <View style={[styles.send, { backgroundColor: draft.trim() ? t.mark : t.line }]}>
+                <Ionicons name="arrow-up" size={18} color={draft.trim() ? t.onMark : t.sub} />
+              </View>
+            </Pressable>
+          </>
+        )}
+      </View>
+    </View>
+  );
+
+  return (
+    <ChatRoomLayout background={colors.background} wallpaper={ruling && <ChatStationery ruling={ruling} />}
+      header={header} notices={tasteLetterId ? undefined : notices}
+      bottom={tasteLetterId ? <LetterTasteComposer key={tasteLetterId} letterId={tasteLetterId} available={!!tasteReason} onReturn={goBack} /> : composer}
+      scrollRef={scrollRef} messageCount={messages.length}
+      entryMessageY={hasTarget ? entryMessageY : undefined} onVisibleWindow={onVisibleWindow}>
+      <Text style={[styles.disclosure, { color: t.sub }]}>
+        갈피는 AI예요. 대화 원문은 상대에게 보이지 않아요. 대화에서 나온 이야기는 내가 확인한 문장만 소개 편지에 담겨요.
+      </Text>
+      {messages.map((m, i) => {
+        const letterId = 'letterId' in m ? m.letterId : m.kind === 'text' ? m.followsLetterId : undefined;
+        const letter = letterId ? letters.find(l => l.id === letterId) : undefined;
+        const hasSuggestedStory = m.kind === 'letter' && letter && canEditOwnLetter({ connections }, letter, now)
+          && ownStories?.[letter.id]?.some(story => story.state === 'suggested');
+        const row = <GalpiMessageView
+          key={m.id}
+          message={m}
+          maxBubbleWidth={maxBubbleWidth}
+          colors={colors}
+          previous={messages[i - 1]}
+          next={messages[i + 1]}
+          onProfile={openProfile}
+          letter={letter}
+          isFirstLetter={m.kind === 'letter' && m.letterId === letters[0]?.id}
+          letterConcept={letterConcept}
+          connectionEnded={!!letterId && connections.some(c => c.letterId === letterId && c.ended)}
+          now={now}
+          onOpenLetter={(id) => router.push(`/letter/${id}`)}
+          onOpenLightIntro={() => router.push('/light-intro')}
+        />;
+        const failedReply = failed.find(reply => reply.id === m.id);
+        return <View key={m.id} onLayout={e => {
+          const { y, height } = e.nativeEvent.layout;
+          rows.current.set(m.id, { y, height });
+          if (m.id === entryId) setEntryMessageY(y);
+          checkVisible();
+        }}>
+          {row}
+          {hasSuggestedStory && <Pressable accessibilityRole="button" style={styles.storyLink}
+            onPress={() => router.push({ pathname: '/me/letter-stories/[id]', params: { id: letter.id } })}>
+            <Ionicons name="reader-outline" size={16} color={t.ink} />
+            <Text style={[TYPE.action, { color: t.ink }]}>이번 편지에 담을 내 이야기 확인</Text>
+            <Ionicons name="chevron-forward" size={15} color={t.ink} />
+          </Pressable>}
+          {failedReply && <View style={styles.retryLine}>
+            <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">전송 실패</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="다시 보내기" style={styles.retryButton}
+              onPress={() => send(failedReply.text, failedReply.id)}>
+              <Ionicons name="refresh" size={15} color={t.ink} />
+              <Text style={[TYPE.action, { color: t.ink }]}>다시 보내기</Text>
+            </Pressable>
+          </View>}
+        </View>;
+      })}
+      {tasteReason && <LetterTastePrompt reason={tasteReason} colors={colors} />}
+      {!tasteLetterId && expired && noticeShown ? (
+        <View style={[styles.infoBubble, chatSurfaces.bubble, { width: maxBubbleWidth, backgroundColor: colors.incoming }]}>
+          <Text style={[TYPE.caption, { color: t.sub }]}>멤버십 안내</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>멤버십에서는 지난 만남이 어땠는지, 다음에는 어떤 사람을 만나고 싶은지 갈피와 이야기할 수 있어요.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/shop/membership')} style={styles.infoLink}>
+            <Text style={[TYPE.label, { color: t.ink }]}>멤버십 보기 ›</Text>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
-    </Screen>
+      ) : null}
+    </ChatRoomLayout>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingVertical: SPACE.s, paddingHorizontal: SPACE.l },
+  storyLink: { alignSelf: 'flex-start', minHeight: 44, marginLeft: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  retryLine: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: SPACE.s },
+  retryButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  infoBubble: { alignSelf: 'flex-start', padding: SPACE.m, gap: SPACE.s, marginTop: SPACE.l },
+  infoLink: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  lockedInput: { flex: 1, minHeight: 44, paddingHorizontal: SPACE.m, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, minHeight: 44, paddingHorizontal: SPACE.l },
   noticeText: TYPE.supporting,
-  list: { padding: SPACE.m, gap: SPACE.s },
-  disclosure: { ...TYPE.caption, textAlign: 'center', paddingHorizontal: SPACE.l, paddingBottom: SPACE.s },
-  skip: { alignSelf: 'center', paddingVertical: SPACE.xs },
-  skipText: { ...TYPE.supporting, textDecorationLine: 'underline' },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: SPACE.s,
-    padding: SPACE.s,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  input: { ...TYPE.body, flex: 1, minHeight: 40, maxHeight: 120, borderRadius: 20, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s },
-  send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  disclosure: { ...TYPE.caption, textAlign: 'center', alignSelf: 'center', maxWidth: 320 },
+  composer: { padding: SPACE.s, gap: SPACE.xs },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end' },
+  input: { minHeight: 44, paddingLeft: SPACE.s, paddingRight: SPACE.xs, paddingVertical: 10 },
+  sendTarget: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  send: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 });
