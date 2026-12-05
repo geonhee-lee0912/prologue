@@ -8,7 +8,7 @@ export function roomAnnouncements(notices: RoomAnnouncement[], access: 'trial' |
   if (access === 'member') return notices;
   const system = access === 'expired'
     ? { id: 'trial-ended', message: '무료 체험이 끝났어요. 소개 편지는 계속 받을 수 있어요.' }
-    : endsAt === null ? { id: 'trial-before', message: '첫 답장을 보내면 7일 무료 체험이 시작돼요.' }
+    : endsAt === null ? { id: 'trial-before', message: '7일 무료 체험은 원할 때 시작할 수 있어요. 상점의 구독 안내에서 시작해요.' }
     : { id: 'trial-active', message: `무료 체험 · ${trialDate.format(endsAt)}까지` };
   return [system, ...notices];
 }

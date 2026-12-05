@@ -83,7 +83,7 @@ export interface Letter {
   profiles: Record<string, LetterProfile>;
   status: LetterStatus;
   otherAgreedToShare?: boolean;
-  invitedWithSpecialTicket?: boolean;
+  /** 연결권으로 수락했을 때 예약한 연결권. 구독자가 무료로 수락하면 비어 있다 */
   reservedTicketId?: string;
   openedByMe?: boolean;
   sentAt: string;

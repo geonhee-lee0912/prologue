@@ -37,7 +37,7 @@ export function updateDemoOrder(record: DemoOrder | null, action: RecoveryAction
 /** 기기에 저장한 모의 영수증에서 이 주문 한 건의 같은 지급분을 재구성한다. */
 export function demoGrants(order: DemoOrder) {
   if (order.phase !== 'paid') return [];
-  const shop = { ...emptyShop(), order: { id: order.sequence, product: 'membership', status: 'pending', submittedAt: order.date } } as const;
+  const shop = { ...emptyShop(), order: { id: order.sequence, product: 'ticket', status: 'pending', submittedAt: order.date } } as const;
   return finishCheckout(shop, order.sequence, 'paid', new Date(order.date))!.granted;
 }
 

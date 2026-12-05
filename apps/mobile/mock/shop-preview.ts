@@ -2,7 +2,7 @@ import { awaitPurchaseResult, billingDate, emptyShop, finishCheckout, openChecko
 import type { AppStore } from '../state/app-store';
 
 export function shopPreview(key: 'shop-pending' | 'shop-grace', now: Date): Partial<AppStore> {
-  const pending = openCheckout(emptyShop(), 'membership');
+  const pending = openCheckout(emptyShop(), 'membership1');
   if (key === 'shop-pending') {
     return { shopLedger: awaitPurchaseResult(pending, new Date(+now - 60_000)), galpiChatAccess: 'expired' };
   }

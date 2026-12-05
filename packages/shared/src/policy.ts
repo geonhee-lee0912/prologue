@@ -103,9 +103,10 @@ export const POLICY = {
   } as const,
 
   /**
-   * 연결권 — 하드룰 4
+   * 연결권 — 하드룰 4, 컨셉 v2 3.4·4.3·5장
    *
-   * 양쪽 수락 후 대화가 성립하면 예약한 권을 차감한다. 첫인사·답장 기한 및 자진 종료에는 별도 정산 규칙을 적용한다.
+   * 구독하면 연결은 무료, 무료 사용자는 연결할 때 연결권을 쓴다. 산 연결권은 만료되지 않는다.
+   * 양쪽 수락 후 첫 메시지에 상대가 기한 안에 첫 답장을 보내면 연결 1회다(대화 성립).
    * 좋아요·사진 공개·대화방 개설·매칭 자체에는 과금하지 않는다.
    * 만남도 과금 대상이 아니다 (돈을 걸면 사용자가 만남을 숨겨 학습 루프가 죽는다).
    */
@@ -113,15 +114,20 @@ export const POLICY = {
     chargeOn: 'conversationEstablished',
     firstGreetingHours: 48,
     firstReplyHours: 48,
-    membershipRegularTickets: 3,
-    membershipSpecialTickets: 1,
-    membershipCarryOverMonths: 1,
-    /** 양쪽이 각각 이 턴 수 이상 주고받아야 대화 성립으로 본다. 실측 후 확정. */
-    turnsRequiredEachSide: 2,
-    /** 미사용 연결권 이월 상한 */
-    carryOverLimit: 6,
-    /** 연결권 유효기간 (개월) */
-    expiryMonths: 6,
+  } as const,
+
+  /** 구독 — 컨셉 v2 5.3·5.5. 자동 갱신 기본은 꺼짐("1개월만") */
+  membership: {
+    periodsMonths: [1, 3],
+    renewsByDefault: false,
+  } as const,
+
+  /** 체험 — 컨셉 v2 5.4. 시작은 사용자가 고르고, 자동으로 유료로 넘어가지 않는다. 한 사람당 한 번 */
+  trial: {
+    days: 7,
+    tickets: 1,
+    /** 끝나기 이만큼 전에 갈피가 "이어 갈래?" 묻는다 */
+    followupHoursBefore: 24,
   } as const,
 
   /**

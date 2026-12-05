@@ -2,6 +2,7 @@
  * 앱 상태 저장소 — mock 단계. domain/actions.ts 의 순수 함수를 감싼다.
  * 백엔드가 붙으면 서버 상태(react-query)와 나뉜다.
  */
+import { POLICY } from '@prologue/shared/policy';
 import { create } from 'zustand';
 import * as A from '../domain/actions';
 import { pinnedLetter, withdrawSharing } from '../domain/letters';
@@ -63,7 +64,9 @@ export interface AppStore extends AppState, ShopSlice {
   scenario: ScenarioKey;
   galpiChatAccess: 'trial' | 'expired' | 'member';
   galpiAnnouncements: { id: string; message: string }[];
+  /** 체험이 끝나는 시각. 사용자가 체험을 시작하기 전에는 null — 한 사람당 한 번 (컨셉 v2 5.4) */
   trialEndsAt: number | null;
+  startTrial: () => boolean;
   refreshTrialAccess: () => void;
   membershipNoticeShown: boolean;
   showMembershipNotice: () => void;
@@ -131,7 +134,8 @@ function confirmAreaCard(state: AppStore, messageId: string, criteria: Introduct
 }
 
 const INITIAL: ScenarioKey = 'firstRun';
-const TRIAL_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
+const TRIAL_FOLLOWUP_ID = 'trial-followup';
+export const trialFollowupAt = (endsAt: number) => endsAt - POLICY.trial.followupHoursBefore * 3_600_000;
 
 export const useAppStore = create<AppStore>()((set, get, api) => ({
   ...createShopSlice(set, get, api),
@@ -158,8 +162,23 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setGalpiDraft: text => set({ galpiDraft: text }),
   failedGalpiReplies: [],
   trialEndsAt: null,
-  refreshTrialAccess: () => set(s => s.galpiChatAccess === 'trial' && s.trialEndsAt !== null && Date.now() >= s.trialEndsAt
-    ? { galpiChatAccess: 'expired' } : s),
+  startTrial: () => {
+    const s = get();
+    if (s.galpiChatAccess !== 'trial' || s.trialEndsAt !== null) return false;
+    const now = Date.now();
+    const tickets = Array.from({ length: POLICY.trial.tickets }, (_, i) => ({ id: `trial-${now}-${i}`, kind: 'free' as const }));
+    set({ trialEndsAt: now + POLICY.trial.days * 86_400_000, tickets: [...s.tickets, ...tickets] });
+    return true;
+  },
+  refreshTrialAccess: () => set(s => {
+    if (s.galpiChatAccess !== 'trial' || s.trialEndsAt === null) return s;
+    const now = Date.now();
+    if (now >= s.trialEndsAt) return { galpiChatAccess: 'expired' };
+    // 끝나기 하루 전 한 번 묻는다. 자동으로 유료로 넘어가지 않는다 (컨셉 v2 5.4)
+    if (now < trialFollowupAt(s.trialEndsAt) || s.galpiMessages.some(m => m.id === TRIAL_FOLLOWUP_ID)) return s;
+    return { galpiMessages: [...s.galpiMessages, { id: TRIAL_FOLLOWUP_ID, kind: 'text', from: 'galpi', at: new Date(now).toISOString(),
+      text: '체험이 내일 끝나요. 이어 가고 싶으면 상점에서 구독을 고를 수 있어요. 그대로 두면 무료로 돌아가고, 결제는 되지 않아요.' }] };
+  }),
   membershipNoticeShown: false,
   showMembershipNotice: () => set({ membershipNoticeShown: true }),
   introductionRequest: null,
@@ -277,13 +296,12 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   loadScenario: (key) => {
     const sample = SCENARIOS[key](new Date());
     set({ venueReviewPreview: typeof __DEV__ !== 'undefined' && __DEV__, previewVenueReviews: {} });
-    const firstReply = sample.galpiMessages.find(m => m.from === 'me');
-    const endsAt = firstReply ? Date.parse(firstReply.at) + TRIAL_DURATION_MS : null;
+    const ended = key === 'trialEnded';
     set({ ...sample, scenario: key, signupProfile: null, questionActivity: {}, introductionCriteria: null, shopLedger: emptyShop(),
       introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
-      galpiChatAccess: key === 'trialEnded' || (endsAt !== null && endsAt <= Date.now()) ? 'expired' : 'trial', membershipNoticeShown: false,
-      trialEndsAt: endsAt, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
+      galpiChatAccess: ended ? 'expired' : 'trial', membershipNoticeShown: false,
+      trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
       chatConsent: false, advertisingPushConsent: false });
   },
   beginSession: () => set((s) => A.beginSession(s, ctx())),
@@ -304,9 +322,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     }
     const next = A.sendToGalpi(s, body, context, opts);
     return { ...next, galpiDraft: retry ? s.galpiDraft : '',
-      failedGalpiReplies: retry ? s.failedGalpiReplies.filter(reply => reply.id !== retry.id) : s.failedGalpiReplies,
-      trialEndsAt: !opts?.skipped && s.galpiChatAccess === 'trial' && s.trialEndsAt === null
-        ? context.now.getTime() + TRIAL_DURATION_MS : s.trialEndsAt };
+      failedGalpiReplies: retry ? s.failedGalpiReplies.filter(reply => reply.id !== retry.id) : s.failedGalpiReplies };
   }),
   openGalpiChat: () => {
     get().refreshShopAccess();
@@ -358,7 +374,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   markLetterOpened: (letterId) => set((s) => ({
     letters: s.letters.map(letter => letter.id === letterId ? { ...letter, openedByMe: true } : letter),
   })),
-  answerLetter: (letterId, answer, options) => set((s) => A.answerLetter(s, letterId, answer, ctx(), options)),
+  answerLetter: (letterId, answer, options) => set((s) => A.answerLetter(s, letterId, answer, ctx(),
+    { ...options, member: s.galpiChatAccess === 'member' })),
   simulateMutualAccept: (letterId) => set((s) => A.simulateMutualAccept(s, letterId, ctx())),
   simulatePartnerDecision: (letterId, choice) => {
     if (__DEV__) set(s => A.simulatePartnerDecision(s, letterId, choice, ctx()));

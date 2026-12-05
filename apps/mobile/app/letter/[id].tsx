@@ -12,6 +12,7 @@ import { LetterView } from '../../components/LetterView';
 import { IntroPostcard, LetterTasteLink } from '../../components/IntroPostcard';
 import { AcceptanceWaiting, TicketPicker } from '../../components/LetterAcceptance';
 import { Button, Empty, GalpiText, Header, IconButton, Screen } from '../../components/ui';
+import { connectsFree } from '../../domain/actions';
 import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile } from '../../domain/letters';
 import { timeLeftLabel, untilLabel } from '../../domain/time';
 import { useAppStore } from '../../state/app-store';
@@ -29,6 +30,7 @@ export default function LetterScreen() {
   const tickets = useAppStore(s => s.tickets);
   const userName = useAppStore((s) => s.userName);
   const rooms = useAppStore(s => s.connections);
+  const member = useAppStore(s => s.galpiChatAccess === 'member');
   const connection = rooms.find(c => c.letterId === id);
   const choose = useAppStore((s) => s.chooseLetterCandidate);
   const allowSharing = useAppStore(s => s.allowProfileSharing);
@@ -75,6 +77,8 @@ export default function LetterScreen() {
   }
 
   const now = new Date();
+  // 멤버십 중에는 연결권 없이 수락한다. 무시한 뒤 갚을 연결이 남았으면 한 번은 연결권으로 (컨셉 v2 4.3·5.1)
+  const free = connectsFree({ letters, connections: rooms }, member, now);
   const closed = isLetterClosed(letter, now, connection?.ended);
   const profile = closed ? null : revealedProfile(letter);
   const candidate = letter.candidates.find(c => c.id === letter.chosenCandidateId);
@@ -198,14 +202,11 @@ export default function LetterScreen() {
     if (letter.status === 'profileOpen') {
       footer = (
         <>
-          {letter.invitedWithSpecialTicket && <Text style={[TYPE.supporting, { color: t.sub }]}>
-            {profile.name} 님이 특별 연결권을 사용했어요. 대화를 수락해도 내 연결권은 차감되지 않아요.
-          </Text>}
           <View style={styles.row}>
             <Button variant="secondary" label="이번엔 넘길게요" onPress={() => setAsking(true)} />
-            <Button label="이야기 나눠볼게요" onPress={() => letter.invitedWithSpecialTicket ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />
+            <Button label="이야기 나눠볼게요" onPress={() => free ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />
           </View>
-          {choosingFor === letter.id && !letter.invitedWithSpecialTicket && <TicketPicker name={profile.name}
+          {choosingFor === letter.id && !free && <TicketPicker name={profile.name} owed={member}
             tickets={availableConnectionTickets(tickets, letters, now, rooms)} onClose={() => setChoosingFor(undefined)}
             onAccept={ticketId => answer(letter.id, 'accept', { ticketId })}
             onShop={() => { setChoosingFor(undefined); router.push('/shop/connection-ticket'); }} />}

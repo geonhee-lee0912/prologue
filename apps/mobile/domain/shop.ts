@@ -1,9 +1,12 @@
 import type { ConnectionTicket } from '@prologue/shared';
 import { POLICY } from '@prologue/shared/policy';
 
-export type ShopProduct = 'membership' | 'ticket';
+/** 구독은 1개월·3개월, 연결권은 한 장씩 (컨셉 v2 5.3) */
+export type ShopProduct = 'membership1' | 'membership3' | 'ticket';
+export const membershipMonths = (product: ShopProduct) => product === 'membership3' ? 3 : product === 'membership1' ? 1 : null;
 interface Checkout { id: number; product: ShopProduct; status: 'review' | 'pending' | 'cancelled' | 'failed' | 'paid'; submittedAt?: string }
-interface Membership { startedAt: string; period: number; renews: boolean; grace?: boolean }
+/** period: 지금 몇 번째 결제 주기인지(0부터). 자동 갱신(renews)은 사용자가 켤 때만 (컨셉 v2 5.5) */
+interface Membership { startedAt: string; months: 1 | 3; period: number; renews: boolean; grace?: boolean }
 export interface ShopLedger {
   order: Checkout | null;
   membership: Membership | null;
@@ -21,10 +24,10 @@ export function billingDate(anchor: Date, months: number): Date {
   return date;
 }
 
-export const paidUntil = (sub: Membership) => billingDate(new Date(sub.startedAt), sub.period + 1);
+export const paidUntil = (sub: Membership) => billingDate(new Date(sub.startedAt), (sub.period + 1) * sub.months);
 
 export function openCheckout(shop: ShopLedger, product: ShopProduct): ShopLedger {
-  if (shop.order?.status === 'pending' || shop.order?.status === 'review' || (product === 'membership' && shop.membership)) return shop;
+  if (shop.order?.status === 'pending' || shop.order?.status === 'review' || (membershipMonths(product) !== null && shop.membership)) return shop;
   return { ...shop, order: { id: (shop.order?.id ?? 0) + 1, product, status: 'review' } };
 }
 
@@ -33,53 +36,39 @@ export function awaitPurchaseResult(shop: ShopLedger, now: Date): ShopLedger {
   return { ...shop, order: { ...shop.order, status: 'pending', submittedAt: now.toISOString() } };
 }
 
-function membershipTickets(sub: Membership): ConnectionTicket[] {
-  const expiry = billingDate(new Date(sub.startedAt), sub.period + 1 + POLICY.credit.membershipCarryOverMonths);
-  const regular = POLICY.credit.membershipRegularTickets;
-  const count = regular + POLICY.credit.membershipSpecialTickets;
-  return Array.from({ length: count }, (_, i) => ({
-    id: `shop-membership-${sub.startedAt}-${sub.period}-${i}`,
-    kind: i < regular ? 'regular' : 'special', expiresAt: expiry.toISOString(),
-  }));
-}
-
+/** 구독은 연결권을 주지 않는다 — 구독 중에는 연결이 무료다. 산 연결권은 만료되지 않는다 */
 export function finishCheckout(shop: ShopLedger, orderId: number, outcome: 'paid' | 'cancelled' | 'failed', now: Date) {
   const order = shop.order;
   if (!order || order.id !== orderId || (order.status !== 'pending' && order.status !== 'review')) return null;
   const paidAt = order.submittedAt ? new Date(order.submittedAt) : now;
   const next: ShopLedger = { ...shop, order: { ...order, status: outcome } };
+  const months = membershipMonths(order.product);
   let granted: ConnectionTicket[] = [];
-  if (outcome === 'paid' && order.product === 'membership') {
+  if (outcome === 'paid' && months !== null) {
     if (shop.membership) return null;
-    next.membership = { startedAt: paidAt.toISOString(), period: 0, renews: true };
-    granted = membershipTickets(next.membership);
+    next.membership = { startedAt: paidAt.toISOString(), months, period: 0, renews: POLICY.membership.renewsByDefault };
   } else if (outcome === 'paid') {
-    granted = [{ id: `shop-ticket-${order.id}`, kind: 'regular',
-      expiresAt: billingDate(paidAt, POLICY.credit.expiryMonths).toISOString() }];
+    granted = [{ id: `shop-ticket-${order.id}`, kind: 'regular' }];
   }
   return { shop: next, granted };
 }
 
 /** 미리보기 전용 갱신. 실제 스토어의 결제 결과를 판단하는 데 사용하지 않는다. */
-export function advanceMockMembership(shop: ShopLedger, now: Date) {
-  let sub = shop.membership;
+export function advanceMockMembership(shop: ShopLedger, now: Date): ShopLedger | null {
+  const sub = shop.membership;
   if (!sub || sub.grace || +paidUntil(sub) > +now) return null;
-  const granted: ConnectionTicket[] = [];
-  if (!sub.renews) return { shop: { ...shop, membership: null }, granted };
-  // 앱을 오래 비운 경우도 현재 유효한 포함분만 새로 구성한다.
+  if (!sub.renews) return { ...shop, membership: null };
+  // 앱을 오래 비운 경우도 지금 속한 결제 주기로 바로 맞춘다.
   const start = new Date(sub.startedAt);
-  let period = (now.getFullYear() - start.getFullYear()) * 12 + now.getMonth() - start.getMonth();
-  if (+billingDate(start, period) > +now) period -= 1;
-  for (let i = Math.max(sub.period + 1, period - POLICY.credit.membershipCarryOverMonths); i <= period; i += 1) {
-    granted.push(...membershipTickets({ ...sub, period: i }));
-  }
-  sub = { ...sub, period };
-  return { shop: { ...shop, membership: sub }, granted };
+  const elapsed = (now.getFullYear() - start.getFullYear()) * 12 + now.getMonth() - start.getMonth();
+  let period = Math.floor(elapsed / sub.months);
+  if (+billingDate(start, period * sub.months) > +now) period -= 1;
+  return { ...shop, membership: { ...sub, period } };
 }
 
-export function resolveMockGrace(shop: ShopLedger, outcome: 'renewed' | 'ended', now: Date) {
+export function resolveMockGrace(shop: ShopLedger, outcome: 'renewed' | 'ended', now: Date): ShopLedger | null {
   const sub = shop.membership;
   if (!sub?.grace || +paidUntil(sub) > +now) return null;
-  if (outcome === 'ended') return { shop: { ...shop, membership: null }, granted: [] };
+  if (outcome === 'ended') return { ...shop, membership: null };
   return advanceMockMembership({ ...shop, membership: { ...sub, renews: true, grace: false } }, now);
 }

@@ -1,13 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
 import { POLICY } from '@prologue/shared/policy';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
+import { connectsFree } from '../../domain/actions';
 import { ShopCheckout } from '../../components/ShopCheckout';
 import { Button, Header, Screen } from '../../components/ui';
 import { useAppStore } from '../../state/app-store';
-import { paidUntil } from '../../domain/shop';
+import { paidUntil, type ShopProduct } from '../../domain/shop';
 import { untilLabel } from '../../domain/time';
 import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -19,22 +19,27 @@ export default function MembershipDetails() {
   const resolveGrace = useAppStore(s => s.resolveShopGrace);
   const [managingGrace, setManagingGrace] = useState(false);
   const setRenewal = useAppStore(s => s.setShopRenewal);
+  const trialEndsAt = useAppStore(s => s.trialEndsAt);
+  const trialOpen = useAppStore(s => s.galpiChatAccess === 'trial' && s.trialEndsAt === null);
+  const startTrial = useAppStore(s => s.startTrial);
+  const owesTicket = useAppStore(s => !connectsFree(s, true, new Date()));
+  const [product, setProduct] = useState<ShopProduct>('membership1');
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/shop');
   const caps = POLICY.introduction.weeklyCapByPlan;
   const rows = [
     ['갈피와 자유 대화', '체험 기간에', '구독 기간 내내'],
     ['소개 편지', `주 최대 ${caps.free}통`, `주 최대 ${caps.member}통`],
-    ['연결권', '개별 구매', '매달 포함'],
+    ['연결', '연결권 1장씩', '무료'],
   ];
   return (
     <Screen edges={['top', 'bottom']}>
-      <Header title={membership ? '내 멤버십' : '월 멤버십'} onBack={goBack} />
+      <Header title={membership ? '내 멤버십' : '멤버십'} onBack={goBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.section}>
           {membership && <Text style={[TYPE.action, { color: t.mark }]}>{membership.grace ? '갱신 결제 유예 중' : '이용 중'}</Text>}
           <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>{membership?.grace ? '결제 수단을 확인해 주세요' : membership ? '갈피와 함께하는 중이에요' : '갈피와 대화를 이어가요'}</Text>
           <Text style={[TYPE.body, { color: t.sub }]}>{membership?.grace
-            ? '유예 기간에는 갈피와 계속 대화할 수 있어요. 이번 달 연결권은 갱신 결제가 완료되면 지급돼요.'
+            ? '유예 기간에는 갈피와 계속 대화할 수 있어요.'
             : membership
             ? `이번 이용 기간은 ${untilLabel(paidUntil(membership))}예요.`
             : '지난 만남은 어땠는지, 다음엔 어떤 사람을 만나고 싶은지 갈피에게 들려주세요.'}</Text>
@@ -49,21 +54,23 @@ export default function MembershipDetails() {
             </View> : <View style={styles.actions}><Button label="결제 수단 확인하기" onPress={() => setManagingGrace(true)} /></View>}
           </View>}
           {membership && !membership.grace && <View style={styles.section}>
-            <Text style={[TYPE.supporting, { color: t.sub }]}>{membership.renews ? '모의 멤버십이 매달 갱신돼요.' : '다음 갱신은 없어요. 지급된 연결권은 각 만료일까지 쓸 수 있어요.'}</Text>
+            <Text style={[TYPE.supporting, { color: t.sub }]}>{membership.renews
+              ? `모의 구독이 ${membership.months}개월마다 자동으로 갱신돼요.`
+              : `${membership.months}개월만 이용해요. 기간이 끝나도 자동으로 결제되지 않아요.`}</Text>
             <View style={styles.actions}>
               <Button variant="secondary" label="내 연결권 보기" onPress={() => router.push('/shop/wallet')} />
-              <Button variant="secondary" label={membership.renews ? '모의 갱신 끄기' : '모의 갱신 켜기'} onPress={() => setRenewal(!membership.renews)} />
+              <Button variant="secondary" label={membership.renews ? '모의 자동 갱신 끄기' : '모의 자동 갱신 켜기'} onPress={() => setRenewal(!membership.renews)} />
             </View>
           </View>}
         </View>
         <View>
-          <View accessible accessibilityLabel="무료와 월 멤버십 비교" style={[styles.row, { backgroundColor: t.fill, borderRadius: RADIUS.chip }]}>
+          <View accessible accessibilityLabel="무료와 멤버십 비교" style={[styles.row, { backgroundColor: t.fill, borderRadius: RADIUS.chip }]}>
             <Text style={[styles.key, TYPE.action, { color: t.ink }]}>이용 혜택</Text>
             <Text style={[styles.cell, TYPE.action, { color: t.ink }]}>무료</Text>
-            <Text style={[styles.cell, TYPE.action, { color: t.ink }]}>월 멤버십</Text>
+            <Text style={[styles.cell, TYPE.action, { color: t.ink }]}>멤버십</Text>
           </View>
           {rows.map(([name, free, member]) => (
-            <View key={name} accessible accessibilityLabel={`${name}. 무료: ${free}. 월 멤버십: ${member}.`} style={[styles.row, { borderBottomColor: t.line, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+            <View key={name} accessible accessibilityLabel={`${name}. 무료: ${free}. 멤버십: ${member}.`} style={[styles.row, { borderBottomColor: t.line, borderBottomWidth: StyleSheet.hairlineWidth }]}>
               <Text style={[styles.key, TYPE.supporting, { color: t.ink }]}>{name}</Text>
               <Text style={[styles.cell, TYPE.supporting, { color: t.sub }]}>{free}</Text>
               <Text style={[styles.cell, TYPE.action, { color: t.ink }]}>{member}</Text>
@@ -71,27 +78,27 @@ export default function MembershipDetails() {
           ))}
           <Text style={[styles.note, TYPE.caption, { color: t.sub }]}>두 플랜 모두 잘 맞는 사람이 있을 때 한 분씩 소개해요. 편지를 열고 프로필 공개를 결정하는 건 무료예요.</Text>
         </View>
-        <View style={styles.section}>
-          <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>멤버십에 담긴 연결권</Text>
-          <View style={[styles.tickets, { borderColor: t.line }]}>
-            {([
-              ['일반 연결권', `${POLICY.credit.membershipRegularTickets}장`, '대화를 수락할 때 내 몫 한 장을 예약해요.'],
-              ['특별 연결권', `${POLICY.credit.membershipSpecialTickets}장`, '내가 이 연결권을 쓰면 상대는 연결권 없이 수락할 수 있어요.'],
-            ] as const).map(([name, count, detail], i) => (
-              <View key={name} style={[styles.ticket, i === 1 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }]}>
-                <View style={styles.ticketTitle}>
-                  <Ionicons name="ticket-outline" size={18} color={t.mark} />
-                  <Text style={[TYPE.label, { color: t.ink, flex: 1 }]}>{name}</Text>
-                  <Text style={[TYPE.label, { color: t.ink }]}>{count}</Text>
-                </View>
-                <Text style={[TYPE.supporting, { color: t.sub }]}>{detail}</Text>
-              </View>
-            ))}
-          </View>
-          <Text style={[TYPE.supporting, { color: t.sub }]}>남은 연결권은 한 달 이월돼요. 구독을 마쳐도 각 권의 만료일까지 쓸 수 있어요.</Text>
+        <View style={[styles.grace, { backgroundColor: t.fill }]}>
+          <Text style={[TYPE.label, { color: t.ink }]}>기다리는 사람을 지키는 약속</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>서로 수락한 뒤 상대의 첫 메시지에 답하지 않거나 두 분 모두 첫인사를 하지 않으면, 구독 중이어도 다음 연결 한 번은 연결권이 필요해요. 정중히 넘기거나 끝내면 해당하지 않아요.</Text>
+          {owesTicket && <Text style={[TYPE.supporting, { color: t.ink }]}>지금은 다음 연결 한 번에 연결권이 필요해요. 구독을 새로 시작해도 그대로예요.</Text>}
         </View>
+        {!membership && trialOpen && <View style={[styles.grace, { borderColor: t.line, borderWidth: 1 }]}>
+          <Text style={[TYPE.label, { color: t.ink }]}>{POLICY.trial.days}일 무료 체험</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>{POLICY.trial.days}일 동안 갈피와 자유롭게 대화하고 연결권 {POLICY.trial.tickets}장을 받아요. 원할 때 한 번 시작할 수 있고, 끝나도 자동으로 결제되지 않아요.</Text>
+          <View style={styles.actions}><Button variant="secondary" label="체험 시작하기" onPress={startTrial} /></View>
+        </View>}
+        {!membership && trialEndsAt !== null && trialEndsAt > Date.now() && <Text style={[TYPE.supporting, { color: t.sub }]}>무료 체험 중 · {untilLabel(new Date(trialEndsAt))}</Text>}
+        {!membership && <View style={styles.section}>
+          <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>기간</Text>
+          <View style={styles.actions}>
+            {([['membership1', '1개월'], ['membership3', '3개월']] as const).map(([value, label]) =>
+              <Button key={value} label={label} variant={product === value ? 'primary' : 'secondary'} onPress={() => setProduct(value)} />)}
+          </View>
+          <Text style={[TYPE.caption, { color: t.sub }]}>자동 갱신은 꺼진 채로 시작해요. 원하면 구독한 뒤 켤 수 있어요.</Text>
+        </View>}
       </ScrollView>
-      {!membership && <ShopCheckout product="membership" onReturn={goBack} />}
+      {!membership && <ShopCheckout product={product} onReturn={goBack} />}
     </Screen>
   );
 }
@@ -105,7 +112,4 @@ const styles = StyleSheet.create({
   key: { flex: 1.15 },
   cell: { flex: 1, textAlign: 'center' },
   note: { marginTop: SPACE.s },
-  tickets: { borderWidth: 1, borderRadius: RADIUS.card, paddingHorizontal: SPACE.l },
-  ticket: { paddingVertical: SPACE.m, gap: SPACE.xs },
-  ticketTitle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
 });

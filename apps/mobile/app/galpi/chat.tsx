@@ -19,7 +19,7 @@ import { IconButton } from '../../components/ui';
 import { expiryLabel, pinnedLetter } from '../../domain/letters';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
-import { useAppStore } from '../../state/app-store';
+import { trialFollowupAt, useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
 import { useChatTheme } from '../../state/chat-theme';
@@ -75,7 +75,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const refreshTrialAccess = useAppStore(s => s.refreshTrialAccess);
   useEffect(() => {
     if (access !== 'trial' || trialEndsAt === null) return;
-    const timeout = setTimeout(refreshTrialAccess, Math.max(0, trialEndsAt - Date.now()));
+    const followup = trialFollowupAt(trialEndsAt);
+    const next = Date.now() < followup ? followup : trialEndsAt;
+    const timeout = setTimeout(refreshTrialAccess, Math.max(0, next - Date.now()));
     return () => clearTimeout(timeout);
   }, [access, trialEndsAt, refreshTrialAccess]);
   const noticeShown = useAppStore(s => s.membershipNoticeShown);

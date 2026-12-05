@@ -265,12 +265,10 @@ export function placeChangePreview(now: Date, accepted: boolean): AppState {
 }
 
 /** 인터뷰를 마치고 기다리는 보통의 상태 */
-function previewTickets(now: Date): AppState['tickets'] {
-  const expiry = (days: number) => endOfLocalDay(addDays(now, days)).toISOString();
+function previewTickets(): AppState['tickets'] {
   return [
-    { id: 'sample-free', kind: 'free', expiresAt: expiry(5) },
-    { id: 'sample-regular', kind: 'regular', expiresAt: expiry(18) },
-    { id: 'sample-special', kind: 'special', expiresAt: expiry(25) },
+    { id: 'sample-free', kind: 'free' },
+    { id: 'sample-regular', kind: 'regular' },
   ];
 }
 
@@ -278,7 +276,7 @@ function settled(now: Date): AppState {
   const day = (n: number) => addDays(now, n).toISOString();
   return {
     ...emptyState(),
-    tickets: previewTickets(now),
+    tickets: previewTickets(),
     interview: { step: 12, completed: true },
     chapters: [
       { id: 'ch1', title: '첫 장 — 요즘의 나', addedAt: day(-6) },
@@ -416,7 +414,7 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
   letterOne: (now) => {
     const ready = SCENARIOS.firstIntroReady(addDays(now, -1));
     return withLetter(
-      { ...ready, me: { ...ready.me, selfIntroduction: firstHomeIntroduction }, tickets: previewTickets(now),
+      { ...ready, me: { ...ready.me, selfIntroduction: firstHomeIntroduction }, tickets: previewTickets(),
         ownLetterStories: { 'L-one': [
           { id: 'walk', state: 'suggested', text: '함께 걸을 때는 걸음을 맞추다 보면 자연스럽게 이야기가 풀리는 게 좋아요.' },
         ] } },

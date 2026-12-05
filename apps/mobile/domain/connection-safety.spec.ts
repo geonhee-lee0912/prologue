@@ -49,8 +49,10 @@ describe('차단 이후 소개와 약속', () => {
     expect(findSafetySubject(source, target, new Date(letter.expiresAt))).toBeNull();
     expect(findSafetySubject(source, { ...target, roomId: 'missing' }, now)).toBeNull();
   });
-  it('신고를 중복 기록하지 않고, 신고 뒤 조기 종료한 대화의 예약권은 자동 차감하지 않는다', () => {
-    const state = firstLetterReplyPreview(new Date());
+  it('신고를 중복 기록하지 않고, 첫 답장 전 신고로 끝낸 대화의 예약권은 자동 차감하지 않는다', () => {
+    const replied = firstLetterReplyPreview(new Date());
+    // 상대의 첫 답장이 오면 연결 1회가 성립하므로(컨셉 v2 3.4) 첫 답장 전 상태로 본다
+    const state = { ...replied, connections: replied.connections.map(c => ({ ...c, messages: c.messages.filter(m => m.from !== 'them') })) };
     const [room] = state.connections;
     useAppStore.setState(state);
     const store = useAppStore.getState;

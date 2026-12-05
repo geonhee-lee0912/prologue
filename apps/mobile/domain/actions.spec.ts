@@ -32,7 +32,7 @@ const lastText = (s: AppState) => {
 };
 const withLetter = (): AppState => ({
   ...emptyState(),
-  tickets: [{ id: 'own', kind: 'regular', expiresAt: addDays(ctx().now, 12).toISOString() }],
+  tickets: [{ id: 'own', kind: 'regular' }],
   letters: [
     createLetter({
       id: 'L1',
@@ -199,11 +199,9 @@ describe('편지에 답하기', () => {
     expect(answerLetter(s, 'L1', 'accept', ctx(), { ticketId: 'own' })).toBe(s);
   });
 
-  it('미선택·만료·다른 소개에 예약된 권으로 수락할 수 없다', () => {
+  it('미선택·다른 소개에 예약된 권으로 수락할 수 없다', () => {
     const state = withLetter();
     expect(answerLetter(state, 'L1', 'accept', ctx())).toBe(state);
-    const expired = { ...state, tickets: [{ ...state.tickets[0], expiresAt: ctx().now.toISOString() }] };
-    expect(answerLetter(expired, 'L1', 'accept', ctx(), { ticketId: 'own' })).toBe(expired);
     const other = { ...state.letters[0], id: 'other', status: 'acceptedWaiting' as const, reservedTicketId: 'own' };
     const held = { ...state, letters: [...state.letters, other] };
     expect(answerLetter(held, 'L1', 'accept', ctx(), { ticketId: 'own' })).toBe(held);
@@ -211,13 +209,19 @@ describe('편지에 답하기', () => {
     expect(answerLetter(released, 'L1', 'accept', ctx(), { ticketId: 'own' }).letters[0].reservedTicketId).toBe('own');
   });
 
-  it('상대의 특별권 초대는 내 연결권 없이 수락한다', () => {
-    const state = withLetter();
-    const invited = { ...state, tickets: [], letters: [{ ...state.letters[0], invitedWithSpecialTicket: true }] };
-    const accepted = answerLetter(invited, 'L1', 'accept', ctx());
-    expect(accepted.letters[0].status).toBe('connected');
-    expect(accepted.connections).toHaveLength(1);
+  it('멤버십 중에는 연결권 없이 수락하고, 무시한 뒤에는 한 번 연결권이 필요하다 (컨셉 v2 4.3·5.1)', () => {
+    const state = { ...withLetter(), tickets: [] };
+    const accepted = answerLetter(state, 'L1', 'accept', ctx(), { member: true });
+    expect(accepted.letters[0].status).toBe('acceptedWaiting');
     expect(accepted.letters[0].reservedTicketId).toBeUndefined();
+    const before = new Date(ctx().now.getTime() - 5 * 86_400_000);
+    const ignored = { id: 'old', name: '지난 상대', photoUri: null, letterId: 'old', connectedAt: before.toISOString(),
+      ended: false, celebrated: true, lastReadAt: null,
+      messages: [{ id: 'hi', from: 'them' as const, text: '안녕하세요', at: before.toISOString() }] };
+    const owed = { ...state, connections: [ignored] };
+    expect(answerLetter(owed, 'L1', 'accept', ctx(), { member: true })).toBe(owed);
+    const paid = { ...owed, tickets: [{ id: 'own', kind: 'regular' as const }] };
+    expect(answerLetter(paid, 'L1', 'accept', ctx(), { member: true, ticketId: 'own' }).letters[0].reservedTicketId).toBe('own');
   });
 
   it('넘기면 고맙다는 말만 더한다 — "넘긴 편지" 한 줄은 편지 카드가 바뀌어 남고, 이유는 서고에만', () => {

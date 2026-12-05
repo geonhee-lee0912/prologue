@@ -9,6 +9,7 @@ import { isMeetingPending, selectHome } from './home';
 import { meetingFeedbackKey, suggestFeedbackCriterion } from './meeting-feedback';
 import { acceptLetter, applyExpiry, availableConnectionTickets, chooseCandidate, consentToShare, isLetterClosed, passLetter } from './letters';
 import { clockLabel, localDateKey } from './time';
+import { ticketRequiredForNextConnection } from './ticket-wallet';
 import type { AppState, Connection, GalpiMessage, Keepsake, Letter, Meeting, MeetingDetails, PersonMessage } from './types';
 
 export interface Ctx {
@@ -209,12 +210,17 @@ export function recordSharingConsent(state: AppState, letterId: string, by: 'me'
   return { ...state, letters, galpiMessages: [...state.galpiMessages, notice] };
 }
 
+/** 연결권 없이 수락할 수 있는가 — 구독 중이고, 무시한 뒤 갚을 연결이 남지 않았을 때 (컨셉 v2 4.3·5.1) */
+export function connectsFree(state: Pick<AppState, 'letters' | 'connections'>, member: boolean | undefined, now: Date): boolean {
+  return !!member && !ticketRequiredForNextConnection(state.letters, state.connections, now);
+}
+
 export function answerLetter(
   state: AppState,
   letterId: string,
   answer: 'accept' | 'pass',
   ctx: Ctx,
-  options: { reason?: string; ticketId?: string } = {},
+  options: { reason?: string; ticketId?: string; member?: boolean } = {},
 ): AppState {
   const letter = state.letters.find((l) => l.id === letterId);
   if (!letter || isLetterClosed(letter, ctx.now)) return state;
@@ -222,19 +228,17 @@ export function answerLetter(
   if (answer === 'accept') {
     const accepted = acceptLetter(letter);
     if (accepted === letter) return state;
-    if (!letter.invitedWithSpecialTicket) {
+    if (!connectsFree(state, options.member, ctx.now)) {
       const ticket = availableConnectionTickets(state.tickets, state.letters, ctx.now, state.connections).find(t => t.id === options.ticketId);
       if (!ticket) return state;
       accepted.reservedTicketId = ticket.id;
     }
-    const next = {
+    return {
       ...state,
       letters: state.letters.map((l) => (l.id === letterId ? accepted : l)),
       keepsakes: withKeepsake(state, 'firstLetter', ctx),
-      galpiMessages: [...state.galpiMessages, galpiText(ctx, letter.invitedWithSpecialTicket
-        ? '두 분의 대화방이 열렸어요.' : '좋아요. 상대분도 좋다고 하면 바로 알려 드릴게요 🙂')],
+      galpiMessages: [...state.galpiMessages, galpiText(ctx, '좋아요. 상대분도 좋다고 하면 바로 알려 드릴게요 🙂')],
     };
-    return letter.invitedWithSpecialTicket ? simulateMutualAccept(next, letterId, ctx) : next;
   }
 
   const passed = passLetter(letter, options.reason);

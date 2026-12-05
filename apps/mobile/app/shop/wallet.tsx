@@ -4,15 +4,14 @@ import { useEffect, useReducer } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Button, Header, Screen } from '../../components/ui';
-import { untilLabel } from '../../domain/time';
 import { ticketIsAvailable, ticketNames, ticketStatus, type TicketStatus } from '../../domain/ticket-wallet';
 import { useAppStore } from '../../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 const statusLabel: Record<TicketStatus, string> = {
-  available: '사용 가능', restored: '복원 · 사용 가능', expired: '기간 만료', held: '예약 중',
-  used: '사용 완료', review: '처리 확인 중', restoredExpired: '복원 · 기간 만료',
+  available: '사용 가능', restored: '돌려받음 · 사용 가능', held: '예약 중',
+  used: '사용 완료', review: '처리 확인 중',
 };
 
 export default function TicketWallet() {
@@ -27,8 +26,7 @@ export default function TicketWallet() {
     return () => clearInterval(timer);
   }, []);
   const now = new Date();
-  const entries = tickets.map(ticket => ({ ticket, status: ticketStatus(ticket, letters, rooms, now) }))
-    .sort((a, b) => Date.parse(a.ticket.expiresAt) - Date.parse(b.ticket.expiresAt));
+  const entries = tickets.map(ticket => ({ ticket, status: ticketStatus(ticket, letters, rooms, now) }));
   const available = entries.filter(entry => ticketIsAvailable(entry.status));
   const sections = [
     { name: '보유 연결권', entries: available },
@@ -49,7 +47,6 @@ export default function TicketWallet() {
               <Ionicons accessible={false} name="ticket-outline" size={21} color={ticketIsAvailable(status) ? t.mark : t.sub} />
               <View style={styles.details}>
                 <Text style={[TYPE.label, { color: t.ink }]}>{ticketNames[ticket.kind]}</Text>
-                <Text style={[TYPE.caption, { color: t.sub }]}>{untilLabel(new Date(ticket.expiresAt))}</Text>
                 {status !== 'available' && <Text style={[TYPE.caption, { color: t.sub }]}>{statusLabel[status]}</Text>}
               </View>
               <Text style={[TYPE.label, { color: t.ink }]}>{count}장</Text>
@@ -57,16 +54,16 @@ export default function TicketWallet() {
           ))}
         </View>
       ))}
-      {!entries.length && <Text style={[TYPE.body, { color: t.sub }]}>아직 받은 연결권이 없어요. 멤버십에 포함된 연결권과 따로 구매한 연결권이 여기에 모여요.</Text>}
-      <View style={styles.action}><Button variant="secondary" label="일반 연결권 보기" onPress={() => router.push('/shop/connection-ticket')} /></View>
+      {!entries.length && <Text style={[TYPE.body, { color: t.sub }]}>아직 연결권이 없어요. 산 연결권과 체험으로 받은 연결권이 여기에 모여요. 멤버십 중에는 연결권 없이 연결돼요.</Text>}
+      <View style={styles.action}><Button variant="secondary" label="연결권 보기" onPress={() => router.push('/shop/connection-ticket')} /></View>
     </ScrollView>
   </Screen>;
 }
 
-function groupTickets<T extends { ticket: { id: string; kind: string; expiresAt: string }; status: TicketStatus }>(entries: T[]) {
+function groupTickets<T extends { ticket: { id: string; kind: string }; status: TicketStatus }>(entries: T[]) {
   const groups = new Map<string, T & { count: number }>();
   for (const entry of entries) {
-    const key = [entry.ticket.kind, entry.ticket.expiresAt, entry.status].join('/');
+    const key = [entry.ticket.kind, entry.status].join('/');
     const group = groups.get(key);
     if (group) group.count += 1;
     else groups.set(key, { ...entry, count: 1 });

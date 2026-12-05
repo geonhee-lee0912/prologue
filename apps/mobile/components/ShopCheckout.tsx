@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { ShopProduct } from '../domain/shop';
+import { membershipMonths, type ShopProduct } from '../domain/shop';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -16,9 +16,12 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
   const open = useAppStore(s => s.beginShopCheckout);
   const finish = useAppStore(s => s.finishShopCheckout);
   const trialEnd = useAppStore(s => s.galpiChatAccess === 'trial' ? s.trialEndsAt : null);
-  const member = product === 'membership';
+
   const [checking, setChecking] = useState(false);
-  const mine = order?.product === product;
+  // 구독은 1개월·3개월 중 무엇을 골랐든 진행 중인 구독 주문을 이어 보여 준다
+  const mine = !!order && (order.product === product || (membershipMonths(product) !== null && membershipMonths(order.product) !== null));
+  const months = membershipMonths(mine ? order.product : product);
+  const member = months !== null;
   const isReview = mine && order.status === 'review';
   const pending = mine && order.status === 'pending';
   const failed = mine && order.status === 'failed';
@@ -55,10 +58,10 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
                 <Text style={[TYPE.action, { color: theme.sub }]}>아직 확인 중</Text>
               </Pressable>
             </> : <>
-              <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? '월 멤버십' : '일반 연결권 1장'}</Text>
+              <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? `멤버십 ${months}개월` : '연결권 1장'}</Text>
             <Text style={[TYPE.body, { color: theme.sub }]}>{member
-              ? '오늘부터 갈피와 자유롭게 대화하고 일반 연결권 3장과 특별 연결권 1장을 받아요.'
-              : '지금 내 연결권에 일반 연결권 한 장을 추가해요.'}</Text>
+              ? `오늘부터 ${months}개월 동안 갈피와 자유롭게 대화하고, 연결권 없이 연결해요. 자동 갱신은 꺼져 있어요.`
+              : '지금 내 연결권에 한 장을 추가해요. 산 연결권은 만료되지 않아요.'}</Text>
             <Text style={[TYPE.supporting, { color: theme.sub }]}>미리보기용 구매예요. 실제 결제 금액은 0원이에요.</Text>
             {member && days > 0 && <Text style={[TYPE.supporting, { color: theme.ink }]}>무료 체험이 {days}일 남았어요. 지금 시작하면 남은 체험 기간은 멤버십에 더해지지 않아요.</Text>}
             <View style={styles.actions}>

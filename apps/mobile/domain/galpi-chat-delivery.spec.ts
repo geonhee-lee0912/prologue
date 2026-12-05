@@ -11,7 +11,7 @@ afterEach(() => {
   state().loadScenario('firstRun');
 });
 
-it('첫 전송 실패 후 대화방에 다시 들어와 재시도하면 성공 시점부터 168시간이 시작된다', () => {
+it('첫 전송 실패 후 대화방에 다시 들어와 재시도해도 체험은 저절로 시작되지 않는다', () => {
   vi.useFakeTimers();
   state().loadScenario('firstRun');
   state().startFirstRun();
@@ -29,21 +29,38 @@ it('첫 전송 실패 후 대화방에 다시 들어와 재시도하면 성공 �
   expect(state().failedGalpiReplies).toHaveLength(1);
   vi.advanceTimersByTime(10_000);
   state().sendToGalpi('', { retryId: failed.id });
-  expect(state().trialEndsAt).toBe(Date.now() + week);
+  expect(state().trialEndsAt).toBeNull();
   expect(state().failedGalpiReplies).toHaveLength(0);
   expect(state().galpiDraft).toBe('다음에 보낼 글');
   state().sendToGalpi('', { retryId: failed.id });
   expect(state().galpiMessages.filter(m => m.from === 'me')).toHaveLength(1);
-  vi.advanceTimersByTime(2_000);
-  const deadline = state().trialEndsAt;
-  state().sendToGalpi(state().galpiDraft);
-  expect(state().trialEndsAt).toBe(deadline);
+});
+
+it('체험은 사용자가 시작하고 한 번만, 7일과 연결권 한 장을 준다 (컨셉 v2 5.4)', () => {
+  vi.useFakeTimers();
+  state().loadScenario('firstRun');
+  const before = state().tickets.length;
+  expect(state().startTrial()).toBe(true);
+  expect(state().trialEndsAt).toBe(Date.now() + week);
+  expect(state().tickets).toHaveLength(before + 1);
+  expect(state().tickets.at(-1)!.kind).toBe('free');
+  expect(state().startTrial()).toBe(false);
+  vi.advanceTimersByTime(week - 24 * 3_600_000);
+  state().refreshTrialAccess();
+  state().refreshTrialAccess();
+  expect(state().galpiMessages.filter(m => m.id === 'trial-followup')).toHaveLength(1);
+  expect(state().galpiChatAccess).toBe('trial');
+  vi.advanceTimersByTime(24 * 3_600_000);
+  state().refreshTrialAccess();
+  expect(state().galpiChatAccess).toBe('expired');
+  expect(state().startTrial()).toBe(false);
 });
 
 it('작성 중 만료되면 초안을 보존하고 구독 후 직접 보낸다', () => {
   vi.useFakeTimers();
   state().loadScenario('firstRun');
   state().startFirstRun();
+  state().startTrial();
   state().sendToGalpi('첫 인사');
   state().setGalpiDraft('나중에 보내고 싶은 이야기');
   vi.advanceTimersByTime(week);

@@ -9,8 +9,8 @@ import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 const products = [
-  { path: '/shop/membership', icon: 'chatbubbles-outline', category: '월 구독', title: '월 멤버십', summary: '갈피와의 자유 대화와 매달 받는 연결권' },
-  { path: '/shop/connection-ticket', icon: 'ticket-outline', category: '단건', title: '일반 연결권 1장', summary: '소개받은 분과 대화하고 싶을 때 한 장씩' },
+  { path: '/shop/membership', icon: 'chatbubbles-outline', category: '1개월 · 3개월 구독', title: '멤버십', summary: '갈피와의 자유 대화, 연결은 연결권 없이' },
+  { path: '/shop/connection-ticket', icon: 'ticket-outline', category: '단건', title: '연결권 1장', summary: '소개받은 분과 대화하고 싶을 때 한 장씩' },
 ] as const;
 
 export default function Shop() {

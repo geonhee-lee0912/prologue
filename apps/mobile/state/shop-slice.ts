@@ -14,10 +14,9 @@ export interface ShopSlice {
 export const createShopSlice: StateCreator<AppStore, [], [], ShopSlice> = (set, get) => ({
   shopLedger: emptyShop(),
   refreshShopAccess: () => set(state => {
-    const result = advanceMockMembership(state.shopLedger, new Date());
-    if (!result) return state;
-    return { shopLedger: result.shop, tickets: [...state.tickets, ...result.granted],
-      galpiChatAccess: result.shop.membership ? 'member' : 'expired' };
+    const shop = advanceMockMembership(state.shopLedger, new Date());
+    if (!shop) return state;
+    return { shopLedger: shop, galpiChatAccess: shop.membership ? 'member' : 'expired' };
   }),
   beginShopCheckout: product => {
     if (!__DEV__) return;
@@ -30,17 +29,16 @@ export const createShopSlice: StateCreator<AppStore, [], [], ShopSlice> = (set, 
     const result = finishCheckout(state.shopLedger, id, outcome, new Date());
     if (!result) return false;
     set({ shopLedger: result.shop, tickets: [...state.tickets, ...result.granted],
-      ...(outcome === 'paid' && state.shopLedger.order?.product === 'membership'
-        ? { galpiChatAccess: 'member', trialEndsAt: null, membershipNoticeShown: false } : {}) });
+      ...(outcome === 'paid' && state.shopLedger.order?.product !== 'ticket'
+        ? { galpiChatAccess: 'member', membershipNoticeShown: false } : {}) });
     return true;
   },
   resolveShopGrace: outcome => {
     if (!__DEV__) return;
     set(state => {
-      const result = resolveMockGrace(state.shopLedger, outcome, new Date());
-      if (!result) return state;
-      return { shopLedger: result.shop, tickets: [...state.tickets, ...result.granted],
-        galpiChatAccess: result.shop.membership ? 'member' : 'expired' };
+      const shop = resolveMockGrace(state.shopLedger, outcome, new Date());
+      if (!shop) return state;
+      return { shopLedger: shop, galpiChatAccess: shop.membership ? 'member' : 'expired' };
     });
   },
   setShopRenewal: enabled => {

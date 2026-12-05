@@ -23,7 +23,7 @@ export function FirstReplyNotice({ room, letter }: { room: Connection; letter: L
     const sub = AppState.addEventListener('change', s => { if (s === 'active') tick(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, [result.deadline]));
-  const hasReservedTicket = !!letter?.reservedTicketId && !letter.invitedWithSpecialTicket;
+  const hasReservedTicket = !!letter?.reservedTicketId;
   const ticketName = ticket ? ticketNames[ticket.kind] : '연결권';
   let label: string;
   if (result.deadline && (result.stage === 'firstGreeting' || (result.stage === 'firstReply' && result.firstFrom === 'them'))) {
@@ -35,7 +35,9 @@ export function FirstReplyNotice({ room, letter }: { room: Connection; letter: L
     label = closing;
     if (hasReservedTicket) {
       label += ' ' + ticketName + (result.status === 'restored' ? ' 한 장을 돌려받았어요.' : ' 한 장을 사용했어요.');
-      if (result.status === 'restored' && ticket && Date.parse(ticket.expiresAt) <= Date.now()) label += ' 원래 사용 기한은 지났어요.';
+    } else if (result.stage === 'noGreeting' || (result.stage === 'noReply' && result.firstFrom === 'them')) {
+      // 멤버십으로 이어진 연결을 무시하면 다음 연결 한 번은 연결권이 필요하다 (컨셉 v2 4.3)
+      label += ' 다음 연결 한 번은 연결권이 필요해요.';
     }
   } else if (result.stage === 'review' && hasReservedTicket) {
     label = '이 연결에 예약한 연결권은 처리 결과를 확인하고 있어요.';

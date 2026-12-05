@@ -2,15 +2,19 @@ import { POLICY } from '@prologue/shared/policy';
 import type { ConnectionTicket } from '@prologue/shared';
 import type { Connection, Letter } from './types';
 
-export const ticketNames = { free: '무료 연결권', regular: '일반 연결권', special: '특별 연결권' } as const;
+export const ticketNames = { free: '무료 연결권', regular: '연결권' } as const;
 
 type Outcome = {
-  stage: 'firstGreeting' | 'firstReply' | 'conversation' | 'noGreeting' | 'noReply' | 'established' | 'endedEarly' | 'review' | 'unknown';
+  stage: 'firstGreeting' | 'firstReply' | 'noGreeting' | 'noReply' | 'established' | 'endedEarly' | 'review' | 'unknown';
   status: 'held' | 'used' | 'restored';
+  /** 아직 기다리는 기한 */
   deadline?: number;
+  /** 첫인사·첫 답장 기한이 지나 결과가 정해진 시각 */
+  lapsedAt?: number;
   firstFrom?: 'me' | 'them';
 };
 
+/** 연결 1회는 서로 수락한 뒤 첫 메시지에 상대가 기한 안에 첫 답장을 보낸 순간이다 (컨셉 v2 3.4) */
 export function connectionTicketOutcome(room: Connection, now: Date): Outcome {
   const start = Date.parse(room.connectedAt ?? '');
   if (!Number.isFinite(start)) return { stage: 'unknown', status: 'held' };
@@ -24,7 +28,7 @@ export function connectionTicketOutcome(room: Connection, now: Date): Outcome {
     if (room.ended && until < greetingDeadline) return earlyEndOutcome(room.endKind);
     return until < greetingDeadline
       ? { stage: 'firstGreeting', status: 'held', deadline: greetingDeadline }
-      : { stage: 'noGreeting', status: 'used' };
+      : { stage: 'noGreeting', status: 'used', lapsedAt: greetingDeadline };
   }
   const firstFrom = first.from === 'me' ? 'me' : 'them';
   const replyDeadline = Date.parse(first.at) + POLICY.credit.firstReplyHours * 3_600_000;
@@ -33,11 +37,9 @@ export function connectionTicketOutcome(room: Connection, now: Date): Outcome {
     if (room.ended && until < replyDeadline) return earlyEndOutcome(room.endKind);
     return until < replyDeadline
       ? { stage: 'firstReply', status: 'held', deadline: replyDeadline, firstFrom }
-      : { stage: 'noReply', status: firstFrom === 'me' ? 'restored' : 'used', firstFrom };
+      : { stage: 'noReply', status: firstFrom === 'me' ? 'restored' : 'used', lapsedAt: replyDeadline, firstFrom };
   }
-  const mine = messages.filter(m => m.from === 'me').length;
-  if (Math.min(mine, messages.length - mine) >= POLICY.credit.turnsRequiredEachSide) return { stage: 'established', status: 'used' };
-  return room.ended ? earlyEndOutcome(room.endKind) : { stage: 'conversation', status: 'held' };
+  return { stage: 'established', status: 'used' };
 }
 
 function earlyEndOutcome(kind: Connection['endKind']): Outcome {
@@ -45,7 +47,32 @@ function earlyEndOutcome(kind: Connection['endKind']): Outcome {
   return { stage: kind === 'review' ? 'review' : 'unknown', status: 'held' };
 }
 
-export type TicketStatus = 'available' | 'held' | 'review' | 'used' | 'restored' | 'expired' | 'restoredExpired';
+/** 내가 무시한 연결인가 — 상대의 첫 메시지에 기한 안에 답하지 않았거나, 둘 다 첫인사를 하지 않았다 (컨셉 v2 4.2) */
+function lapsedByMe(outcome: Outcome) {
+  return outcome.stage === 'noGreeting' || (outcome.stage === 'noReply' && outcome.firstFrom === 'them');
+}
+
+/**
+ * 구독 중이어도 다음 연결 한 번은 연결권이 필요한가 (컨셉 v2 4.3).
+ * 연결권 없이 이어진 연결을 내가 무시하면 생기고, 연결권으로 한 번 이어져야 풀린다.
+ * 사람에게 붙는 조건이라 구독을 새로 사도 남는다. 연결권으로 이어진 연결의 무시는 그 연결권으로 값을 치렀다.
+ */
+export function ticketRequiredForNextConnection(letters: Letter[], rooms: Connection[], now: Date): boolean {
+  const events: { at: number; owed: boolean }[] = [];
+  for (const room of rooms) {
+    const letter = letters.find(item => item.id === room.letterId);
+    if (letter?.reservedTicketId) {
+      events.push({ at: Date.parse(room.connectedAt ?? ''), owed: false });
+      continue;
+    }
+    const outcome = connectionTicketOutcome(room, now);
+    if (lapsedByMe(outcome) && outcome.lapsedAt !== undefined) events.push({ at: outcome.lapsedAt, owed: true });
+  }
+  events.sort((a, b) => a.at - b.at);
+  return events.at(-1)?.owed ?? false;
+}
+
+export type TicketStatus = 'available' | 'held' | 'review' | 'used' | 'restored';
 
 export function ticketStatus(ticket: ConnectionTicket, letters: Letter[], rooms: Connection[], now: Date): TicketStatus {
   let restored = false;
@@ -62,7 +89,6 @@ export function ticketStatus(ticket: ConnectionTicket, letters: Letter[], rooms:
     }
     restored = true;
   }
-  if (Date.parse(ticket.expiresAt) <= +now) return restored ? 'restoredExpired' : 'expired';
   return restored ? 'restored' : 'available';
 }
 

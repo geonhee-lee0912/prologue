@@ -24,7 +24,7 @@ export default function EndConnectionScreen() {
   const upcoming = upcomingMeetings(meetings, id, now);
   const outcome = connection && connectionTicketOutcome({ ...connection, ended: true, endedAt: now.toISOString(),
     endKind: hasReport ? 'review' : 'me' }, now);
-  const ownHold = letter?.reservedTicketId && !letter.invitedWithSpecialTicket;
+  const ownHold = !!letter?.reservedTicketId;
 
   return <Screen edges={['top', 'bottom']}>
     <Header title="연결 끝내기" onBack={back} />

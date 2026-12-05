@@ -40,8 +40,9 @@ export function isExpired(letter: Letter, now: Date): boolean {
 }
 
 export function availableConnectionTickets(tickets: AppState['tickets'], letters: Letter[], now: Date, rooms: Connection[] = []) {
+  // 무료 연결권부터 쓴다
   return tickets.filter(ticket => ticketIsAvailable(ticketStatus(ticket, letters, rooms, now)))
-    .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
+    .sort((a, b) => Number(a.kind === 'regular') - Number(b.kind === 'regular'));
 }
 
 /** 내 답을 기다리는 편지인가 (고르는 중이거나 열렸고, 아직 기한 안) */
