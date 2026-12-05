@@ -337,7 +337,7 @@ export function nextPreviewLetter(
   state: AppState & { signupProfile?: { photos?: string[] } | null }, now: Date, member: boolean, criteria?: IntroductionCriteria,
 ): Partial<AppState> | undefined {
   if (!state.interview.completed || state.settings.pauseLetters || pinnedLetter(state.letters, now)) return;
-  if (!remainingIntroductions(state.letters, now, member)) return;
+  if (!remainingIntroductions(state.letters, now, member, state.connections)) return;
   const taste = state.privateLetterTaste;
   const preference = firstMeetingPreference(taste?.corrections[0]?.text);
   const criteriaFromFeedback = activeFeedbackCriteria(state, 'introduction');

@@ -118,6 +118,17 @@ export const POLICY = {
     firstReplyHours: 48,
   } as const,
 
+  /**
+   * 무시 반복 — 컨셉 v2 4.3. 연결권 한 장의 값과 별도로, 기다리는 사람을 지키기 위해 편지를 줄인다.
+   * 90일 안에 두 번이면 두 번째부터 30일 동안 주 상한을 한 통 줄인다.
+   */
+  conduct: {
+    ignoreWindowDays: 90,
+    ignoreRepeatCount: 2,
+    ignorePenaltyDays: 30,
+    ignoreWeeklyCapCut: 1,
+  } as const,
+
   /** 구독 — 컨셉 v2 5.3·5.5. 자동 갱신 기본은 꺼짐("1개월만") */
   membership: {
     periodsMonths: [1, 3],

@@ -197,7 +197,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const now = new Date();
     if (s.settings.pauseLetters || !s.interview.completed || s.introductionRequest || pinnedLetter(s.letters, now)
       || s.galpiMessages.some(m => m.kind === 'meetingAreaCheck' && !m.confirmed)
-      || !remainingIntroductions(s.letters, now, s.galpiChatAccess === 'member')) return false;
+      || !remainingIntroductions(s.letters, now, s.galpiChatAccess === 'member', s.connections)) return false;
     set({ introductionRequest: introductionRequest('next') });
     return true;
   },

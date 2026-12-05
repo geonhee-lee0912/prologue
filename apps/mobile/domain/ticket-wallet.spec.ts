@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { connectionTicketOutcome, ticketRequiredForNextConnection, ticketStatus } from './ticket-wallet';
+import { connectionTicketOutcome, ignoreCapCut, ticketRequiredForNextConnection, ticketStatus } from './ticket-wallet';
 import { createLetter } from './letters';
+import { remainingIntroductions } from './introduction-criteria';
 import { profile } from './fixtures';
 import type { Connection, PersonMessage, Letter } from './types';
 
@@ -81,5 +82,36 @@ describe('멤버십 중 무시한 뒤 다음 연결 (컨셉 v2 4.3)', () => {
   it('넘기기만으로는 풀리지 않는다', () => {
     const passed: Letter = { ...letter, id: 'passed', status: 'passed', reservedTicketId: undefined };
     expect(ticketRequiredForNextConnection([free, passed], [room([message('them', 1)])], after(70))).toBe(true);
+  });
+});
+
+describe('무시 반복 — 90일 안 두 번이면 30일 동안 주 편지 한 통 줄임 (컨셉 v2 4.3)', () => {
+  const day = 24;
+  const ignoredAt = (id: string, startHour: number): Connection =>
+    ({ ...room([{ id: `${id}-hi`, text: '안녕하세요', at: after(startHour + 1).toISOString(), from: 'them' }]), id, letterId: id,
+      connectedAt: after(startHour).toISOString() });
+
+  it('한 번은 줄이지 않고, 90일 안 두 번째부터 30일 동안 줄인다', () => {
+    const first = ignoredAt('a', 0);
+    const second = ignoredAt('b', 60 * day);
+    expect(ignoreCapCut([first], after(10 * day))).toBeNull();
+    const lapsed = +after(60 * day + 1 + 48);
+    expect(ignoreCapCut([first, second], new Date(lapsed - 1))).toBeNull();
+    expect(ignoreCapCut([first, second], new Date(lapsed))).toEqual({ cut: 1, until: lapsed + 30 * 86_400_000 });
+    expect(ignoreCapCut([first, second], new Date(lapsed + 30 * 86_400_000))).toBeNull();
+  });
+  it('줄어든 동안에는 무료 주 2통이 1통이 된다', () => {
+    const now = new Date(2026, 10, 12, 12); // 목요일
+    const rooms = [ignoredAt('a', 0), ignoredAt('b', 5 * day)];
+    const sentMonday = { ...letter, sentAt: new Date(2026, 10, 9, 12).toISOString() };
+    expect(remainingIntroductions([sentMonday], now, false)).toBe(1);
+    expect(remainingIntroductions([sentMonday], now, false, rooms)).toBe(0);
+  });
+  it('90일보다 멀리 떨어진 두 번은 반복으로 보지 않는다', () => {
+    expect(ignoreCapCut([ignoredAt('a', 0), ignoredAt('b', 100 * day)], after(101 * day))).toBeNull();
+  });
+  it('내가 먼저 보냈는데 상대가 답하지 않은 연결은 세지 않는다', () => {
+    const unanswered = (id: string, h: number): Connection => ({ ...room([message('me', h + 1)]), id, letterId: id, connectedAt: after(h).toISOString() });
+    expect(ignoreCapCut([unanswered('a', 0), unanswered('b', 5 * day)], after(8 * day))).toBeNull();
   });
 });

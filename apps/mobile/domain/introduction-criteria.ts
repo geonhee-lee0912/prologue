@@ -1,7 +1,8 @@
 import { POLICY } from '@prologue/shared/policy';
 import { emptyProfile, type SignupProfile } from './signup-profile';
 import { localDateKey } from './time';
-import type { GalpiMessage, Letter } from './types';
+import { ignoreCapCut } from './ticket-wallet';
+import type { Connection, GalpiMessage, Letter } from './types';
 
 export type IntroductionCriteria = Pick<SignupProfile, 'meetingAreas' | 'longDistance' | 'targetGender' | 'anyAge' | 'minAge' | 'maxAge'>;
 export type IntroductionRequest = { id: string; requestedAt: number; kind: 'first' | 'next' };
@@ -31,12 +32,16 @@ function weekStart(now: Date): number {
   return start.getTime();
 }
 
-/** 오늘 더 받을 수 있는 편지 수 — 하루 상한과 주 상한 중 작은 쪽 (컨셉 v2 3.2). 편지 한 통은 후보 수와 관계없이 한 통이다 */
-export function remainingIntroductions(letters: Letter[], now: Date, member: boolean): number {
+/**
+ * 오늘 더 받을 수 있는 편지 수 — 하루 상한과 주 상한 중 작은 쪽 (컨셉 v2 3.2). 편지 한 통은 후보 수와 관계없이 한 통이다.
+ * 무시를 반복했으면 주 상한이 줄어든다 (4.3)
+ */
+export function remainingIntroductions(letters: Letter[], now: Date, member: boolean, rooms: Connection[] = []): number {
   const today = localDateKey(now);
   const fromWeek = weekStart(now);
   const sentToday = letters.filter(letter => localDateKey(new Date(letter.sentAt)) === today).length;
   const sentThisWeek = letters.filter(letter => Date.parse(letter.sentAt) >= fromWeek).length;
   const { dailyCap, weeklyCapByPlan } = POLICY.introduction;
-  return Math.max(0, Math.min(dailyCap - sentToday, weeklyCapByPlan[member ? 'member' : 'free'] - sentThisWeek));
+  const weeklyCap = weeklyCapByPlan[member ? 'member' : 'free'] - (ignoreCapCut(rooms, now)?.cut ?? 0);
+  return Math.max(0, Math.min(dailyCap - sentToday, weeklyCap - sentThisWeek));
 }

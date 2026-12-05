@@ -57,6 +57,25 @@ function lapsedByMe(outcome: Outcome) {
  * 연결권 없이 이어진 연결을 내가 무시하면 생기고, 연결권으로 한 번 이어져야 풀린다.
  * 사람에게 붙는 조건이라 구독을 새로 사도 남는다. 연결권으로 이어진 연결의 무시는 그 연결권으로 값을 치렀다.
  */
+/** 내가 무시한 연결들의 결과가 정해진 시각 — 연결권 유무와 관계없이 센다 */
+export function lapsedByMeTimes(rooms: Connection[], now: Date): number[] {
+  return rooms.map(room => connectionTicketOutcome(room, now))
+    .filter(outcome => lapsedByMe(outcome) && outcome.lapsedAt !== undefined)
+    .map(outcome => outcome.lapsedAt!).sort((a, b) => a - b);
+}
+
+/** 무시가 90일 안에 반복됐으면 그 끝 날까지 주 상한을 줄인다 (컨셉 v2 4.3). 줄지 않으면 null */
+export function ignoreCapCut(rooms: Connection[], now: Date): { cut: number; until: number } | null {
+  const { ignoreWindowDays, ignoreRepeatCount, ignorePenaltyDays, ignoreWeeklyCapCut } = POLICY.conduct;
+  const day = 86_400_000;
+  const times = lapsedByMeTimes(rooms, now);
+  let until = 0;
+  for (let i = ignoreRepeatCount - 1; i < times.length; i += 1) {
+    if (times[i] - times[i - ignoreRepeatCount + 1] <= ignoreWindowDays * day) until = Math.max(until, times[i] + ignorePenaltyDays * day);
+  }
+  return +now < until ? { cut: ignoreWeeklyCapCut, until } : null;
+}
+
 export function ticketRequiredForNextConnection(letters: Letter[], rooms: Connection[], now: Date): boolean {
   const events: { at: number; owed: boolean }[] = [];
   for (const room of rooms) {
