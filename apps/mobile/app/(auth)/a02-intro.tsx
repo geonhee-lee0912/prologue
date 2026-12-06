@@ -154,25 +154,26 @@ export default function A02Intro() {
               <Image source={item.image} accessibilityLabel={item.imageLabel} contentFit="contain" style={{ width: imageSize, height: imageSize }} />
               <Text accessibilityRole="header" style={[styles.title, { color: t.ink }]}>{item.title}</Text>
               <Text style={[styles.body, { color: t.sub }]}>{item.body}</Text>
-              <View
-                accessible
-                accessibilityRole="progressbar"
-                accessibilityLabel="서비스 소개"
-                aria-valuemin={1}
-                aria-valuemax={PAGES.length}
-                aria-valuenow={index + 1}
-                aria-valuetext={`전체 ${PAGES.length}장 중 ${index + 1}번째`}
-                style={styles.indicator}
-              >
-                {PAGES.map((step, stepIndex) => (
-                  <View key={step.title} style={[styles.dot, stepIndex === index
-                    ? { width: 20, backgroundColor: t.ink, borderColor: t.ink }
-                    : { borderColor: t.sub }]} />
-                ))}
-              </View>
             </ScrollView>
           ))}
         </ScrollView>
+
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="서비스 소개"
+          aria-valuemin={1}
+          aria-valuemax={PAGES.length}
+          aria-valuenow={page + 1}
+          aria-valuetext={`전체 ${PAGES.length}장 중 ${page + 1}번째`}
+          style={styles.indicator}
+        >
+          {PAGES.map((step, stepIndex) => (
+            <View key={step.title} style={[styles.dot, stepIndex === page
+              ? { width: 20, backgroundColor: t.ink, borderColor: t.ink }
+              : { borderColor: t.sub }]} />
+          ))}
+        </View>
 
         <View style={styles.footer}>
           <View style={styles.buttonRow}><Button label={last ? '시작하기' : '다음'} onPress={last ? start : next} /></View>
@@ -202,7 +203,7 @@ const styles = StyleSheet.create({
   title: { ...TYPE.hero, marginTop: SPACE.l, marginBottom: SPACE.m, textAlign: 'center', letterSpacing: -1 },
   body: { ...TYPE.body, textAlign: 'center', maxWidth: 350 },
   footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
-  indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginTop: SPACE.l },
+  indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginBottom: SPACE.l },
   dot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1 },
   buttonRow: { flexDirection: 'row' },
   skipSlot: { height: 44 },
