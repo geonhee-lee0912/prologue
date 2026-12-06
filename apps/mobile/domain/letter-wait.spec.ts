@@ -54,6 +54,11 @@ describe('오래 기다리는 사람 (컨셉 v2 3.5)', () => {
     const twice = { ...sub, waitRewards: [{ at: ago(25), period: 0 }, { at: ago(12), period: 0 }] };
     expect(waitRewardDue(ready(30), twice, now)).toBe(false);
   });
+
+  it('이미 끝난 구독은 보상으로 늘려 되살리지 않는다', () => {
+    // 40일 전 시작한 1개월 구독(갱신 꺼짐)은 끝났다. 기다린 날이 차도 보상하지 않는다
+    expect(waitRewardDue(ready(30), member(40), now)).toBe(false);
+  });
 });
 
 describe('연속 넘겨짐 도움 (컨셉 v2 3.5 ②)', () => {

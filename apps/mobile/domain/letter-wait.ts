@@ -8,7 +8,7 @@
 import { POLICY } from '@prologue/shared/policy';
 import { pinnedLetter } from './letters';
 import { noShowPauseRange } from './no-show';
-import type { ShopLedger } from './shop';
+import { paidUntil, type ShopLedger } from './shop';
 import type { AppState } from './types';
 
 const DAY = 86_400_000;
@@ -55,9 +55,9 @@ const lastNoteAt = (state: Pick<AppState, 'galpiMessages'>) =>
 export const waitingNoteDue = (state: WaitState, now: Date) =>
   waitingDays(state, now, lastNoteAt(state)) >= POLICY.waiting.noLetterDays;
 
-/** 기다림 보상을 줄 때인가 — 구독 중인 날만, 지난 보상 뒤로 다시 세고, 한 결제 기간에 정해진 횟수까지 */
+/** 기다림 보상을 줄 때인가 — 구독 중인 날만, 지난 보상 뒤로 다시 세고, 한 결제 기간에 정해진 횟수까지. 이미 끝난 구독은 늘려 되살리지 않는다 */
 export function waitRewardDue(state: WaitState, membership: Membership | null, now: Date): boolean {
-  if (!membership || membership.grace) return false;
+  if (!membership || membership.grace || +paidUntil(membership) <= +now) return false;
   const rewards = membership.waitRewards ?? [];
   if (rewards.filter(r => r.period === membership.period).length >= POLICY.waiting.rewardsPerPeriod) return false;
   const since = Math.max(Date.parse(membership.startedAt), ...rewards.map(r => Date.parse(r.at)));

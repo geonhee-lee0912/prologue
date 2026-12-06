@@ -81,7 +81,9 @@ export function ticketRequiredForNextConnection(letters: Letter[], rooms: Connec
   for (const room of rooms) {
     const letter = letters.find(item => item.id === room.letterId);
     if (letter?.reservedTicketId) {
-      events.push({ at: Date.parse(room.connectedAt ?? ''), owed: false });
+      // 이어진 시각을 모르면 순서를 정할 수 없어 세지 않는다 (connectionTicketOutcome 의 'unknown' 과 같다)
+      const at = Date.parse(room.connectedAt ?? '');
+      if (Number.isFinite(at)) events.push({ at, owed: false });
       continue;
     }
     const outcome = connectionTicketOutcome(room, now);

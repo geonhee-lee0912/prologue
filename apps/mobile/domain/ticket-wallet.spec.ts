@@ -79,6 +79,13 @@ describe('멤버십 중 무시한 뒤 다음 연결 (컨셉 v2 4.3)', () => {
     expect(ticketRequiredForNextConnection([free, paid], [ignored, later('paid', 60)], after(70))).toBe(false);
     expect(ticketRequiredForNextConnection([letter], [ignored], after(70))).toBe(false);
   });
+  it('이어진 시각을 모르는 연결권 연결은 순서를 흔들지 않는다', () => {
+    const paid: Letter = { ...letter, id: 'paid', reservedTicketId: 'ticket' };
+    const unknown = { ...later('paid', 60), connectedAt: undefined };
+    const ignored = room([message('them', 1)]);
+    expect(ticketRequiredForNextConnection([free, paid], [unknown, ignored], after(70))).toBe(true);
+    expect(ticketRequiredForNextConnection([free, paid], [ignored, unknown], after(70))).toBe(true);
+  });
   it('넘기기만으로는 풀리지 않는다', () => {
     const passed: Letter = { ...letter, id: 'passed', status: 'passed', reservedTicketId: undefined };
     expect(ticketRequiredForNextConnection([free, passed], [room([message('them', 1)])], after(70))).toBe(true);
