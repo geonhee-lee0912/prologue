@@ -1,16 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ErrorCode } from '@prologue/shared';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { IdentityIntro } from '../../components/IdentityIntro';
 import { SignupConsent } from '../../components/SignupConsent';
-import { Header, Screen } from '../../components/ui';
+import { IconButton, Screen } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
 import { socialAuth, type SocialProvider } from '../../lib/social-auth';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+
+// 서비스 소개 2·1장과 같은 그림 — 가입은 갈피가 맞고, 로그인은 편지로 돌아온다
+const GALPI_STANDING = require('../../../../docs/previews/onboarding/intro-2.png');
+const ENVELOPE = require('../../../../docs/previews/onboarding/intro-envelope.png');
 
 /**
  * A03 — 로그인·가입
@@ -23,6 +28,7 @@ export default function A03Login() {
   const router = useRouter();
   const { mode, step, returnTo, help } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string }>();
   const signup = mode === 'signup';
+  const { height } = useWindowDimensions();
   const [showHelp, setShowHelp] = useState(help === '1');
   const [showIdentity, setShowIdentity] = useState(false);
   const [identityCancelled, setIdentityCancelled] = useState(false);
@@ -74,32 +80,34 @@ export default function A03Login() {
     );
   }
 
+  // 서비스 소개와 같은 결 — 가운데 그림·제목·설명, 아래 계정 버튼
+  const imageSize = height < 700 ? 140 : 180;
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
-        <Header title={signup ? '시작하기' : '로그인'} onBack={goBack} />
+        <View style={styles.top}><IconButton name="chevron-back" label="뒤로" onPress={goBack} /></View>
         <ScrollView contentContainerStyle={styles.body}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {signup ? '가입할 계정을\n골라 주세요' : '가입한 계정으로\n로그인해 주세요'}
-          </Text>
+          <Image source={signup ? GALPI_STANDING : ENVELOPE} accessibilityLabel={signup ? '반갑게 서 있는 갈피' : '살짝 열린 봉투 속 편지 한 장'}
+            contentFit="contain" style={{ width: imageSize, height: imageSize }} />
+          <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를\n시작해 볼까요' : '다시 만나서\n반가워요'}</Text>
           <Text style={styles.subtitle}>
-            {signup ? '다음에 로그인할 때도 같은 계정을 써요.' : '처음 가입할 때 고른 계정이에요.'}
+            {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로\n로그인해 주세요.'}
           </Text>
-          {!signup && <View style={styles.help}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.helpButton}
-              onPress={() => setShowHelp(value => !value)}>
-              <Text style={styles.helpTitle}>로그인이 어려우세요?</Text>
-              <Ionicons name={showHelp ? 'chevron-up' : 'chevron-down'} size={20} color={COLORS.sub} />
-            </Pressable>
-            {showHelp && <View style={styles.helpBody}>
-              <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
-              <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
-            </View>}
+          {!signup && showHelp && <View style={styles.helpBody}>
+            <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
+            <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
           </View>}
         </ScrollView>
         <View style={styles.footer}>
           <SocialButton provider="kakao" busy={busy} onPress={onSocial} />
           <SocialButton provider="apple" busy={busy} onPress={onSocial} />
+          {signup ? <View style={styles.note}>
+            <Ionicons name="lock-closed" size={14} color={COLORS.sub} />
+            <Text style={styles.noteText}>어느 계정으로 가입해도 상대에게는 보이지 않아요</Text>
+          </View> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.note}
+            onPress={() => setShowHelp(value => !value)}>
+            <Text style={[styles.noteText, styles.helpLink]}>로그인이 어려우세요?</Text>
+          </Pressable>}
         </View>
       </View>
     </Screen>
@@ -134,19 +142,21 @@ function SocialButton({ provider, busy, onPress }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: 40, paddingBottom: SPACE.xl },
-  title: { ...TYPE.hero, color: COLORS.ink },
-  subtitle: { ...TYPE.supporting, color: COLORS.sub, marginTop: SPACE.s },
-  help: { marginTop: 32, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
-  helpButton: { minHeight: 48, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  top: { flexDirection: 'row', paddingHorizontal: SPACE.s, paddingTop: SPACE.s },
+  body: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.m },
+  title: { ...TYPE.hero, color: COLORS.ink, textAlign: 'center', letterSpacing: -1, marginTop: SPACE.l, marginBottom: SPACE.m },
+  subtitle: { ...TYPE.body, color: COLORS.sub, textAlign: 'center', maxWidth: 350 },
+  helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill, maxWidth: 350 },
   helpTitle: { ...TYPE.action, color: COLORS.ink },
   helpText: { ...TYPE.supporting, color: COLORS.sub },
-  helpBody: { gap: SPACE.xs, paddingBottom: SPACE.l },
-  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
+  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
   social: {
     minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     borderRadius: RADIUS.chip, paddingHorizontal: SPACE.l,
   },
   socialIcon: { position: 'absolute', left: SPACE.l },
   socialText: TYPE.primaryButton,
+  note: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
+  noteText: { ...TYPE.supporting, color: COLORS.sub },
+  helpLink: { textDecorationLine: 'underline' },
 });
