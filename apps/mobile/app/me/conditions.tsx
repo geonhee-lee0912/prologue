@@ -23,7 +23,7 @@ export default function ConditionsScreen() {
   return <SettingsPage title="조건 정보" back={back}>
     <View style={styles.intro}>
       <Text style={styles.copy}>조건 하나는 세 겹이에요. 인증하면 갈피가 알고, 필터를 걸면 그 조건을 인증한 분만 소개돼요. 편지에 담을지는 따로 골라요.</Text>
-      <Text style={styles.copy}>키·체형·종교처럼 인증할 수 없는 건 필터가 아니라 갈피와의 대화에서 선호로 들어요.</Text>
+      <Text style={styles.copy}>키·체형·종교·학력처럼 인증하지 않는 건 필터가 아니라 갈피와의 대화에서 선호로 들어요.</Text>
     </View>
     {CONDITION_KINDS.map(kind => <ConditionCard key={kind} kind={kind} />)}
   </SettingsPage>;

@@ -72,7 +72,7 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
               <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? `멤버십 ${months}개월` : conditionCheck ? '조건 인증 1건' : '연결권 1장'}</Text>
             <Text style={[TYPE.body, { color: theme.sub }]}>{member
               ? `오늘부터 ${months}개월 동안 갈피와 자유롭게 대화하고, 연결권 없이 연결해요. 자동 갱신은 꺼져 있어요.`
-              : conditionCheck ? '재직·학력·소득 중 하나를 인증해요. 확인에 드는 실제 비용만 받아요. 멤버십 중에는 결제 없이 인증할 수 있어요.'
+              : conditionCheck ? '재직·소득 중 하나를 인증해요. 확인에 드는 실제 비용만 받아요. 멤버십 중에는 결제 없이 인증할 수 있어요.'
               : '지금 내 연결권에 한 장을 추가해요. 산 연결권은 만료되지 않아요.'}</Text>
             <Text style={[TYPE.supporting, { color: theme.sub }]}>미리보기용 구매예요. 실제 결제 금액은 0원이에요.</Text>
             {member && days > 0 && <Text style={[TYPE.supporting, { color: theme.ink }]}>무료 체험이 {days}일 남았어요. 지금 시작하면 남은 체험 기간은 멤버십에 더해지지 않아요.</Text>}
