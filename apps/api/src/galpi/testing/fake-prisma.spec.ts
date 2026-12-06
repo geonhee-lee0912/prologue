@@ -69,7 +69,7 @@ describe('FakePrisma', () => {
     const user = await db.user.findUnique({ where: { id: 'u1' } });
     expect(user?.auth.identityVerified).toBe(true);
     expect(user?.profile.displayName).toBe('지은');
-    expect(user?.consents.map((c: { consentType: string }) => c.consentType).sort()).toEqual(['cross_border_transfer', 'sensitive_info']);
+    expect(user?.consents.map((c: { consentType: string }) => c.consentType).sort()).toEqual(['sensitive_info']);
   });
 });
 

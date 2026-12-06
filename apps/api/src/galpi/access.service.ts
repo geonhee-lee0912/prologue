@@ -12,7 +12,7 @@ interface AccessView {
 /**
  * 갈피 출입 조건
  * - 본인인증을 해야 모든 기능을 쓴다 (AI 엔진 문서 9장)
- * - 대화는 민감정보·국외이전 별도 동의도 있어야 한다 (CLAUDE.md 10.2b·10.2c). 열람·삭제는 동의를 철회해도 된다
+ * - 대화는 민감정보 별도 동의도 있어야 한다 (CLAUDE.md 10.2b). 국외이전은 처리 위탁으로 공개해 동의를 묻지 않는다(10.2c). 열람·삭제는 동의를 철회해도 된다
  */
 @Injectable()
 export class GalpiAccessService {

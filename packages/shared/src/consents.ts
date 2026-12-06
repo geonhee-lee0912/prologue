@@ -11,8 +11,9 @@ export const CONSENT_TYPES = {
 
 export type ConsentType = (typeof CONSENT_TYPES)[keyof typeof CONSENT_TYPES];
 
-/** 갈피와 이야기하려면 필요한 별도 동의 — 대화에 민감정보가 섞이고 AI API(국외)로 간다 */
-export const AI_REQUIRED_CONSENTS: readonly ConsentType[] = [
-  CONSENT_TYPES.SENSITIVE_INFO,
-  CONSENT_TYPES.CROSS_BORDER_TRANSFER,
-];
+/**
+ * 갈피와 이야기하려면 필요한 별도 동의 — 대화에 민감정보가 섞인다 (CLAUDE.md 10.2b)
+ * AI API(국외)로 보내는 것은 동의가 아니라 처리 위탁으로 처리방침에 공개한다 (운영자 결정 12-06, 10.2c).
+ * cross_border_transfer 는 이미 저장된 행을 읽으려고 종류로만 남긴다
+ */
+export const AI_REQUIRED_CONSENTS: readonly ConsentType[] = [CONSENT_TYPES.SENSITIVE_INFO];

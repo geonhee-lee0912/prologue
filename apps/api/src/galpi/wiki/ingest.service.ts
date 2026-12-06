@@ -18,7 +18,7 @@ const CONTEXT_LIMIT = 2;
 
 /**
  * 서고 수집 — 대화가 한 덩이 끝날 때 돈다 (AI 엔진 문서 3.5)
- * 말이 LLM(국외)으로 가므로 갈피와 이야기할 수 있는 사람만 정리한다 — 동의를 철회했거나 정지·탈퇴한 사람은 건너뛴다 (CLAUDE.md 10.2c)
+ * 말이 LLM(국외)으로 가므로 갈피와 이야기할 수 있는 사람만 정리한다 — 민감정보 동의를 철회했거나 정지·탈퇴한 사람은 건너뛴다 (CLAUDE.md 10.2b·10.2c)
  */
 @Injectable()
 export class IngestService {

@@ -13,7 +13,7 @@ describe('동의 종류', () => {
     });
   });
 
-  it('갈피와 이야기하려면 민감정보와 국외이전 동의가 필요하다', () => {
-    expect(AI_REQUIRED_CONSENTS).toEqual(['sensitive_info', 'cross_border_transfer']);
+  it('갈피와 이야기하려면 민감정보 별도 동의만 필요하다 — 국외이전은 처리 위탁으로 공개한다 (12-06)', () => {
+    expect(AI_REQUIRED_CONSENTS).toEqual(['sensitive_info']);
   });
 });

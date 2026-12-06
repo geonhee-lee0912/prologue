@@ -617,7 +617,7 @@ describe('서고 수집 실행', () => {
     });
   });
 
-  describe('동의 없이는 LLM 으로 보내지 않는다 (CLAUDE.md 10.2c)', () => {
+  describe('민감정보 동의 없이는 LLM 으로 보내지 않는다 (CLAUDE.md 10.2b)', () => {
     const blocked: [string, FakeUserInput][] = [
       ['동의가 없다', { id: 'u2', consents: [] }],
       [
@@ -631,7 +631,6 @@ describe('서고 수집 실행', () => {
           ],
         },
       ],
-      ['국외이전 동의가 없다', { id: 'u2', consents: [{ consentType: 'sensitive_info', agreed: true }] }],
       ['정지됐다', { id: 'u2', status: 'suspended' }],
       ['탈퇴했다', { id: 'u2', status: 'withdrawn' }],
       ['본인인증을 하지 않았다', { id: 'u2', identityVerified: false }],
