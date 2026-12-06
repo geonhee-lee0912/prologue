@@ -41,6 +41,11 @@ describe('갈피 출입 조건', () => {
     await expect(access.assertCanTalk('u1')).rejects.toMatchObject({ code: ErrorCode.AI_CONSENT_REQUIRED });
   });
 
+  it('국외이전 동의 기록 없이 민감정보 동의만 있어도 대화할 수 있다 — 국외이전은 처리 위탁으로 공개한다 (12-06)', async () => {
+    const access = serviceWith({ id: 'u1', consents: [{ consentType: 'sensitive_info', agreed: true, agreedAt: new Date('2026-10-01T00:00:00Z') }] });
+    await expect(access.assertCanTalk('u1')).resolves.toBeUndefined();
+  });
+
   it('정지·탈퇴 계정은 막는다', async () => {
     await expect(serviceWith({ id: 'u1', status: 'suspended' }).assertVerified('u1')).rejects.toMatchObject({ code: ErrorCode.ACCOUNT_SUSPENDED });
     await expect(serviceWith({ id: 'u1', status: 'withdrawn' }).assertVerified('u1')).rejects.toMatchObject({ code: ErrorCode.ACCOUNT_WITHDRAWN });

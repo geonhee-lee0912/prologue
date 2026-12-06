@@ -20,7 +20,8 @@ describe('갈피 대본', () => {
     expect(ms.some((t) => t.includes('다른 사용자에게는 보여주지 않아요'))).toBe(true);
     // AI 처리·신고 시 열람·설명 요청 응대가 있으니 "누구에게도", "저만"이라고 약속하지 않는다 (CLAUDE.md 10.2c·10.2d)
     expect(ms.some((t) => t.includes('누구에게도') || t.includes('저만 읽어요'))).toBe(false);
-    expect(ms[ms.length - 1]).toBe(INTERVIEW_QUESTIONS[0]);
+    expect(ms).toHaveLength(1);
+    expect(ms[0].endsWith(INTERVIEW_QUESTIONS[0])).toBe(true);
   });
 
   it('답하면 받아 주고 다음 질문 하나만', () => {
@@ -44,11 +45,12 @@ describe('갈피 대본', () => {
     expect(replyToUser(interviewing(4), { skipped: false }, ctx).newChapters).toHaveLength(0);
   });
 
-  it('마지막 답이면 완주, 뿌듯한 표정과 리포트 안내', () => {
+  it('마지막 답이면 만남 지역 확인 카드와 후속 안내가 이어진다', () => {
     const r = replyToUser(interviewing(INTERVIEW_QUESTIONS.length - 1), { skipped: false }, ctx);
     expect(r.interview.completed).toBe(true);
     expect(r.replies.some((m) => m.kind === 'emoticon' && m.expression === 'proud')).toBe(true);
-    expect(texts(r.replies).some((t) => t.includes('제가 읽은 당신'))).toBe(true);
+    expect(r.replies.at(-2)).toMatchObject({ kind: 'meetingAreaCheck', confirmed: false, areas: [] });
+    expect(r.replies.at(-1)).toMatchObject({ kind: 'text', from: 'galpi', text: expect.stringContaining('지역') });
     expect(r.newChapters[0].title).toBe('세 번째 장 — 내가 바라는 관계');
   });
 

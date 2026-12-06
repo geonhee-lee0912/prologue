@@ -21,6 +21,8 @@ import { SafetyModule } from './safety/safety.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { UsersModule } from './users/users.module';
 import { VerificationModule } from './verification/verification.module';
+import { VenueFeedbackController } from './venue-feedback/venue-feedback.controller';
+import { VenueFeedbackService } from './venue-feedback/venue-feedback.service';
 
 @Module({
   imports: [
@@ -43,7 +45,9 @@ import { VerificationModule } from './verification/verification.module';
     GalpiModule,
     AdminModule,
   ],
+  controllers: [VenueFeedbackController],
   providers: [
+    VenueFeedbackService,
     // 순서 중요: ThrottlerGuard 가 먼저 → 인증 가드가 나중
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },

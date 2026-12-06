@@ -66,7 +66,7 @@ shared는 `dist`를 내보내므로 첫 실행과 shared 변경 뒤에는 먼저
 corepack pnpm --filter @prologue/mobile web
 # http://localhost:8081
 
-# 선택: 휴대폰 프레임
+# 앱 화면 검토용 휴대폰 프레임
 node scripts/device-frame.mjs
 # http://localhost:8090
 ```

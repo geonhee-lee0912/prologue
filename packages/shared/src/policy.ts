@@ -29,8 +29,12 @@ export const POLICY = {
    * 후보 품질이 임계 미만이면 소개하지 않는다.
    */
   introduction: {
-    /** 하루 상한. 실측 후 확정(TBD). 상한은 되고 "매일 N명" 약속은 안 된다 */
-    dailyCap: null,
+    /**
+     * 편지 상한 (컨셉 v2 3.2). 실제 도착한 편지 수의 상한이며 요청 횟수나 보장 수량이 아니다.
+     * 하루는 누구나 1통, 주(월요일 시작)는 무료 2통·구독 3통. "매일 N명" 약속은 안 된다
+     */
+    dailyCap: 1,
+    weeklyCapByPlan: { free: 2, member: 3 },
     /** 품질 임계값. 실측 전까지 미확정이므로 런타임에서 별도 주입한다. */
     minQualityThreshold: null,
     /** 넘긴 상대를 다시 소개하지 않는 기간 (일) */
@@ -39,8 +43,8 @@ export const POLICY = {
     llmCandidateLimit: 5,
     /** 한 번에 한 통 — 지금 편지에 답하기 전엔 다음 편지가 오지 않는다 (앱 IA 4.1) */
     oneAtATime: true,
-    /** 편지 만료 (일). 만료되면 닫히고 다음 편지를 받을 수 있다 */
-    letterExpiryDays: 7,
+    /** 편지 기한 (시간). 누구에게나 같다. 만료되면 닫히고 다음 편지를 받을 수 있다 (컨셉 v2 3.3) */
+    letterExpiryHours: 72,
     /** 기준을 넘는 후보가 둘이면 이야기 한 줄로 하나를 고른다 */
     maxStoryChoices: 2,
   } as const,
@@ -57,6 +61,8 @@ export const POLICY = {
 
   /** 갈피 — 앱 IA 3.11, 갈피 문서 3.6, AI 엔진 문서 5·7장 */
   galpi: {
+    /** 무료 사용자가 갈피의 물음에 답하는 글자 수 상한 — 짧은 답 (컨셉 v2 5.2) */
+    freeAnswerMaxChars: 200,
     /** 갈피가 먼저 거는 말 — 하루 한 번 이하 */
     proactiveMessagesPerDay: 1,
     /** 오랜만에 왔다고 보는 기준 (일) */
@@ -99,20 +105,66 @@ export const POLICY = {
   } as const,
 
   /**
-   * 연결권 — 하드룰 4
+   * 연결권 — 하드룰 4, 컨셉 v2 3.4·4.3·5장
    *
-   * 차감은 "양쪽 수락 후 앱 내 대화가 성립한 시점"에만.
+   * 구독하면 연결은 무료, 무료 사용자는 연결할 때 연결권을 쓴다. 산 연결권은 만료되지 않는다.
+   * 양쪽 수락 후 첫 메시지에 상대가 기한 안에 첫 답장을 보내면 연결 1회다(대화 성립).
    * 좋아요·사진 공개·대화방 개설·매칭 자체에는 과금하지 않는다.
    * 만남도 과금 대상이 아니다 (돈을 걸면 사용자가 만남을 숨겨 학습 루프가 죽는다).
    */
   credit: {
     chargeOn: 'conversationEstablished',
-    /** 양쪽이 각각 이 턴 수 이상 주고받아야 대화 성립으로 본다. 실측 후 확정. */
-    turnsRequiredEachSide: 2,
-    /** 미사용 연결권 이월 상한 */
-    carryOverLimit: 6,
-    /** 연결권 유효기간 (개월) */
-    expiryMonths: 6,
+    firstGreetingHours: 48,
+    firstReplyHours: 48,
+  } as const,
+
+  /**
+   * 무시 반복 — 컨셉 v2 4.3. 연결권 한 장의 값과 별도로, 기다리는 사람을 지키기 위해 편지를 줄인다.
+   * 90일 안에 두 번이면 두 번째부터 30일 동안 주 상한을 한 통 줄인다.
+   */
+  conduct: {
+    ignoreWindowDays: 90,
+    ignoreRepeatCount: 2,
+    ignorePenaltyDays: 30,
+    ignoreWeeklyCapCut: 1,
+    /** 노쇼 — 컨셉 v2 4.4. 180일 안 서로 다른 상대 2명이 알리면 30일 소개 멈춤. 멈추기 전 3일 소명 */
+    noShowWindowDays: 180,
+    noShowDistinctPartners: 2,
+    noShowPauseDays: 30,
+    noShowAppealDays: 3,
+    noShowAppealMaxChars: 500,
+    /** 대화 성립 뒤 내 메시지에 이만큼 답이 없으면 남겨진 사람에게만 "끝났는지 알려 주기"를 보인다 — 4.2 ④ */
+    fadeNoticeDays: 2,
+  } as const,
+
+  /** 구독 — 컨셉 v2 5.3·5.5. 자동 갱신 기본은 꺼짐("1개월만") */
+  membership: {
+    periodsMonths: [1, 3],
+    renewsByDefault: false,
+    /** 갈피의 구독·체험 권유를 거절하면 이만큼 다시 권하지 않는다 — 5.2 (전자상거래법 반복 간섭 금지) */
+    pitchRestDays: { later: 7, mute: 30 },
+    /** 넘겨짐·무시·노쇼 같은 힘든 순간 뒤 이만큼은 구독·체험을 권하지 않는다 — 5.2 (운영자 결정 12-06) */
+    hardMomentRestDays: 3,
+  } as const,
+
+  /**
+   * 오래 기다리는 사람 — 컨셉 v2 3.5. 편지를 받을 수 있던 날(스스로 멈춘 날·노쇼 멈춤·답할 편지가 있는 동안은 빼고)만 센다.
+   * 그만큼 편지가 없으면 갈피가 사실을 알리고, 구독자는 정해진 날수만큼 기간을 늘린다(운영자 결정 12-05: 절대치, 한 결제 기간 최대 2번)
+   */
+  waiting: {
+    noLetterDays: 10,
+    rewardDays: 7,
+    rewardsPerPeriod: 2,
+    /** 상대가 연속으로 이만큼 넘기면 갈피가 먼저 "같이 다듬어 볼까요?" 묻는다 */
+    passStreakForHelp: 3,
+  } as const,
+
+  /** 체험 — 컨셉 v2 5.4. 시작은 사용자가 고르고, 자동으로 유료로 넘어가지 않는다. 한 사람당 한 번 */
+  trial: {
+    days: 7,
+    tickets: 1,
+    /** 끝나기 이만큼 전에 갈피가 "이어 갈래?" 묻는다 */
+    followupHoursBefore: 24,
   } as const,
 
   /**

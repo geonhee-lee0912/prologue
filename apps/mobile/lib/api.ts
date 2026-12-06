@@ -6,6 +6,8 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
+import type { VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
 
 export class ApiError extends Error {
@@ -16,6 +18,10 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
+}
+
+export function sessionReadFailure(error: unknown): 'expired' | 'error' {
+  return error instanceof ApiError && error.status === 401 ? 'expired' : 'error';
 }
 
 export interface AuthResponse {
@@ -58,6 +64,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  myVenueFeedback(token: string, appointmentId: string, signal?: AbortSignal) {
+    return request<VenueFeedbackInput | null>('/appointments/' + encodeURIComponent(appointmentId) + '/venue-feedback',
+      { headers: { Authorization: 'Bearer ' + token }, signal });
+  },
+  saveVenueFeedback(token: string, appointmentId: string, input: VenueFeedbackInput | null) {
+    return request<unknown>('/appointments/' + encodeURIComponent(appointmentId) + '/venue-feedback', {
+      method: input ? 'PUT' : 'DELETE', headers: { Authorization: 'Bearer ' + token },
+      ...(input ? { body: JSON.stringify(input) } : {}),
+    });
+  },
+  venueFeedbackSummary(token: string, venueId: string, signal?: AbortSignal) {
+    return request<VenueRecommendationSummary | null>('/venues/' + encodeURIComponent(venueId) + '/feedback-summary',
+      { headers: { Authorization: 'Bearer ' + token }, signal });
+  },
   identityStart(kakaoAccessToken?: string) {
     return request<{ sessionId: string; redirectUrl: string }>('/auth/identity/start', {
       method: 'POST',
@@ -105,13 +125,15 @@ export const api = {
   },
 
   // === 프로필 ===
-  getMyProfile(accessToken: string) {
+  getMyProfile(accessToken: string, signal?: AbortSignal) {
     return request<ProfileResponse>('/me/profile', {
+      signal,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
-  updateMyProfile(accessToken: string, dto: ProfilePatch) {
+  updateMyProfile(accessToken: string, dto: ProfilePatch, signal?: AbortSignal) {
     return request<ProfileResponse>('/me/profile', {
+      signal,
       method: 'PATCH',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(dto),
@@ -212,8 +234,9 @@ export const api = {
   },
 
   // === 추천 (FR-D) ===
-  getOnboardingStatus(accessToken: string) {
+  getOnboardingStatus(accessToken: string, signal?: AbortSignal) {
     return request<OnboardingStatus>('/me/onboarding-status', {
+      signal,
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
@@ -245,9 +268,10 @@ export const api = {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
-  getMyVerifications(accessToken: string) {
+  getMyVerifications(accessToken: string, signal?: AbortSignal) {
     return request<MyVerifications>('/me/verifications', {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal,
     });
   },
   withdrawAccount(accessToken: string) {

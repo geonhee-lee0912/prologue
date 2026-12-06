@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildChatList } from './chat-list';
 import { emptyState } from './fixtures';
+import { SCENARIOS } from '../mock/scenarios';
 import type { AppState, Connection } from './types';
 
 const now = new Date(2026, 9, 11, 9, 0);
@@ -18,22 +19,22 @@ const conn = (over: Partial<Connection>): Connection => ({
 });
 
 describe('대화 목록', () => {
-  it('갈피는 늘 맨 위, 새 말은 숫자 없이 점으로만', () => {
+  it('갈피의 첫 줄과 안 읽은 메시지 수가 보인다', () => {
     const st: AppState = {
       ...emptyState(),
-      galpiMessages: [{ id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요', at: at(0) }],
+      galpiMessages: [{ id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요\n반가워요', at: at(0) }],
     };
     const list = buildChatList(st);
-    expect(list.galpi).toEqual({ preview: '안녕하세요', hasNew: true });
+    expect(list.galpi).toEqual({ preview: '안녕하세요', unreadCount: 1 });
   });
 
-  it('읽은 뒤에는 점이 사라진다', () => {
+  it('읽은 뒤에는 안 읽은 개수가 0이다', () => {
     const st: AppState = {
       ...emptyState(),
       galpiMessages: [{ id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요', at: at(0) }],
       galpiLastReadAt: at(1),
     };
-    expect(buildChatList(st).galpi.hasNew).toBe(false);
+    expect(buildChatList(st).galpi.unreadCount).toBe(0);
   });
 
   it('내가 보낸 말은 새 말로 치지 않는다', () => {
@@ -41,7 +42,7 @@ describe('대화 목록', () => {
       ...emptyState(),
       galpiMessages: [{ id: 'g1', kind: 'text', from: 'me', text: '응', at: at(0) }],
     };
-    expect(buildChatList(st).galpi.hasNew).toBe(false);
+    expect(buildChatList(st).galpi.unreadCount).toBe(0);
   });
 
   it('편지는 미리보기에 편지라고만', () => {
@@ -49,7 +50,16 @@ describe('대화 목록', () => {
       ...emptyState(),
       galpiMessages: [{ id: 'g1', kind: 'letter', from: 'galpi', letterId: 'L1', at: at(0) }],
     };
-    expect(buildChatList(st).galpi.preview).toBe('✉️ 편지를 썼어요');
+    expect(buildChatList(st).galpi.preview).toBe('소개 편지');
+  });
+
+  it('다른 말이 뒤따라도 아직 읽지 않은 새 편지는 엽서로 바로 연결한다', () => {
+    const state = SCENARIOS.letterOne(new Date());
+    const arrival = state.galpiMessages.find(m => m.kind === 'letter')!;
+    state.galpiMessages.push({ id: 'later', kind: 'text', from: 'galpi', text: '반가워요', at: new Date().toISOString() });
+    expect(buildChatList(state).galpi).toMatchObject({ event: 'letter', focusMessageId: arrival.id });
+    state.galpiReadIds = [arrival.id];
+    expect(buildChatList(state).galpi.preview).toBe('반가워요');
   });
 
   it('사람 대화는 최근 순, 안 읽은 수는 나에게만 센다', () => {
@@ -86,5 +96,15 @@ describe('대화 목록', () => {
   it('메시지가 없는 연결의 미리보기는 재촉하지 않는다', () => {
     const st: AppState = { ...emptyState(), connections: [conn({})] };
     expect(buildChatList(st).active[0].preview).toBe('서로 이야기 나눠 보기로 했어요');
+  });
+
+  it('방이 열리면 연결 시각으로 정렬하고 상대의 첫 메시지만 안 읽은 수에 더한다', () => {
+    const old = conn({ messages: [{ id: 'old', from: 'me', text: '반가워요', at: at(1) }] });
+    const fresh = conn({ id: 'c2', connectedAt: at(2) });
+    const state = { ...emptyState(), connections: [old, fresh] };
+    expect(buildChatList(state).active[0]).toMatchObject({ id: 'c2', lastAt: at(2), unreadCount: 0 });
+    const reply = { id: 'new', from: 'them' as const, text: '안녕하세요', at: at(3) };
+    expect(buildChatList({ ...state, connections: [old, { ...fresh, messages: [reply] }] }).active[0])
+      .toMatchObject({ id: 'c2', lastAt: at(3), preview: '안녕하세요', unreadCount: 1 });
   });
 });

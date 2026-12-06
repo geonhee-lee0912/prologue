@@ -7,16 +7,26 @@ import {
   isNight,
   localDateKey,
   pickByDay,
+  timeLeftLabel,
   untilLabel,
 } from './time';
 
 describe('정책 상수', () => {
-  it('편지는 7일 동안 열려 있다', () => {
-    expect(POLICY.introduction.letterExpiryDays).toBe(7);
+  it('편지는 72시간 동안 열려 있다', () => {
+    expect(POLICY.introduction.letterExpiryHours).toBe(72);
   });
 });
 
 describe('time', () => {
+  it('남은 시간을 일·시간·분으로 줄여 표시하고 마감 시각에 닫는다', () => {
+    const now = new Date(2026, 10, 28, 23, 50);
+    const label = (ms: number) => timeLeftLabel(new Date(now.getTime() + ms), now);
+    expect(label(7 * 86400000 - 1)).toBe('약 7일 남음');
+    expect(label(90 * 60000)).toBe('약 2시간 남음');
+    expect(label(20 * 60000)).toBe('20분 남음');
+    expect(label(1)).toBe('1분 남음');
+    expect(label(0)).toBe('기한 종료');
+  });
   it('자정을 넘기면 하루 차이로 센다', () => {
     expect(calendarDayDiff(new Date(2026, 9, 11, 0, 10), new Date(2026, 9, 10, 23, 50))).toBe(1);
   });

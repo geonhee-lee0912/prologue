@@ -23,7 +23,7 @@ export interface FakeUserInput {
   consents?: { consentType: string; agreed: boolean; agreedAt?: Date }[];
 }
 
-const AI_CONSENTS = ['sensitive_info', 'cross_border_transfer'];
+const AI_CONSENTS = ['sensitive_info'];
 
 function clone<T>(value: T): T {
   return structuredClone(value);
