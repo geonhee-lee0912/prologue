@@ -7,7 +7,7 @@
 - [세 안을 나란히 보는 비교 이미지](2026-11-07-pencil-concepts.png)
 - [반응형 비교 보드](prologue-pencil-concept-comparison.html) — 실제 앱 화면과 구분되는 디자인 검토 자료다.
 - 개별 합성 화면: [A](2026-11-07-pencil-concept-a.png) · [B](2026-11-07-pencil-concept-b.png) · [C](2026-11-07-pencil-concept-c.png)
-- 생성 PNG 원본: [A](../../../apps/mobile/assets/brand/splash-studies/01-first-page.png) · [B](../../../apps/mobile/assets/brand/splash-studies/02-margin-notes.png) · [C](../../../apps/mobile/assets/brand/splash-studies/03-shared-stories.png)
+- 생성 PNG 사본 [A](../../../apps/mobile/assets/brand/splash-studies/01-first-page.png) · [B](../../../apps/mobile/assets/brand/splash-studies/02-margin-notes.png) · [C](../../../apps/mobile/assets/brand/splash-studies/03-shared-stories.png) · [서명된 원본과 출처](asset-provenance.md)
 
 세 PNG는 각각 752×1344이며 실제 알파 투명을 확인했다. 생성 식별자가 든 부가 메타데이터만 제거했고, 처리 전후 디코딩한 픽셀·색·알파가 동일함을 확인했다. 각 390×844 화면에 같은 196×54 로고를 중앙 합성했고, 배경은 비율을 유지해 아래쪽에 맞췄다. PC에서 나란히 보기와 휴대폰에서 가로 이동하는 보드를 확인했다. 이미지 여섯 개의 로딩과 화면 오류 없음을 확인했다. 실기기와 앱 적용은 선택 후 확인할 사항이다.
 
@@ -57,4 +57,3 @@
 구성 C: 화면 아래 30%에서 왼쪽 아래와 오른쪽 아래에 각각 연한 색연필 흐름이 하나씩 시작된다. 둘은 같은 연한 피치·코랄 계열이되 오른쪽은 조금 더 옅다. 두 흐름이 아래 중앙에서 비대칭으로 느슨하게 겹친다. 각 흐름은 가느다란 여러 획의 집합이며, 두 덩어리·하트·V자·날개·인물처럼 보이지 않게 한다. 겹친 부분도 진해지지 않으며 위로 성기게 사라진다. 화면 중앙 로고 영역은 완전히 투명하게 남긴다.
 
 각 안의 실제 요청 프롬프트는 공통 프롬프트에 해당 구성 문단을 이어 붙인 전체다.
-

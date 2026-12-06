@@ -7,7 +7,7 @@
 - [세 색 조합 비교 이미지](2026-11-07-dual-corner-colors.png)
 - [반응형 비교 보드](prologue-dual-corner-colors.html)
 - 개별 화면: [A](2026-11-07-dual-corner-color-a.png) · [B](2026-11-07-dual-corner-color-b.png) · [C](2026-11-07-dual-corner-color-c.png)
-- [공통 PNG 원본](../../../apps/mobile/assets/brand/splash-studies/04-dual-corner-peach.png)
+- [공통 PNG 사본](../../../apps/mobile/assets/brand/splash-studies/04-dual-corner-peach.png) · [서명된 원본과 출처](asset-provenance.md)
 
 원본은 752×1344의 실제 알파 투명 PNG다. 생성 식별자가 든 부가 메타데이터만 제거했고, 처리 전후 디코딩한 색·픽셀·알파가 동일함을 확인했다. 세 화면은 모두 390×844에 같은 196×54 로고를 중앙 합성했다. 같은 배경을 같은 크기로 채워 넣고 상단 표시 영역에만 색상 필터를 적용했다. PC에서 나란히 보기와 휴대폰에서 가로 이동하는 보드, 이미지 아홉 개의 로딩과 화면 오류 없음을 확인했다. 실제 앱 반영과 실기기 확인은 선택 후 진행한다.
 
@@ -49,4 +49,3 @@
 ## 비교 화면의 표시 원칙
 
 원본 한 장을 같은 화면 크기로 합성했다. 상단·하단의 표시 영역을 나눠 우상단에만 색상 필터를 적용했다. 위치·범위·원본 알파는 모든 안에서 동일하다. A는 색상 필터가 없고, B는 `hue-rotate(22deg)`, C는 `hue-rotate(285deg) saturate(.55)`다. 하단은 모두 같은 원본과 표시 설정을 유지한다. 이 방법까지 운영자의 승인을 받았고 후보는 원본과 분리해 보존했다. 실제 앱 적용은 선택 후 진행한다.
-

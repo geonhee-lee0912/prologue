@@ -7,7 +7,7 @@
 - [확대한 휴대폰 웹 실행 화면](2026-11-07-splash-pencil-expanded-phone.png)
 - [확대한 PC 웹 실행 화면](2026-11-07-splash-pencil-expanded-desktop.png)
 - 이전 배치: [휴대폰](2026-11-07-splash-pencil-phone.png) · [PC](2026-11-07-splash-pencil-desktop.png)
-- [생성한 투명 PNG 원본](../../../apps/mobile/assets/brand/splash-pencil-peach.png)
+- [생성한 투명 PNG 사본](../../../apps/mobile/assets/brand/splash-pencil-peach.png) · [서명된 원본과 출처](asset-provenance.md)
 
 힉스필드에서 생성한 원본의 알파를 유지했다. 연한 피치·코랄의 연필 결만 일부에 있고 나머지는 투명하다. 배경을 장식용으로 분리해 화면 읽기 대상과 입력 영역에서 제외했다. 실제 앱에서 중앙 로고·흰 여백을 유지하고 질감이 왼쪽 아래에서 아래쪽 전체로 넓게 올라오게 했다. 이번 배치 수정에는 새 생성 호출이나 비용이 없다.
 
