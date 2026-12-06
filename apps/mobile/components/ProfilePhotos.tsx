@@ -1,5 +1,4 @@
 import { launchImageLibraryAsync } from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,8 +8,8 @@ import { ProfilePhotoGrid } from './ProfilePhotoGrid';
 import { profileSheetEdges } from './profile-sheet-insets';
 import { profilePhotoLimit, reorderProfilePhotos } from '../domain/signup-profile';
 
-export function ProfilePhotos({ photos, onChange, onPreview }: {
-  photos: string[]; onChange: (photos: string[]) => void; onPreview: () => void;
+export function ProfilePhotos({ photos, onChange }: {
+  photos: string[]; onChange: (photos: string[]) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -42,13 +41,6 @@ export function ProfilePhotos({ photos, onChange, onPreview }: {
   }
   return <View style={s.block}>
     <ProfilePhotoGrid photos={photos} onChange={onChange} onEdit={setEditing} onAdd={() => pick()} />
-    <View style={s.privacy}>
-      <Text style={s.hint}>대표 사진은 첫 편지의 사진 우표로 보여요.</Text>
-      {!!photos[0] && <Pressable accessibilityRole="button" accessibilityLabel="상대에게 보이는 모습" onPress={onPreview} style={s.preview}>
-        <Text style={s.previewLabel}>상대에게 보이는 모습</Text>
-        <Ionicons accessible={false} name="chevron-forward" color={c.ink} size={14} />
-      </Pressable>}
-    </View>
     {photos.length >= 2 && <Text style={s.hint}>끌어서 순서 변경</Text>}
     {photos.length > profilePhotoLimit && <View>
       <Text style={s.hint}>기존 사진 중 프로필에 남길 {profilePhotoLimit}장을 골라 주세요.</Text>
@@ -80,9 +72,6 @@ export function ProfilePhotos({ photos, onChange, onPreview }: {
 
 const s = StyleSheet.create({
   block: { alignItems: 'center', gap: SPACE.s },
-  privacy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', columnGap: SPACE.s },
-  preview: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 2 },
-  previewLabel: { ...TYPE.action, color: c.ink },
   label: { ...TYPE.label, color: c.ink }, hint: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
   sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg,

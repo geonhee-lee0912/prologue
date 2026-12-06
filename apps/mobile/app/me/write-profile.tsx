@@ -85,10 +85,12 @@ export default function WriteProfileScreen() {
   }
   return <Screen edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup&step=consent')} />
+      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup&step=consent')}
+        right={p.photos[0] ? <Pressable accessibilityRole="button" accessibilityLabel="상대에게 보이는 모습 미리보기"
+          onPress={() => setPreviewOpen(true)} style={s.headerAction}><Text style={s.headerActionText}>미리보기</Text></Pressable> : undefined} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
         <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos}
-          onChange={photos => update({ photos })} onPreview={() => setPreviewOpen(true)} />}>
+          onChange={photos => update({ photos })} />}>
           {!isSignup && <View style={s.introSection}>
             <Field title="소개용 이름">
               <Input accessibilityLabel="소개용 이름" placeholder="첫 편지에 쓸 이름" maxLength={20}
@@ -220,6 +222,8 @@ export default function WriteProfileScreen() {
 }
 
 const s = StyleSheet.create({
+  headerAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACE.s },
+  headerActionText: { ...TYPE.action, color: c.ink },
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
