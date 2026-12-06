@@ -12,6 +12,7 @@ import { LetterProfileOpening } from '../../components/LetterProfileOpening';
 import { PreferenceRow } from '../../components/SettingsList';
 import { useAppStore } from '../../state/app-store';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
+import { myVerifiedLines } from '../../domain/conditions';
 import { useLetterDeadline } from '../../state/use-letter-deadline';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -26,7 +27,8 @@ export default function LetterPreviewScreen() {
   const nextDeadline = letters.map(letter => letter.expiresAt).filter(at => Date.parse(at) > Date.now()).sort()[0];
   const now = useLetterDeadline(nextDeadline);
   const active = letters.filter(letter => canEditOwnLetter({ connections }, letter, now));
-  const profile = saved && profileDisclosure(saved, age).sharedProfile;
+  const verifiedConditions = myVerifiedLines(useAppStore(s => s.conditions));
+  const profile = saved && { ...profileDisclosure(saved, age).sharedProfile, verifiedConditions };
   const leadWithStory = useAppStore(s => !!s.settings.leadWithStory);
   const setSetting = useAppStore(s => s.setSetting);
 

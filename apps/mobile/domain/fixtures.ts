@@ -39,7 +39,7 @@ export function emptyState(): AppState {
       allowedConditions: ['교사'],
     },
     settings: { lightIntroExposure: POLICY.lightIntro.exposureDefault, pauseLetters: false },
-    noShowReports: [], letterPauses: [], launch: { progress: 100, openedAt: new Date(0).toISOString() },
+    noShowReports: [], letterPauses: [], conditions: {}, launch: { progress: 100, openedAt: new Date(0).toISOString() },
     noShowAppeal: null,
   };
 }

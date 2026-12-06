@@ -25,7 +25,8 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type ConditionKind, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
 export const MAX_QUESTION_REPLY = 100;
 export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string };
@@ -84,6 +85,10 @@ export interface AppStore extends AppState, ShopSlice {
   refreshLetterWait: () => void;
   answerPassHelp: (id: string, answer: 'yes' | 'no') => void;
   answerNewsQuestion: (id: string, text: string) => void;
+  startConditionCheck: (kind: ConditionKind) => boolean;
+  finishMockConditionCheck: (kind: ConditionKind, level: number) => void;
+  setConditionFilter: (kind: ConditionKind, filter: number | null) => void;
+  setConditionVisible: (kind: ConditionKind, visible: boolean) => void;
   shareNewsAnswer: (id: string, share: 'posted' | 'kept') => void;
   membershipNoticeShown: boolean;
   showMembershipNotice: () => void;
@@ -262,6 +267,20 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   answerPassHelp: (id, answer) => set(s => ({ galpiMessages: s.galpiMessages.map(m =>
     m.id === id && m.kind === 'passHelp' && !m.answer ? { ...m, answer } : m) })),
+  // 조건 정보 세 겹 (컨셉 v2 6장) — 확인 결과는 서버가 정한다. 미리보기에서만 결과를 골라 끝낸다
+  startConditionCheck: kind => {
+    const s = get();
+    const next = startCheck(s.conditions, s.shopLedger, kind, new Date());
+    if (!next) return false;
+    set({ conditions: next.conditions, shopLedger: next.shop });
+    return true;
+  },
+  finishMockConditionCheck: (kind, level) => {
+    if (!__DEV__) return;
+    set(s => { const conditions = finishCheck(s.conditions, kind, level, new Date()); return conditions ? { conditions } : s; });
+  },
+  setConditionFilter: (kind, filter) => set(s => { const conditions = setFilter(s.conditions, kind, filter); return conditions ? { conditions } : s; }),
+  setConditionVisible: (kind, visible) => set(s => { const conditions = setVisible(s.conditions, kind, visible); return conditions ? { conditions } : s; }),
   answerNewsQuestion: (id, draft) => set(s => {
     const answer = draft.replace(/\s+/g, ' ').trim();
     if (!answer || answer.length > MAX_QUESTION_REPLY) return s;

@@ -1,8 +1,8 @@
 import type { ConnectionTicket } from '@prologue/shared';
 import { POLICY } from '@prologue/shared/policy';
 
-/** 구독은 1개월·3개월, 연결권은 한 장씩 (컨셉 v2 5.3) */
-export type ShopProduct = 'membership1' | 'membership3' | 'ticket';
+/** 구독은 1개월·3개월, 연결권은 한 장씩, 조건 인증 실비는 한 건씩 (컨셉 v2 5.3·5.6) */
+export type ShopProduct = 'membership1' | 'membership3' | 'ticket' | 'conditionCheck';
 export const membershipMonths = (product: ShopProduct) => product === 'membership3' ? 3 : product === 'membership1' ? 1 : null;
 interface Checkout { id: number; product: ShopProduct; status: 'review' | 'pending' | 'cancelled' | 'failed' | 'paid'; submittedAt?: string }
 /** period: 지금 몇 번째 결제 주기인지(0부터). 자동 갱신(renews)은 사용자가 켤 때만 (컨셉 v2 5.5) */
@@ -11,6 +11,8 @@ interface Membership { startedAt: string; months: 1 | 3; period: number; renews:
 export interface ShopLedger {
   order: Checkout | null;
   membership: Membership | null;
+  /** 결제했지만 아직 확인을 시작하지 않은 조건 인증 건수 */
+  conditionChecks?: number;
 }
 export const emptyShop = (): ShopLedger => ({ order: null, membership: null });
 
@@ -50,6 +52,8 @@ export function finishCheckout(shop: ShopLedger, orderId: number, outcome: 'paid
   if (outcome === 'paid' && months !== null) {
     if (shop.membership) return null;
     next.membership = { startedAt: paidAt.toISOString(), months, period: 0, renews: POLICY.membership.renewsByDefault };
+  } else if (outcome === 'paid' && order.product === 'conditionCheck') {
+    next.conditionChecks = (shop.conditionChecks ?? 0) + 1;
   } else if (outcome === 'paid') {
     granted = [{ id: `shop-ticket-${order.id}`, kind: 'regular' }];
   }

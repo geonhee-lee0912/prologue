@@ -54,6 +54,10 @@ export interface LetterProfile {
   badges: string[];
   /** 본인이 허락한 조건 정보만 (하드룰 8) */
   allowedConditions: string[];
+  /** 인증하고 공개를 고른 조건 한 줄씩 — 단계와 인증한 연·월 (컨셉 v2 6장) */
+  verifiedConditions?: string[];
+  /** 공개하지 않았지만 내 필터에 맞는다고 갈피가 확인했다 — 숫자 없이 사실만 보인다 (컨셉 v2 6장) */
+  conditionsConfirmed?: boolean;
   /** 본인이 소개 편지에 쓰도록 확인한 이야기 문단만 담는다. */
   approvedStoryParagraphs?: string[];
   /** 소개에 써도 좋다고 본인이 확인한 가치관과 그 맥락. 대화 원문은 담지 않는다. */
@@ -266,6 +270,8 @@ export interface AppState {
   settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean; newsToGalpi?: boolean };
   /** 스스로 소개를 멈춘 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
   letterPauses: { from: string; to?: string }[];
+  /** 내 조건 정보 세 겹 — 인증·필터·공개 (컨셉 v2 6장) */
+  conditions: import('./conditions').MyConditions;
   /** 출시 전 모이는 기간 — progress는 운영자가 넣는 진행률(%), openedAt이 null이면 아직 소개가 열리지 않았다 (컨셉 v2 8장) */
   launch: { progress: number; openedAt: string | null };
   /** 내 만남에 대해 상대가 "나오지 않았다"고 알린 기록 — 서버가 내려 준다. 화면에는 누가·언제·몇 번인지 보이지 않는다 */

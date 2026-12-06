@@ -10,6 +10,7 @@ import { RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 import { profileSheetEdges } from './profile-sheet-insets';
+import { Check } from './ProfileFields';
 import { Button } from './ui';
 
 export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onReturn: () => void }) {
@@ -21,10 +22,13 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
   const beforeLaunch = useAppStore(s => gathering(s));
 
   const [checking, setChecking] = useState(false);
+  // 조건 인증은 확인을 시작하면 철회할 수 없다는 것을 결제 전에 알리고 동의를 받는다 (컨셉 v2 5.7)
+  const [agreed, setAgreed] = useState(false);
   // 구독은 1개월·3개월 중 무엇을 골랐든 진행 중인 구독 주문을 이어 보여 준다
   const mine = !!order && (order.product === product || (membershipMonths(product) !== null && membershipMonths(order.product) !== null));
   const months = membershipMonths(mine ? order.product : product);
   const member = months !== null;
+  const conditionCheck = (mine ? order.product : product) === 'conditionCheck';
   const isReview = mine && order.status === 'review';
   const pending = mine && order.status === 'pending';
   const failed = mine && order.status === 'failed';
@@ -53,7 +57,7 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
         <SafeAreaView edges={profileSheetEdges} accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.bg }]}>
           <View style={[styles.handle, { backgroundColor: theme.line }]} />
           <ScrollView contentContainerStyle={styles.body}>
-            <Ionicons name={member ? 'chatbubbles-outline' : 'ticket-outline'} size={26} color={theme.mark} />
+            <Ionicons name={member ? 'chatbubbles-outline' : conditionCheck ? 'shield-checkmark-outline' : 'ticket-outline'} size={26} color={theme.mark} />
             {pending ? <>
               <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>모의 결제 결과 확인</Text>
               <Text style={[TYPE.body, { color: theme.sub }]}>이전 구매의 스토어 응답을 선택해 보세요.</Text>
@@ -65,9 +69,10 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
                 <Text style={[TYPE.action, { color: theme.sub }]}>아직 확인 중</Text>
               </Pressable>
             </> : <>
-              <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? `멤버십 ${months}개월` : '연결권 1장'}</Text>
+              <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? `멤버십 ${months}개월` : conditionCheck ? '조건 인증 1건' : '연결권 1장'}</Text>
             <Text style={[TYPE.body, { color: theme.sub }]}>{member
               ? `오늘부터 ${months}개월 동안 갈피와 자유롭게 대화하고, 연결권 없이 연결해요. 자동 갱신은 꺼져 있어요.`
+              : conditionCheck ? '재직·학력·소득 중 하나를 인증해요. 확인에 드는 실제 비용만 받아요. 멤버십 중에는 결제 없이 인증할 수 있어요.'
               : '지금 내 연결권에 한 장을 추가해요. 산 연결권은 만료되지 않아요.'}</Text>
             <Text style={[TYPE.supporting, { color: theme.sub }]}>미리보기용 구매예요. 실제 결제 금액은 0원이에요.</Text>
             {member && days > 0 && <Text style={[TYPE.supporting, { color: theme.ink }]}>무료 체험이 {days}일 남았어요. 지금 시작하면 남은 체험 기간은 멤버십에 더해지지 않아요.</Text>}
@@ -76,9 +81,10 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
               <Text style={[TYPE.label, { color: theme.ink }]}>환불 규칙</Text>
               {refundNotice(order?.product ?? product).map(line => <Text key={line} style={[TYPE.supporting, { color: theme.sub }]}>· {line}</Text>)}
             </View>
+            {conditionCheck && <Check label="확인을 시작하면 환불할 수 없다는 것을 알았어요" value={agreed} onChange={setAgreed} />}
             <View style={styles.actions}>
               <Button label="취소" variant="secondary" onPress={() => resolve('cancelled')} />
-              <Button label="모의 구매 확정" onPress={() => resolve('paid')} />
+              <Button label="모의 구매 확정" disabled={conditionCheck && !agreed} onPress={() => resolve('paid')} />
             </View>
             </>}
           </ScrollView>

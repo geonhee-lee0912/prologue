@@ -17,6 +17,7 @@ export default function SettingsTab() {
   const paused = useAppStore(s => s.settings.pauseLetters);
   const noShow = useAppStore(s => noShowStatus(s, new Date()).kind);
   const member = useAppStore(s => s.galpiChatAccess === 'member');
+  const verifiedCount = useAppStore(s => Object.values(s.conditions).filter(c => c?.verified).length);
   const newsToGalpi = useAppStore(s => s.settings.newsToGalpi !== false);
   const setSetting = useAppStore(s => s.setSetting);
   const [showScenarios, setShowScenarios] = useState(false);
@@ -32,6 +33,8 @@ export default function SettingsTab() {
         onPress={() => router.push('/me/introduction-settings')} />
       {noShow !== 'none' && <SettingsRow icon="information-circle-outline" label="만남에 관한 안내"
         detail={noShow === 'paused' ? '소개 멈춤' : noShow === 'reviewing' ? '읽는 중' : '확인 필요'} onPress={() => router.push('/me/no-show-notice')} />}
+      <SettingsRow icon="shield-checkmark-outline" label="조건 정보" detail={verifiedCount ? `인증 ${verifiedCount}` : undefined}
+        onPress={() => router.push('/me/conditions')} />
       <SettingsRow icon="mail-outline" label="내 편지 미리보기" onPress={() => router.push('/me/letter-preview')} />
       <SettingsRow icon="location-outline" label="내 장소 후기" onPress={() => router.push('/me/venue-reviews')} />
       <SettingsRow icon="sparkles-outline" label="가벼운 소개" onPress={() => router.push('/light-intro')} />

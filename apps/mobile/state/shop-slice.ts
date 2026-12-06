@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand';
-import { advanceMockMembership, emptyShop, finishCheckout, openCheckout, resolveMockGrace, type ShopLedger, type ShopProduct } from '../domain/shop';
+import { advanceMockMembership, emptyShop, membershipMonths, finishCheckout, openCheckout, resolveMockGrace, type ShopLedger, type ShopProduct } from '../domain/shop';
 import type { AppStore } from './app-store';
 
 export interface ShopSlice {
@@ -29,7 +29,7 @@ export const createShopSlice: StateCreator<AppStore, [], [], ShopSlice> = (set, 
     const result = finishCheckout(state.shopLedger, id, outcome, new Date());
     if (!result) return false;
     set({ shopLedger: result.shop, tickets: [...state.tickets, ...result.granted],
-      ...(outcome === 'paid' && state.shopLedger.order?.product !== 'ticket'
+      ...(outcome === 'paid' && membershipMonths(state.shopLedger.order?.product ?? 'ticket') !== null
         ? { galpiChatAccess: 'member', membershipNoticeShown: false } : {}) });
     return true;
   },

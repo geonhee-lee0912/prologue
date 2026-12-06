@@ -1,3 +1,4 @@
+import { FILTER_CONFIRMED_NOTE } from '@prologue/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { Platform, StyleSheet, View } from 'react-native';
 import { letterInfoSections } from '../domain/letter-profile-info';
@@ -7,7 +8,7 @@ import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 import { LetterPhotoGallery } from './LetterPhotoGallery';
 
-type ProfileOpening = Pick<LetterProfile, 'name' | 'photoUri' | 'additionalPhotoUris' | 'age' | 'area' | 'practical' | 'badges' | 'allowedConditions' | 'selfIntroduction'>;
+type ProfileOpening = Pick<LetterProfile, 'name' | 'photoUri' | 'additionalPhotoUris' | 'age' | 'area' | 'practical' | 'badges' | 'allowedConditions' | 'selfIntroduction' | 'verifiedConditions' | 'conditionsConfirmed'>;
 type InfoSection = ReturnType<typeof letterInfoSections>[number];
 
 function ProfileSection({ title, rows }: InfoSection) {
@@ -53,6 +54,17 @@ export function LetterProfileOpening({ profile, showPhoto = true }: { profile: P
         </View>)}
       </View>}
     </View>
+    {/* 인증하고 공개를 고른 조건, 공개하지 않았지만 내 필터에 맞는다는 사실 (컨셉 v2 6장) */}
+    {(!!profile.verifiedConditions?.length || profile.conditionsConfirmed) && <View style={styles.conditions}>
+      {profile.verifiedConditions?.map(line => <View key={line} style={styles.verification}>
+        <Ionicons name="shield-checkmark-outline" size={15} color={t.sub} />
+        <Text style={[TYPE.supporting, { color: t.ink }]}>{line}</Text>
+      </View>)}
+      {profile.conditionsConfirmed && <View style={styles.verification}>
+        <Ionicons name="checkmark-circle-outline" size={15} color={t.sub} />
+        <Text style={[TYPE.supporting, { color: t.ink }]}>{FILTER_CONFIRMED_NOTE}</Text>
+      </View>}
+    </View>}
     {!!introduction && <View style={styles.intro}>
       <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>자기소개</Text>
       {introduction.split(/\n\s*\n/).map((paragraph, index) =>
@@ -67,6 +79,7 @@ const styles = StyleSheet.create({
   identity: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: SPACE.s },
   nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: SPACE.s, paddingLeft: SPACE.s },
   verifications: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
+  conditions: { gap: SPACE.xs, paddingHorizontal: SPACE.s },
   verification: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   intro: { gap: SPACE.m, paddingHorizontal: SPACE.s },
   section: { borderTopWidth: SPACE.s, marginHorizontal: -SPACE.l, paddingTop: SPACE.xl, paddingHorizontal: SPACE.xl },
