@@ -33,9 +33,9 @@
 - 어드민은 `apps/admin`(이미 있음, Prisma 타입 공유). 회사 대시보드는 별도 결정
 
 ## 끝남 (최근 5)
+- [컨셉 v2 설계](docs/superpowers/specs/2026-12-05-컨셉-v2-design.md) — 월 구독과 1:1 AI 소개, 편지 테두리·무시와 노쇼·조건 정보 세 겹·익명 소식·출시. 운영자 승인. 근거는 [컨셉 재검토 대화 정리](docs/superpowers/specs/2026-11-30-컨셉-재검토-대화-정리.md)와 같은 폴더의 조사 문서 — 브랜치 `claude/concept-redesign`
 - [에이픽 선택 인증 도입 범위 기록](docs/decisions/2026-11-29-에이픽-선택-인증.md) — 공급사와 증빙 범위 결정. 계약·연동은 백로그의 인증 정책 항목에서 이어간다.
 - 현재 구현·기존 결정 정리와 로드맵 구체화 — 화면 세부 구성부터 실제 연결까지의 목표·완료 기준 반영, `BACKLOG.md` 11절
 - 홈 책방·사서 컨셉(HOME v1) 7월 작업 — 제품 반영 없이 종료, 기록은 보관 태그로 보존 — [종료 결정](docs/decisions/2026-10-31-HOME-v1-종료.md)
 - 작업 지침 분리와 인계 정본 정리 — 브랜치 `codex/agent-guidance-handoff`
 - 작업 구조 적용 — 공통 규칙·절차·로드맵 — 브랜치 `claude/work-structure` (2026-10-31)
-- 공통 작업 지침을 AGENTS.md 로 통합 — 브랜치 `codex/docs-agents-refresh-2026-10-30` (2026-10-30)
