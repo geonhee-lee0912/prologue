@@ -150,7 +150,9 @@ export default function WriteProfileScreen() {
             </Field>
             <Field title="학력">
               <Choices columns={2} options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
-                update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />
+                update({ details: { ...p.details, educationLevel: { value, visible: level?.visible ?? false } } })} />
+              {!!level?.value && <Check label="학력 구분 편지에 공개" value={level.visible}
+                onChange={visible => update({ details: { ...p.details, educationLevel: { value: level.value, visible } } })} />}
               {hasEducation && educationKeys.filter(key => {
                 if (key === 'educationLevel') return false;
                 if (level?.value === '고등학교 이하' && (key === 'degree' || key === 'major')) return !!p.details[key]?.value;

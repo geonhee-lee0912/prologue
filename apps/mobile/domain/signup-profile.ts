@@ -145,7 +145,7 @@ export function letterDetails(p: SignupProfile, format: 'text' | 'labeled' = 'te
   const details = (Object.keys(detailLabels) as DetailKey[]).flatMap(key => {
     const item = p.details[key];
     const value = item?.value.trim();
-    return value && (key === 'educationLevel' || item?.visible) ? [detailLabels[key] + ' · ' + value] : [];
+    return value && item?.visible ? [detailLabels[key] + ' · ' + value] : [];
   });
   if (p.height.trim()) details.push(p.height.trim() + 'cm');
   if (p.politicalView?.visible && p.politicalView.value.trim()) {
