@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { ErrorCode } from '@prologue/shared';
-import { POLICY } from '@prologue/shared/policy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -13,13 +12,6 @@ import { authStorage } from '../../lib/auth-storage';
 import { socialAuth, type SocialProvider } from '../../lib/social-auth';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
-/** 가입 순서 — 지금 단계(계정 선택)만 먹색으로 */
-const SIGNUP_STEPS = [
-  { title: '계정 선택', body: '카카오나 Apple 계정으로 시작해요.' },
-  { title: '약관 동의', body: '필요한 약관을 확인해요.' },
-  { title: '본인인증', body: `만 ${POLICY.account.minAge}세 이상인지 확인해요.` },
-  { title: '기본 프로필', body: '사진과 나를 소개할 정보를 적어요.' },
-] as const;
 
 /**
  * A03 — 로그인·가입
@@ -83,7 +75,7 @@ export default function A03Login() {
     );
   }
 
-  // 그림 없이 왼쪽 정렬 제목·설명 — 가입은 앞으로의 네 단계를 보여 준다 (운영자 2차 검토 2026-12-06)
+  // 그림 없이 왼쪽 정렬 제목·설명, 아래 계정 버튼 (운영자 2차 검토 2026-12-06)
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
@@ -93,20 +85,6 @@ export default function A03Login() {
           <Text style={styles.subtitle}>
             {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
           </Text>
-          {signup && <View style={styles.steps}>
-            <Text style={styles.stepsTitle}>가입은 이렇게 진행돼요</Text>
-            {SIGNUP_STEPS.map((step, index) => (
-              <View key={step.title} style={styles.step}>
-                <View style={[styles.stepNumber, index === 0 && styles.stepNumberNow]}>
-                  <Text style={[styles.stepNumberText, index === 0 && styles.stepNumberTextNow]}>{index + 1}</Text>
-                </View>
-                <View style={styles.flex}>
-                  <Text style={styles.stepTitle}>{step.title}</Text>
-                  <Text style={styles.stepBody}>{step.body}</Text>
-                </View>
-              </View>
-            ))}
-          </View>}
           {!signup && showHelp && <View style={styles.helpBody}>
             <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
             <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
@@ -160,16 +138,6 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
   title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
   subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s },
-  steps: { marginTop: 40, gap: SPACE.l },
-  stepsTitle: { ...TYPE.supporting, color: COLORS.sub },
-  step: { flexDirection: 'row', gap: SPACE.m },
-  stepNumber: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.fill, marginTop: 1 },
-  stepNumberNow: { backgroundColor: COLORS.ink },
-  stepNumberText: { ...TYPE.caption, fontWeight: '600', color: COLORS.sub },
-  stepNumberTextNow: { color: '#FFFFFF' },
-  flex: { flex: 1, minWidth: 0 },
-  stepTitle: { ...TYPE.label, color: COLORS.ink },
-  stepBody: { ...TYPE.supporting, color: COLORS.sub, marginTop: 2 },
   helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill },
   helpTitle: { ...TYPE.action, color: COLORS.ink },
   helpText: { ...TYPE.supporting, color: COLORS.sub },
