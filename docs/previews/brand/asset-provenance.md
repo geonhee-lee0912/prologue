@@ -16,3 +16,7 @@
 | 가입 안내 세 번째 그림 | [intro-3.png](../onboarding/intro-3.png) | [서명된 원본](https://github.com/geonhee-lee0912/prologue/blob/ce5c7710632a248838ef7bfc590792ef99479abd/docs/previews/onboarding/intro-3.png) |
 | 가입 안내 네 번째 그림 | [intro-4.png](../onboarding/intro-4.png) | [서명된 원본](https://github.com/geonhee-lee0912/prologue/blob/ce5c7710632a248838ef7bfc590792ef99479abd/docs/previews/onboarding/intro-4.png) |
 | 가입 안내 편지 봉투 | [intro-envelope.png](../onboarding/intro-envelope.png) | [서명된 원본](https://github.com/geonhee-lee0912/prologue/blob/ce5c7710632a248838ef7bfc590792ef99479abd/docs/previews/onboarding/intro-envelope.png) |
+
+## 갈피 외형 그림 (2026-10-09)
+
+[갈피 외형 결정 문서](../../superpowers/specs/2026-10-09-브랜드-세계관-갈피-design.md)에 쓴 그림과 폐기한 시안 22장도 같은 방식으로 AI로 생성했다. 원본의 콘텐츠 자격증명에는 OpenAI Media Service API를 이용한 생성, 워터마크 처리와 형식 변환이 기록돼 있다. 저장소의 그림은 생성 작업 식별자와 자격증명을 빼고 AI 생성 설명과 원본 링크(`Source`)를 담았다. 이미지 픽셀은 원본과 같다. 서명된 원본은 [이 고정 버전의 폴더](https://github.com/geonhee-lee0912/prologue/tree/bb08ec90b43ff0b335d4257e4221a325a46650c8/docs/superpowers/specs/assets/2026-10-09-galpi)에서 내려받는다.
