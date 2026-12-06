@@ -289,7 +289,8 @@ export function simulatePartnerDecision(state: AppState, id: string, choice: 'ag
     ? recordSharingConsent(state, id, 'other', ctx) : simulateMutualAccept(state, id, ctx);
   const updated: Letter = choice === 'expire'
     ? { ...letter, status: 'expired', expiresAt: ctx.now.toISOString() }
-    : { ...letter, status: 'partnerDeclined' };
+    // 상대가 넘긴 때를 남긴다 — 편지가 닫힌 때이자 힘든 순간의 시각 (컨셉 v2 3.5·5.2)
+    : { ...letter, status: 'partnerDeclined', expiresAt: ctx.now.toISOString() };
   return { ...state, letters: state.letters.map(l => l === letter ? updated : l) };
 }
 
