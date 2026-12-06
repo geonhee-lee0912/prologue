@@ -22,7 +22,8 @@ function profileOptions(options: string[], previous: string[], value: string) {
 export const drinkingChoices = (value: string) => profileOptions(drinkingOptions, previousDrinkingOptions, value);
 export const religionOptions = ['무교', '개신교', '천주교', '불교', '그 밖의 종교'];
 export const activityOptions = ['직장인', '자영업', '프리랜서', '학생', '구직 중', '휴식 중', '기타'];
-export const profilePhotoLimit = 3;
+/** 대표 1장은 필수, 나머지는 원하는 만큼 (운영자 결정 2026-12-06, 이전 3장) */
+export const profilePhotoLimit = 6;
 
 export function reorderProfilePhotos(photos: string[], from: number, to: number) {
   if (from < 0 || to < 0 || from >= photos.length || to >= photos.length || from === to) return photos;

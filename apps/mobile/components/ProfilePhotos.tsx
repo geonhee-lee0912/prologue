@@ -51,7 +51,7 @@ export function ProfilePhotos({ photos, onChange, onPreview }: {
     </View>
     {photos.length >= 2 && <Text style={s.hint}>끌어서 순서 변경</Text>}
     {photos.length > profilePhotoLimit && <View>
-      <Text style={s.hint}>기존 사진 중 프로필에 남길 세 장을 골라 주세요.</Text>
+      <Text style={s.hint}>기존 사진 중 프로필에 남길 {profilePhotoLimit}장을 골라 주세요.</Text>
       {photos.slice(profilePhotoLimit).map((uri, i) => <Pressable key={uri} accessibilityRole="button"
         style={s.action} onPress={() => setEditing(uri)}><Text>기존 사진 {i + profilePhotoLimit + 1} 편집</Text></Pressable>)}
     </View>}
@@ -63,9 +63,10 @@ export function ProfilePhotos({ photos, onChange, onPreview }: {
           {editing !== photos[0] && <Pressable accessibilityRole="button" style={s.action} onPress={() => {
             onChange([editing, ...photos.filter(uri => uri !== editing)]); setEditing(null);
           }}><Text style={s.label}>대표로 지정</Text></Pressable>}
-          {photos.indexOf(editing) > 0 && photos.length === profilePhotoLimit && <Pressable accessibilityRole="button" style={s.action} onPress={() => {
-            onChange(reorderProfilePhotos(photos, 1, 2)); setEditing(null);
-          }}><Text style={s.label}>추가 사진 순서 바꾸기</Text></Pressable>}
+          {photos.indexOf(editing) > 1 && <Pressable accessibilityRole="button" style={s.action} onPress={() => {
+            const at = photos.indexOf(editing);
+            onChange(reorderProfilePhotos(photos, at, at - 1)); setEditing(null);
+          }}><Text style={s.label}>한 칸 앞으로</Text></Pressable>}
           <Pressable accessibilityRole="button" style={s.action} onPress={() => pick(editing)}><Text style={s.label}>사진 교체</Text></Pressable>
           <Pressable accessibilityRole="button" style={s.action} onPress={() => {
             onChange(photos.filter(uri => uri !== editing)); setEditing(null);

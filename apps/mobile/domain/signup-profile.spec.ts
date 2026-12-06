@@ -29,10 +29,13 @@ describe('홈 진입 전 프로필', () => {
     expect(draft.photos).toEqual(['cover', 'second', 'third']);
     expect(profileDisclosure(emptyProfile, 29).firstLetter).toEqual({ name: '', photoUri: null });
   });
-  it('프로필 사진은 세 장까지 저장하고 놓은 위치를 기준으로 대표와 순서를 정한다', () => {
+  it('프로필 사진은 여섯 장까지 저장하고 놓은 위치를 기준으로 대표와 순서를 정한다', () => {
     const photos = ['a', 'b', 'c'];
+    const six = [...photos, 'd', 'e', 'f'];
     expect(profileIssues({ ...complete, photos })).toEqual([]);
-    expect(profileIssues({ ...complete, photos: [...photos, 'd'] })).toEqual(['프로필 사진 수']);
+    expect(profileIssues({ ...complete, photos: six })).toEqual([]);
+    expect(profileIssues({ ...complete, photos: [...six, 'g'] })).toEqual(['프로필 사진 수']);
+    expect(reorderProfilePhotos(six, 5, 0)).toEqual(['f', 'a', 'b', 'c', 'd', 'e']);
     expect(reorderProfilePhotos(photos, 2, 0)).toEqual(['c', 'a', 'b']);
     expect(reorderProfilePhotos(photos, 1, 2)).toEqual(['a', 'c', 'b']);
     expect(reorderProfilePhotos(photos, 0, -1)).toBe(photos);
