@@ -5,6 +5,7 @@ import { meetingDate, meetingTime } from '../../../components/ProposalCard';
 import { Button, Empty, Header, Screen } from '../../../components/ui';
 import { upcomingMeetings } from '../../../domain/actions';
 import { hasSafetyReport } from '../../../domain/connection-safety';
+import { POLITE_END_NOTE } from '../../../domain/conversation-end';
 import { connectionTicketOutcome } from '../../../domain/ticket-wallet';
 import { useAppStore } from '../../../state/app-store';
 import { TYPE } from '../../../theme/tokens';
@@ -27,11 +28,16 @@ export default function EndConnectionScreen() {
   const ownHold = !!letter?.reservedTicketId;
 
   return <Screen edges={['top', 'bottom']}>
-    <Header title="연결 끝내기" onBack={back} />
+    <Header title="정중히 끝내기" onBack={back} />
     {!connection || connection.ended ? <Empty text="이미 연결이 끝난 대화예요." /> : <>
       <ScrollView contentContainerStyle={styles.body}>
-        <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>{connection.name} 님과의 연결을 끝낼까요?</Text>
+        <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>{connection.name} 님과의 대화를 정중히 끝낼까요?</Text>
         <Text style={[TYPE.body, { color: t.sub }]}>두 분의 친구 목록에서 서로 사라지고 소개 편지도 닫혀요. 나눈 메시지는 지난 대화에서 읽을 수 있어요.</Text>
+        {!hasReport && <View style={[styles.meetings, { backgroundColor: t.fill }]}>
+          <Text style={[TYPE.action, { color: t.ink }]}>갈피가 {connection.name} 님께 대신 전해요</Text>
+          <Text style={[TYPE.body, { color: t.sub }]}>“{POLITE_END_NOTE}”</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>이렇게 끝내면 답하지 않고 사라진 것으로 세지 않아요.</Text>
+        </View>}
         {ownHold && (outcome?.stage === 'endedEarly' || outcome?.stage === 'review') &&
           <View style={[styles.meetings, { backgroundColor: t.fill }]}>
             <Text style={[TYPE.action, { color: t.ink }]}>내 연결권</Text>
@@ -50,7 +56,7 @@ export default function EndConnectionScreen() {
       <View style={styles.footer}>
         <Button variant="secondary" label="대화로 돌아가기" onPress={back} />
         <Pressable accessibilityRole="button" style={styles.end} onPress={() => { end(id); back(); }}>
-          <Text style={[TYPE.primaryButton, { color: t.danger }]}>연결 끝내기</Text>
+          <Text style={[TYPE.primaryButton, { color: t.danger }]}>정중히 끝내기</Text>
         </Pressable>
       </View>
     </>}

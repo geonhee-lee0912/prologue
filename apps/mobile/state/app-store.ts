@@ -12,6 +12,7 @@ import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
+import { dismissFadeCheck, fadeCheckDue } from '../domain/conversation-end';
 import { passHelpDue, waitingNoteDue, waitRewardDue } from '../domain/letter-wait';
 import { gathering, LAUNCH_OPENED_NOTE, LAUNCH_READY_NOTE, launchProgressNote } from '../domain/launch';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
@@ -127,6 +128,9 @@ export interface AppStore extends AppState, ShopSlice {
   cancelMeeting: (connectionId: string, proposalId: string) => void;
   markPersonRead: (connectionId: string) => void;
   endConnection: (connectionId: string) => void;
+  /** 대화 성립 뒤 상대가 말없이 사라졌다고 알린다 — 남겨진 나에게만 묻는다 (컨셉 v2 4.2 ④) */
+  reportFadedConversation: (connectionId: string) => void;
+  keepWaitingForReply: (connectionId: string) => void;
   windUp: () => void;
   pickTasteCard: (cardId: string, picked: 0 | 1) => void;
   answerLightIntro: (id: string, answer: 'accept' | 'pass', reason?: string) => void;
@@ -530,6 +534,14 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     if (!room) return s;
     return A.endConnection(s, connectionId, new Date(), hasSafetyReport(s.reportReceipts, room) ? 'review' : 'me');
   }),
+  reportFadedConversation: connectionId => set(s => {
+    const room = s.connections.find(c => c.id === connectionId);
+    if (!room || !fadeCheckDue(room, new Date())) return s;
+    return A.endConnection(s, connectionId, new Date(), 'faded');
+  }),
+  keepWaitingForReply: connectionId => set(s => ({
+    connections: s.connections.map(c => c.id === connectionId ? dismissFadeCheck(c) : c),
+  })),
   windUp: () => set((s) => A.windUp(s)),
   pickTasteCard: (cardId, picked) => set((s) => A.pickTasteCard(s, cardId, picked)),
   answerLightIntro: (id, answer, reason) => set((s) => A.answerLightIntro(s, id, answer, ctx(), reason)),

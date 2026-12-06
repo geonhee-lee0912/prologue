@@ -42,7 +42,8 @@ export type ScenarioKey =
   | 'longWait'
   | 'passStreak'
   | 'gathering'
-  | 'newsAsk';
+  | 'newsAsk'
+  | 'quietChat';
 
 export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   firstRun: '첫 실행',
@@ -61,6 +62,7 @@ export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   passStreak: '연속 3번 넘겨짐',
   gathering: '출시 전 · 소개 열리기 전 64%',
   newsAsk: '갈피가 소식 질문을 물음',
+  quietChat: '대화 뒤 이틀째 답 없음 · 정중히 끝난 대화',
 };
 
 // RibhavAgrawal, Pixabay Content License. 가상 인물 사진 9389101(민준), 8983478(도윤).
@@ -528,6 +530,33 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
       keepsakes: [
         { id: 'k1', kind: 'firstLetter', at: addDays(now, -1).toISOString() },
         { id: 'k2', kind: 'firstConnection', at: now.toISOString() },
+      ],
+    };
+  },
+
+  /** 대화가 성립한 뒤 내 말에 이틀째 답이 없는 대화와, 상대가 정중히 끝낸 대화 (컨셉 v2 4.1·4.2 ④) */
+  quietChat: (now) => {
+    const base = settled(now);
+    const at = (days: number) => addDays(now, days).toISOString();
+    const letter = (id: string, key: 'a' | 'b'): Letter => ({
+      ...createLetter({ id, sentAt: addDays(now, -9), candidates: [STORY[key]], profiles: { [STORY[key].id]: PROFILES[key] } }),
+      status: 'connected',
+    });
+    return {
+      ...base,
+      letters: [letter('L-quiet', 'a'), letter('L-polite', 'b')],
+      connections: [
+        { id: 'c1', name: '민준', photoUri: null, letterId: 'L-quiet', connectedAt: at(-6), ended: false, celebrated: true, lastReadAt: at(-2.5),
+          messages: [
+            { id: 'q1', from: 'me', text: '안녕하세요, 편지 잘 읽었어요.', at: at(-6) },
+            { id: 'q2', from: 'them', text: '반가워요! 산책 좋아하신다고 들었어요.', at: at(-5.9) },
+            { id: 'q3', from: 'me', text: '네, 주말마다 한강을 걸어요. 민준 님은 주말에 뭐 하세요?', at: at(-2.5) },
+          ] },
+        { id: 'c2', name: '도윤', photoUri: null, letterId: 'L-polite', connectedAt: at(-8), ended: true, endedAt: at(-1), endKind: 'them', celebrated: true, lastReadAt: at(-1),
+          messages: [
+            { id: 'p1', from: 'them', text: '안녕하세요!', at: at(-8) },
+            { id: 'p2', from: 'me', text: '안녕하세요, 반가워요.', at: at(-7.9) },
+          ] },
       ],
     };
   },

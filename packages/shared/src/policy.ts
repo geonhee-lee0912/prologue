@@ -133,6 +133,8 @@ export const POLICY = {
     noShowPauseDays: 30,
     noShowAppealDays: 3,
     noShowAppealMaxChars: 500,
+    /** 대화 성립 뒤 내 메시지에 이만큼 답이 없으면 남겨진 사람에게만 "끝났는지 알려 주기"를 보인다 — 4.2 ④ */
+    fadeNoticeDays: 2,
   } as const,
 
   /** 구독 — 컨셉 v2 5.3·5.5. 자동 갱신 기본은 꺼짐("1개월만") */
@@ -141,6 +143,8 @@ export const POLICY = {
     renewsByDefault: false,
     /** 갈피의 구독·체험 권유를 거절하면 이만큼 다시 권하지 않는다 — 5.2 (전자상거래법 반복 간섭 금지) */
     pitchRestDays: { later: 7, mute: 30 },
+    /** 넘겨짐·무시·노쇼 같은 힘든 순간 뒤 이만큼은 구독·체험을 권하지 않는다 — 5.2 (운영자 결정 12-06) */
+    hardMomentRestDays: 3,
   } as const,
 
   /**

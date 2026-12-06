@@ -158,7 +158,10 @@ export interface Connection {
   connectedAt?: string;
   ended: boolean;
   endedAt?: string;
-  endKind?: 'me' | 'them' | 'review';
+  /** faded: 대화 성립 뒤 상대가 말없이 사라졌다고 내가 알려 끝냈다 (컨셉 v2 4.2 ④) */
+  endKind?: 'me' | 'them' | 'review' | 'faded';
+  /** "끝났는지 알려 주기"에 "더 기다릴게요"를 고른 내 마지막 메시지 */
+  fadeCheckDismissedFor?: string;
   /** "서로 수락" 카드를 한 번 보여줬는지 */
   celebrated: boolean;
   messages: PersonMessage[];

@@ -11,6 +11,8 @@ import { Text, TextInput } from '../../components/AppText';
 import { ChatDateChip, ChatRoomLayout, chatBubbleShape, chatSurfaces, useChatBubbleWidth } from '../../components/ChatRoomLayout';
 import { Photo } from '../../components/Photo';
 import { FirstReplyNotice } from '../../components/FirstReplyNotice';
+import { FadeCheckCard } from '../../components/FadeCheckCard';
+import { politeEndNoteFrom } from '../../domain/conversation-end';
 import { meetingDate, meetingTime, ProposalCard } from '../../components/ProposalCard';
 import { canAnswerMeeting, canEditSentMeeting, upcomingMeetings } from '../../domain/actions';
 import { Empty, Header, IconButton, Screen } from '../../components/ui';
@@ -122,8 +124,15 @@ function PersonChat({ colors }: { colors: ChatColors }) {
     </View>
     {pinnedId && <Ionicons name="chevron-forward" size={16} color={t.sub} />}
   </Pressable>;
+  // 상대가 정중히 끝냈으면 갈피가 대신 전한 말을 보인다 (컨셉 v2 4.1)
   const bottom = connection.ended ? (
-    <Text style={[styles.ended, { color: t.sub, backgroundColor: colors.background }]}>연결이 끝났어요</Text>
+    <View style={{ backgroundColor: colors.background }}>
+      {connection.endKind === 'them' && <View style={[styles.politeEnd, { backgroundColor: t.bg }]}>
+        <Text style={[TYPE.action, { color: t.ink }]}>갈피</Text>
+        <Text style={[TYPE.supporting, { color: t.sub }]}>{politeEndNoteFrom(connection.name)}</Text>
+      </View>}
+      <Text style={[styles.ended, { color: t.sub }]}>연결이 끝났어요</Text>
+    </View>
   ) : (
     <View style={[chatSurfaces.composer, styles.inputRow, { borderColor: t.line, backgroundColor: t.bg }]}>
       <TextInput
@@ -164,7 +173,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
           router.push('/galpi/chat-settings');
         }} />
         {!connection.ended && <MenuItem
-          label="연결 끝내기"
+          label="정중히 끝내기"
           onPress={() => {
             setMenuOpen(false);
             router.push({ pathname: '/chat/end/[id]', params: { id } });
@@ -243,6 +252,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
           </Fragment>
         );
       })}
+      <FadeCheckCard room={connection} />
     </ChatRoomLayout>
   );
 }
@@ -268,6 +278,7 @@ const styles = StyleSheet.create({
   timestamp: { ...TYPE.caption, flexShrink: 0 },
   bubble: { ...TYPE.body, flexShrink: 1, maxWidth: '80%', paddingVertical: SPACE.s, paddingHorizontal: SPACE.m, overflow: 'hidden' },
   ended: { ...TYPE.supporting, textAlign: 'center', padding: SPACE.m },
+  politeEnd: { marginHorizontal: SPACE.l, marginTop: SPACE.m, padding: SPACE.l, gap: SPACE.xs, borderRadius: RADIUS.card },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.xs, padding: SPACE.s },
   input: { minHeight: 40, borderRadius: 20, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
