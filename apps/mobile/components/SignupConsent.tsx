@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
-import { useState } from 'react';
 import { useAppStore } from '../state/app-store';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS, SPACE, TYPE } from '../theme/tokens';
@@ -26,7 +25,7 @@ function ConsentRow({ document, checked, onToggle }: RowProps) {
         </Pressable>
         <Link href={{ pathname: '/signup-documents/[document]', params: { document } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`${label} 상세 보기`} style={styles.details}>
-            <Text style={styles.label}>[{kind}] {label}</Text>
+            <Text style={styles.label}><Text style={styles.kind}>{kind}  </Text>{label}</Text>
             <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />
           </Pressable>
         </Link>
@@ -43,12 +42,13 @@ type SignupConsentProps = {
 
 export function SignupConsent({ onBack, onContinue, identityCancelled = false }: SignupConsentProps) {
   // 상세 문안은 검토 중이다. 미리보기의 체크를 서버의 민감정보 처리 동의로 기록하지 않는다.
-  const [selected, setSelected] = useState<SignupDocument[]>([]);
+  const selected = useAppStore(s => s.signupChecked);
+  const setSelected = useAppStore(s => s.setSignupChecked);
   const all = selected.length === signupDocumentIds.length;
   const requiredAgreed = signupDocumentIds.every(id => !signupDocuments[id].required || selected.includes(id));
   const aggregate = all || (selected.length > 0 ? 'mixed' : false);
   function toggle(id: SignupDocument) {
-    setSelected(previous => previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]);
+    setSelected(selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id]);
   }
   return (
     <Screen edges={['top', 'bottom']}>
@@ -95,6 +95,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', minHeight: 56 },
   choice: { width: 44, alignItems: 'center', justifyContent: 'center' },
   label: { ...TYPE.label, flex: 1, color: COLORS.ink },
+  kind: { ...TYPE.supporting, color: COLORS.sub },
   details: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: SPACE.s, gap: SPACE.s },
   footer: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
   cancelHint: { ...TYPE.supporting, color: COLORS.sub, paddingHorizontal: SPACE.xl, paddingTop: SPACE.s },

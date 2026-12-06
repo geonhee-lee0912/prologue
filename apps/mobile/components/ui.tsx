@@ -103,10 +103,13 @@ export function Button({
   compact?: boolean;
 }) {
   const t = useTheme();
-  const colors = {
-    primary: { backgroundColor: t.mark, borderColor: t.mark, text: t.onMark },
-    secondary: { backgroundColor: t.bg, borderColor: t.line, text: t.ink },
-  }[variant];
+  // 비활성 주 버튼은 흐린 코랄 대신 회색으로 둔다 — 파스텔로 보이지 않게 (운영자 검토 2026-12-06)
+  const colors = variant === 'primary' && disabled
+    ? { backgroundColor: t.line, borderColor: t.line, text: t.sub }
+    : {
+      primary: { backgroundColor: t.mark, borderColor: t.mark, text: t.onMark },
+      secondary: { backgroundColor: t.bg, borderColor: t.line, text: t.ink },
+    }[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -119,7 +122,7 @@ export function Button({
         {
           backgroundColor: colors.backgroundColor,
           borderColor: colors.borderColor,
-          opacity: disabled ? 0.4 : 1,
+          opacity: disabled && variant !== 'primary' ? 0.4 : 1,
         },
       ]}
     >

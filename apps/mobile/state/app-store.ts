@@ -20,6 +20,7 @@ import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-storie
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, MeetingDetails } from '../domain/types';
 import { activityLine, introductionFacts, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
+import type { SignupDocument } from '../domain/signup-documents';
 import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenarios';
 import { findNewsQuestion } from '../mock/news-questions';
 import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety';
@@ -66,6 +67,9 @@ export interface AppStore extends AppState, ShopSlice {
   confirmSignupConsent: (advertisingPushConsent: boolean) => void;
   saveReligionChoice: (value: string | null) => void;
   resetSignupConsent: () => void;
+  /** 가입 동의 화면에서 체크한 문서 — 약관 상세의 "동의하고 돌아가기"도 여기에 체크한다 */
+  signupChecked: SignupDocument[];
+  setSignupChecked: (ids: SignupDocument[]) => void;
   signupProfile: SignupProfile | null;
   saveSignupProfile: (profile: SignupProfile, confirmedReligion?: string | null) => void;
   scenario: ScenarioKey;
@@ -399,7 +403,9 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setLetterAlertsEnabled: enabled => set({ letterAlertsEnabled: enabled }),
   setAdvertisingPushConsent: consent => set({ advertisingPushConsent: consent }),
   confirmSignupConsent: (advertisingPushConsent) => set({ chatConsent: true, advertisingPushConsent }),
-  resetSignupConsent: () => set({ chatConsent: false, advertisingPushConsent: false }),
+  resetSignupConsent: () => set({ chatConsent: false, advertisingPushConsent: false, signupChecked: [] }),
+  signupChecked: [],
+  setSignupChecked: ids => set({ signupChecked: ids }),
   saveReligionChoice: (value) => set((s) => {
     if (value !== null && !religionOptions.includes(value)) return s;
     if (!s.signupProfile) return s;
@@ -433,7 +439,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
       galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
       trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
-      chatConsent: false, advertisingPushConsent: false });
+      chatConsent: false, advertisingPushConsent: false, signupChecked: [] });
   },
   beginSession: () => {
     set((s) => A.beginSession(s, ctx()));

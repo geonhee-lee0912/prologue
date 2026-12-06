@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
+import { IdentityIntro } from '../../components/IdentityIntro';
 import { SignupConsent } from '../../components/SignupConsent';
 import { Button, Header, Screen } from '../../components/ui';
 import { TYPE, COLORS, SPACE } from '../../theme/tokens';
@@ -165,17 +166,8 @@ export default function A03Login() {
           identityCancelled={identityCancelled}
         />
         <Modal visible={showIdentity} onRequestClose={closeIdentity} animationType="fade">
-          <Screen edges={['top', 'bottom']}>
-            <View style={styles.preview}>
-              <Header title="본인인증" onBack={closeIdentity} />
-              <View style={styles.previewBody}>
-                <Text style={styles.previewText}>이 단계에서 외부 본인인증 페이지로 이동해요.</Text>
-              </View>
-              <View style={styles.previewFooter}>
-                <Button label="다음" onPress={() => { setShowIdentity(false); router.push('/me/write-profile'); }} />
-              </View>
-            </View>
-          </Screen>
+          {/* 실제 인증 업체 연결 전에는 "본인인증 하기"가 업체 화면 대신 바로 프로필 작성으로 간다 */}
+          <IdentityIntro onBack={closeIdentity} onStart={() => { setShowIdentity(false); router.push('/me/write-profile'); }} />
         </Modal>
       </>
     );
@@ -362,10 +354,6 @@ const styles = StyleSheet.create({
   helpTitle: { ...TYPE.action, color: COLORS.ink },
   helpText: { ...TYPE.supporting, color: COLORS.sub },
   helpBody: { gap: SPACE.s, paddingBottom: SPACE.l },
-  preview: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  previewBody: { flex: 1, justifyContent: 'center', paddingHorizontal: SPACE.xl },
-  previewText: { ...TYPE.body, color: COLORS.sub, textAlign: 'center' },
-  previewFooter: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
   title: { ...TYPE.hero, color: '#1A1A1A', marginBottom: 4 },
   subtitle: { ...TYPE.supporting, color: '#666', marginBottom: 24 },
   section: {
