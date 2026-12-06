@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { COLORS, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
-import { Header, Screen, type IconName } from './ui';
+import { Header, Screen, type IconName, Toggle } from './ui';
 
 export function SettingsPage({ title, back, children }: { title: string; back: () => void; children: ReactNode }) {
   return <Screen edges={['top', 'bottom']}>
@@ -39,7 +39,7 @@ export function PreferenceRow({ title, hint, value, disabled, onChange }: {
       <Text style={styles.label}>{title}</Text>
       <Text style={styles.hint}>{hint}</Text>
     </View>
-    <Switch accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange}
+    <Toggle accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange}
       trackColor={{ true: COLORS.mark, false: COLORS.line }} />
   </View>;
 }

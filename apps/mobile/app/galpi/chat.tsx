@@ -166,7 +166,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     else if (tasteLetterId) router.replace({ pathname: '/letter/[id]', params: { id: tasteLetterId } });
     else router.replace('/friends');
   };
-  const openProfile = () => router.push('/galpi/profile');
+  const openProfile = () => router.push('/galpi/room');
   const send = (text: string, retryId?: string) => {
     if (!text.trim()) return;
     useAppStore.getState().refreshShopAccess();
@@ -176,7 +176,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   };
 
   const header = <>
-    <IconButton name="arrow-back" label="뒤로" edge="left" onPress={goBack} />
+    <IconButton name="chevron-back" label="뒤로" edge="left" onPress={goBack} />
     <Text accessibilityRole="header" style={[TYPE.heading, styles.flex, { color: t.ink }]}>갈피</Text>
     <IconButton name="settings-outline" size={24} label="대화방 설정" edge="right" onPress={() => router.navigate('/galpi/chat-settings')} />
   </>;

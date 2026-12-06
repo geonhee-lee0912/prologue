@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, type StyleProp, StyleSheet, type TextStyle, View, type ViewStyle } from 'react-native';
+import { Pressable, type StyleProp, StyleSheet, Switch, type SwitchProps, type TextStyle, View, type ViewStyle } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 import { TYPE, RADIUS, SPACE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -129,6 +129,12 @@ export function Button({
       <Text style={[variant === 'primary' ? styles.primaryButtonText : styles.buttonText, compact && TYPE.action, { color: colors.text }]}>{label}</Text>
     </Pressable>
   );
+}
+
+/** 켜고 끄기 — 손잡이는 늘 흰색 (웹 기본값은 청록색이라 고정한다, 운영자 검토 2026-12-06) */
+export function Toggle(props: SwitchProps) {
+  const t = useTheme();
+  return <Switch trackColor={{ true: t.mark, false: t.line }} thumbColor="#FFFFFF" {...({ activeThumbColor: '#FFFFFF' } as object)} {...props} />;
 }
 
 /** 갈피의 말 — 세계관은 여기에만 담는다 (갈피 문서 2.7). 글꼴은 다른 글자와 같은 Pretendard */

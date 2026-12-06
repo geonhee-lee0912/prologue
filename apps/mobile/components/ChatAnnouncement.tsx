@@ -32,7 +32,7 @@ function NoticeCard({ notices, colors, preview, previewFocusId }: NoticeProps) {
   const [collapsed, setCollapsed] = useState(visit.collapsed);
   useEffect(() => {
     if (!preview && visit.ids.some(id => !visit.previous?.seenIds.includes(id))) {
-      saveNoticePreference({ collapsed: visit.previous?.collapsed ?? false, seenIds: visit.ids });
+      saveNoticePreference({ collapsed: visit.previous?.collapsed ?? true, seenIds: visit.ids });
     }
   }, [visit, preview]);
 
@@ -41,15 +41,20 @@ function NoticeCard({ notices, colors, preview, previewFocusId }: NoticeProps) {
     setCollapsed(!collapsed);
   }
 
-  if (collapsed) return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`공지 ${notices.length}개 펼치기`}
-      aria-expanded={false} onPress={toggle} hitSlop={4}
-      style={[chatSurfaces.notice, styles.summary, surface]}>
-      <NoticeIcon color={colors.icon} />
-      <Text style={[TYPE.notice, { color: colors.text }]}>공지 {notices.length}개</Text>
-      <Ionicons name="chevron-down" size={14} color={colors.text} />
-    </Pressable>
-  );
+  // 접힌 줄: 가리키는 공지의 첫 줄만 — 대화를 덜 가린다 (운영자 화면 검토 2026-12-06)
+  if (collapsed) {
+    const lead = notices[Math.min(visit.initialPage, notices.length - 1)];
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={`공지 ${notices.length}개 펼치기. ${lead.message}`}
+        aria-expanded={false} onPress={toggle} hitSlop={4}
+        style={[chatSurfaces.notice, styles.summary, surface]}>
+        <NoticeIcon color={colors.icon} />
+        <Text numberOfLines={1} style={[TYPE.notice, styles.summaryText, { color: colors.text }]}>{lead.message}</Text>
+        {notices.length > 1 && <Text style={[TYPE.notice, { color: colors.text }]}>{notices.length}개</Text>}
+        <Ionicons name="chevron-down" size={14} color={colors.text} />
+      </Pressable>
+    );
+  }
   return (
     <View style={[chatSurfaces.notice, styles.bar, notices.length > 1 && styles.pagedBar, surface]}>
       {notices.length === 1
@@ -161,7 +166,8 @@ const styles = StyleSheet.create({
   pagedBar: { paddingBottom: 0 },
   noticeRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.s, paddingRight: 28 },
   fold: { position: 'absolute', right: 0, top: 0, width: 44, height: 38, alignItems: 'center', justifyContent: 'center' },
-  summary: { alignSelf: 'flex-start', minHeight: 34, paddingHorizontal: SPACE.m, flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
+  summary: { minHeight: 40, paddingHorizontal: SPACE.l, flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
+  summaryText: { flex: 1, minWidth: 0 },
   icon: { minHeight: TYPE.notice.lineHeight, justifyContent: 'center' },
   textColumn: { flex: 1, minWidth: 0 },
   measureText: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0, pointerEvents: 'none' },

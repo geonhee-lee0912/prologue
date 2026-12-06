@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import {
   CONDITION_KINDS, CONDITIONS, FILTER_DISCLOSURE_NOTE, filterLevels, verifiedMonth, type ConditionKind,
 } from '@prologue/shared';
 import { Text } from '../../components/AppText';
 import { SettingsPage } from '../../components/SettingsList';
 import { ShopCheckout } from '../../components/ShopCheckout';
-import { Button } from '../../components/ui';
+import { Button, Toggle } from '../../components/ui';
 import { checkStart } from '../../domain/conditions';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
@@ -124,7 +124,7 @@ function Disclose({ kind }: { kind: ConditionKind }) {
     <Text style={[styles.copy, styles.flex]}>{verified
       ? record?.visible ? '소개 편지에 단계와 인증한 달이 담겨요.' : '편지에 담지 않아요. 갈피만 알아요.'
       : '인증하면 편지에 담을지 고를 수 있어요.'}</Text>
-    <Switch accessibilityLabel={`${CONDITIONS[kind].label} 소개 편지에 담기`} disabled={!verified} value={!!record?.visible}
+    <Toggle accessibilityLabel={`${CONDITIONS[kind].label} 소개 편지에 담기`} disabled={!verified} value={!!record?.visible}
       onValueChange={value => set(kind, value)} trackColor={{ true: COLORS.mark, false: COLORS.line }} />
   </View>;
 }

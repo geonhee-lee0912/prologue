@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Toggle } from './ui';
 import type { GalpiMessage } from '../domain/types';
 import { findNewsQuestion } from '../mock/news-questions';
 import { MAX_QUESTION_REPLY, useAppStore } from '../state/app-store';
@@ -73,7 +74,7 @@ export function NewsQuestionCard({ message, style }: { message: Extract<GalpiMes
     {message.askConsent && message.answer && <View style={[styles.consent, { backgroundColor: t.fill }]}>
       <View style={styles.switchRow}>
         <Text style={[TYPE.label, styles.flex, { color: t.ink }]}>소식 답도 갈피가 읽기</Text>
-        <Switch accessibilityLabel="소식 답도 갈피가 읽기" value={galpiReads}
+        <Toggle accessibilityLabel="소식 답도 갈피가 읽기" value={galpiReads}
           onValueChange={value => setSetting('newsToGalpi', value)} trackColor={{ true: t.mark, false: t.line }} />
       </View>
       <Text style={[TYPE.supporting, { color: t.sub }]}>소식에 직접 쓴 답도 제가 읽고 다음 소개에 참고해요. 원하지 않으면 끄세요. 설정에서 언제든 바꿀 수 있어요.</Text>
