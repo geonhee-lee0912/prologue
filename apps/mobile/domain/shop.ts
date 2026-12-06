@@ -65,11 +65,9 @@ export function advanceMockMembership(shop: ShopLedger, now: Date): ShopLedger |
   const sub = shop.membership;
   if (!sub || sub.grace || +paidUntil(sub) > +now) return null;
   if (!sub.renews) return { ...shop, membership: null };
-  // 앱을 오래 비운 경우도 지금 속한 결제 주기로 바로 맞춘다.
-  const start = new Date(sub.startedAt);
-  const elapsed = (now.getFullYear() - start.getFullYear()) * 12 + now.getMonth() - start.getMonth();
-  let period = Math.floor(elapsed / sub.months);
-  if (+billingDate(start, period * sub.months) > +now) period -= 1;
+  // 앱을 오래 비운 경우도 지금 속한 결제 주기로 바로 맞춘다. 기다림 보상으로 밀린 결제일을 따라 한 주기씩 넘긴다
+  let period = sub.period + 1;
+  while (+paidUntil({ ...sub, period }) <= +now) period += 1;
   return { ...shop, membership: { ...sub, period } };
 }
 

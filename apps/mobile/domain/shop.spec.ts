@@ -38,6 +38,14 @@ describe('모의 결제와 지급', () => {
     expect(paidUntil(renewed.membership!)).toEqual(billingDate(jan, 2));
     expect(advanceMockMembership(renewed, billingDate(jan, 1))).toBeNull();
   });
+  it('기다림 보상으로 밀린 결제일에 갱신해도 결제 주기를 건너뛰지 않는다 (Codex 리뷰)', () => {
+    const { shop } = subscribe();
+    const rewards = [0, 0, 1, 1, 2].map((period, i) => ({ at: billingDate(jan, i).toISOString(), period }));
+    const sub = { ...shop.membership!, renews: true, period: 2, waitRewards: rewards };
+    const renewed = advanceMockMembership({ ...shop, membership: sub }, paidUntil(sub))!;
+    expect(renewed.membership!.period).toBe(3);
+    expect(+paidUntil(renewed.membership!) - +paidUntil(sub)).toBe(+billingDate(jan, 4) - +billingDate(jan, 3));
+  });
   it('3개월 구독은 세 달 단위로 기한을 잡는다', () => {
     const { shop } = subscribe('membership3');
     expect(shop.membership!.months).toBe(3);
