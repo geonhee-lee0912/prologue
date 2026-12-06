@@ -41,7 +41,6 @@ export function ProfilePhotos({ photos, onChange }: {
   }
   return <View style={s.block}>
     <ProfilePhotoGrid photos={photos} onChange={onChange} onEdit={setEditing} onAdd={() => pick()} />
-    {photos.length >= 2 && <Text style={s.hint}>끌어서 순서 변경</Text>}
     {photos.length > profilePhotoLimit && <View>
       <Text style={s.hint}>기존 사진 중 프로필에 남길 {profilePhotoLimit}장을 골라 주세요.</Text>
       {photos.slice(profilePhotoLimit).map((uri, i) => <Pressable key={uri} accessibilityRole="button"
