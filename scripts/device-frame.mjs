@@ -149,6 +149,22 @@ const server = http.createServer((req, res) => {
   const requestUrl = new URL(req.url, 'http://localhost');
   const path = requestUrl.pathname;
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  // 가입 화면 검토 — 서비스 소개부터 기본 프로필까지 한 줄로 (본인인증 안내는 약관 동의에서 이어지는 창이라 따로 없다)
+  const signupScreens = {
+    '/signup/intro': '/a02-intro',
+    '/signup/start': '/a03-login?mode=signup',
+    '/signup/consent': '/a03-login?mode=signup&step=consent',
+    '/signup/document': '/signup-documents/sensitive',
+    '/signup/profile': '/me/write-profile',
+    '/signup/login': '/a03-login?mode=login',
+  };
+  if (path === '/signup-review') {
+    return res.end(compareFrames('가입 화면 2차 검토', [
+      ['서비스 소개', '/signup/intro'], ['시작하기', '/signup/start'], ['약관 동의', '/signup/consent'],
+      ['약관 상세', '/signup/document'], ['기본 프로필', '/signup/profile'], ['로그인', '/signup/login'],
+    ], true, true));
+  }
+  if (signupScreens[path]) return res.end(frame(new URL(signupScreens[path], APP_URL).href));
   if (path === '/profile/photo-preview') {
     return res.end(frame(new URL('/me/write-profile?mode=edit&preview=profile-photos', APP_URL).href));
   }
