@@ -215,6 +215,8 @@ export interface Keepsake {
 export interface MyProfile {
   selfIntroduction?: string;
   age: number;
+  /** 본인인증에서 받은 성별. 아직 모르면 비워 둔다 */
+  gender?: 'male' | 'female';
   area: string;
   practical: string[];
   badges: string[];

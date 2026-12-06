@@ -50,6 +50,7 @@ export default function WriteProfileScreen() {
   const saveExistingReligion = useAppStore(s => s.saveReligionChoice);
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
+  const gender = useAppStore(s => s.me.gender);
   const [p, setProfile] = useState<SignupProfile>(() => editableProfile(saved));
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activityDrafts, setActivityDrafts] = useState<Record<string, string>>({});
@@ -89,7 +90,7 @@ export default function WriteProfileScreen() {
         right={p.photos[0] ? <Pressable accessibilityRole="button" accessibilityLabel="상대에게 보이는 모습 미리보기"
           onPress={() => setPreviewOpen(true)} style={s.headerAction}><Text style={s.headerActionText}>미리보기</Text></Pressable> : undefined} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos}
+        <IntroductionPaper photoTitle="내 사진" age={age} gender={gender} photo={<ProfilePhotos photos={p.photos}
           onChange={photos => update({ photos })} />}>
           {!isSignup && <View style={s.introSection}>
             <Field title="소개용 이름">
