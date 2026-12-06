@@ -85,7 +85,7 @@ export default function WriteProfileScreen() {
   }
   return <Screen edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
+      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup&step=consent')} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
         <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos}
           onChange={photos => update({ photos })} onPreview={() => setPreviewOpen(true)} />}>

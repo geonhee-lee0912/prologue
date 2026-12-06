@@ -11,7 +11,7 @@ export default function SignupDocumentScreen() {
   const { document } = useLocalSearchParams<{ document: string }>();
   const checked = useAppStore(s => s.signupChecked);
   const setChecked = useAppStore(s => s.setSignupChecked);
-  const consentPage = { pathname: '/a03-login', params: { mode: 'signup' } } as const;
+  const consentPage = { pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } } as const;
   if (document !== 'terms' && document !== 'privacy' && document !== 'sensitive' && document !== 'advertising') return <Redirect href={consentPage} />;
   const goBack = () => router.canGoBack() ? router.back() : router.replace(consentPage);
   const { title, summary } = signupDocuments[document];
