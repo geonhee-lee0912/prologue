@@ -15,16 +15,25 @@ const DAY = 86_400_000;
 export const POLITE_END_NOTE = '이번 대화는 여기서 마무리하고 싶다는 말을 갈피에게 전해 왔어요. 누구의 잘못도 아니에요. 다음 소개는 갈피가 이어서 찾을게요.';
 export const politeEndNoteFrom = (name: string) => `${name} 님이 ${POLITE_END_NOTE}`;
 
+/** 대화의 마지막 차례. 약속 제안도 답이다 — 상대가 약속으로 답했으면 기다리는 쪽은 상대다 */
+const lastTurn = (room: Connection) => room.messages.filter(m => m.from !== 'system').at(-1);
+
+/** 내 마지막 말 뒤로 지난 날수. 마지막 차례가 내 말이 아니면 null */
+export function daysSinceMyLastTurn(room: Connection, now: Date): number | null {
+  const last = lastTurn(room);
+  return last?.from === 'me' ? Math.floor((+now - Date.parse(last.at)) / DAY) : null;
+}
+
 /** 남겨진 나에게 "끝났는지 알려 주기"를 보일 때인가 — 내가 마지막으로 보낸 말 뒤로 정해진 날수 동안 답이 없을 때 */
 export function fadeCheckDue(room: Connection, now: Date): boolean {
   if (room.ended || connectionTicketOutcome(room, now).stage !== 'established') return false;
-  const last = room.messages.filter(m => m.from !== 'system' && !m.meetingProposal).at(-1);
+  const last = lastTurn(room);
   if (!last || last.from !== 'me' || room.fadeCheckDismissedFor === last.id) return false;
   return +now - Date.parse(last.at) >= POLICY.conduct.fadeNoticeDays * DAY;
 }
 
 /** "더 기다릴게요" — 내가 새로 말하고 다시 답이 없을 때까지 묻지 않는다 */
 export function dismissFadeCheck(room: Connection): Connection {
-  const last = room.messages.filter(m => m.from !== 'system' && !m.meetingProposal).at(-1);
+  const last = lastTurn(room);
   return last ? { ...room, fadeCheckDismissedFor: last.id } : room;
 }

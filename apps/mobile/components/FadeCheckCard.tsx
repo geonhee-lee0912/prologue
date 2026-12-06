@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { fadeCheckDue } from '../domain/conversation-end';
+import { daysSinceMyLastTurn, fadeCheckDue } from '../domain/conversation-end';
 import type { Connection } from '../domain/types';
 import { useAppStore } from '../state/app-store';
 import { useTheme } from '../theme/use-theme';
@@ -15,11 +15,13 @@ export function FadeCheckCard({ room }: { room: Connection }) {
   const t = useTheme();
   const report = useAppStore(s => s.reportFadedConversation);
   const wait = useAppStore(s => s.keepWaitingForReply);
-  if (!fadeCheckDue(room, new Date())) return null;
+  const now = new Date();
+  if (!fadeCheckDue(room, now)) return null;
+  const days = daysSinceMyLastTurn(room, now);
   return <View style={[styles.card, { backgroundColor: t.bg, borderColor: t.line }]}>
     <Text accessibilityRole="header" style={[TYPE.action, { color: t.ink }]}>대화가 끝난 것 같나요?</Text>
     <Text style={[TYPE.supporting, { color: t.sub }]}>
-      {room.name} 님의 답이 이틀째 없어요. 끝난 것 같으면 알려 주세요. 이 대화를 정리하고 다음 소개로 넘어가요. 알려 준 내용은 {room.name} 님에게 보이지 않아요.
+      {room.name} 님의 답이 {days}일째 없어요. 끝난 것 같으면 알려 주세요. 이 대화를 정리하고 다음 소개로 넘어가요. 알려 준 내용은 {room.name} 님에게 보이지 않아요.
     </Text>
     <View style={styles.row}>
       <Button variant="secondary" label="더 기다릴게요" onPress={() => wait(room.id)} />

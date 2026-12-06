@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dismissFadeCheck, fadeCheckDue } from './conversation-end';
+import { daysSinceMyLastTurn, dismissFadeCheck, fadeCheckDue } from './conversation-end';
 import { endConnection } from './actions';
 import { emptyState } from './fixtures';
 import { lapsedByMeTimes } from './ticket-wallet';
@@ -24,6 +24,18 @@ describe('대화 성립 뒤 말없이 사라짐 — 끝났는지 알려 주기 (
 
   it('마지막 말이 상대 것이면(내가 답할 차례) 묻지 않는다 — 사라진 쪽에는 아무것도 보이지 않는다', () => {
     expect(fadeCheckDue(room(established), at(10))).toBe(false);
+  });
+
+  it('상대가 약속 제안으로 답했으면 묻지 않는다 — 약속 제안도 답이다', () => {
+    const proposal = { ...msg('p', 'them', 1.1), meetingProposal: {} } as PersonMessage;
+    expect(fadeCheckDue(room([...established, msg('c', 'me', 1), proposal]), at(5))).toBe(false);
+  });
+
+  it('카드에 보이는 날수는 내 마지막 말 뒤로 지난 날이다', () => {
+    const r = room([...established, msg('c', 'me', 1)]);
+    expect(daysSinceMyLastTurn(r, at(3))).toBe(2);
+    expect(daysSinceMyLastTurn(r, at(6.5))).toBe(5);
+    expect(daysSinceMyLastTurn(room(established), at(6))).toBeNull();
   });
 
   it('대화가 성립하기 전에는 첫 답장 기한이 판정하므로 묻지 않는다', () => {
