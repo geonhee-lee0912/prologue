@@ -57,6 +57,7 @@ function Verify({ kind }: { kind: ConditionKind }) {
   const record = useAppStore(s => s.conditions[kind]);
   const how = useAppStore(s => checkStart(s.conditions, s.shopLedger, kind, new Date()));
   const start = useAppStore(s => s.startConditionCheck);
+  const inTrial = useAppStore(s => s.galpiChatAccess === 'trial' && s.trialEndsAt !== null);
   const finish = useAppStore(s => s.finishMockConditionCheck);
   const [open, setOpen] = useState(false);
   const levels = CONDITIONS[kind].levels;
@@ -81,7 +82,7 @@ function Verify({ kind }: { kind: ConditionKind }) {
       <Text style={styles.copy}>{FILTER_DISCLOSURE_NOTE}</Text>
       <Text style={styles.copy}>{how === 'membership' ? '멤버십에 포함돼 있어 따로 내지 않아요.'
         : how === 'fee' ? '결제해 둔 인증 1건을 써요. 확인을 시작하면 환불할 수 없어요.'
-        : '멤버십이 아니면 확인에 드는 실제 비용을 건마다 내요.'}</Text>
+        : '멤버십이 아니면 확인에 드는 실제 비용을 건마다 내요.'}{how === 'needsFee' && inTrial ? ' 무료 체험에는 포함되지 않아요.' : ''}</Text>
       {how === 'needsFee' ? <>
         <ShopCheckout product="conditionCheck" onReturn={() => undefined} />
         <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={styles.link}>

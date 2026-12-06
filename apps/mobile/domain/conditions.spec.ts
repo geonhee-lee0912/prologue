@@ -22,6 +22,18 @@ describe('조건 인증 (컨셉 v2 5.6·6장)', () => {
     expect(checkStart({}, member, 'income', new Date('2027-02-01T00:00:00+09:00'))).toBe('needsFee');
   });
 
+  it('무료 체험 중이어도 멤버십이 없으면 실비를 낸다 (운영자 결정 12-06)', async () => {
+    const { vi } = await import('vitest');
+    vi.doMock('react-native', () => ({ Platform: { OS: 'ios' } }));
+    vi.doMock('expo-secure-store', () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
+    const { useAppStore } = await import('../state/app-store');
+    const store = useAppStore.getState;
+    store().loadScenario('letterOne');
+    expect(store().startTrial()).toBe(true);
+    expect(store().startConditionCheck('income')).toBe(false);
+    expect(checkStart(store().conditions, store().shopLedger, 'income', new Date())).toBe('needsFee');
+  });
+
   it('확인 중에는 다시 시작하지 않는다', () => {
     const started = startCheck({}, member, 'education', now)!;
     expect(checkStart(started.conditions, member, 'education', now)).toBe('busy');

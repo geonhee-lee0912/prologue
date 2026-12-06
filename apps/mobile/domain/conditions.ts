@@ -16,7 +16,7 @@ export interface ConditionRecord {
 }
 export type MyConditions = Partial<Record<ConditionKind, ConditionRecord>>;
 
-/** 조건 인증이 포함된 멤버십인가 — 체험·유예 중은 아니다 */
+/** 조건 인증이 포함된 멤버십인가 — 무료 체험(운영자 결정 12-06)과 유예 중은 포함하지 않는다 */
 export const membershipCovers = (shop: ShopLedger, now: Date) =>
   !!shop.membership && !shop.membership.grace && +paidUntil(shop.membership) > +now;
 
