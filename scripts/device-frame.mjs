@@ -165,6 +165,38 @@ const server = http.createServer((req, res) => {
     ], true, true));
   }
   if (signupScreens[path]) return res.end(frame(new URL(signupScreens[path], APP_URL).href));
+  // 앱 전체 검토 — 영역마다 한 페이지. /app/<경로>?<쿼리> 는 그 화면 하나를 프레임에 띄운다
+  if (path.startsWith('/app/')) return res.end(frame(new URL(path.slice(4) + requestUrl.search, APP_URL).href));
+  const home = '?preview=home-after-greeting';
+  const reviewAreas = {
+    home: ['홈·갈피·탭', [
+      ['홈', '/app/friends' + home], ['갈피 대화', '/app/galpi/chat' + home], ['갈피의 방', '/app/galpi/room' + home],
+      ['지난 대화', '/app/chats' + home + '&section=past'], ['이야기 탭', '/app/story' + home],
+      ['설정 탭', '/app/settings' + home],
+    ]],
+    letter: ['소개 편지', [
+      ['대화 속 편지', '/app/galpi/chat?preview=chat-letter'], ['편지 열기', '/app/letter/L-one?preview=chat-letter'],
+      ['공개 대기', '/galpi-chat/letter/sharing-waiting'], ['프로필 공개', '/galpi-chat/letter/profile-open'],
+      ['연결된 홈', '/galpi-chat/letter/connected-home'], ['상대 대기', '/galpi-chat/letter/mutual-waiting'],
+    ]],
+    people: ['사람과의 대화·약속', [
+      ['첫 장', '/first-page/jieun'], ['첫 답장', '/first-reply/chat'], ['약속 받음', '/app/chat/preview-connection-1?preview=meeting-received'],
+      ['장소 추천', '/app/chat/preview-connection-1?preview=venue-recommendations'], ['대화 끝내기', '/connection/end-early'],
+    ]],
+    me: ['내 정보·설정', [
+      ['내 프로필', '/app/me/profile' + home], ['소개 설정', '/me/introduction-settings'], ['알림', '/me/notifications'],
+      ['조건 정보', '/app/me/conditions' + home], ['인증', '/app/my/j03-verifications' + home], ['도움말', '/my/help'],
+      ['안전', '/app/my/safety' + home], ['탈퇴', '/app/my/j07-withdraw' + home],
+    ]],
+    shop: ['멤버십·결제', [
+      ['상점', '/app/shop' + home], ['멤버십', '/app/shop/membership' + home], ['지갑', '/shop/wallet'],
+      ['연결권', '/app/shop/connection-ticket' + home], ['결제 대기', '/shop/payment-pending'], ['갱신 유예', '/shop/renewal-grace'],
+    ]],
+  };
+  if (path.startsWith('/review/') && reviewAreas[path.slice(8)]) {
+    const [title, items] = reviewAreas[path.slice(8)];
+    return res.end(compareFrames(title + ' 검토', items, true, true));
+  }
   if (path === '/profile/photo-preview') {
     return res.end(frame(new URL('/me/write-profile?mode=edit&preview=profile-photos', APP_URL).href));
   }
