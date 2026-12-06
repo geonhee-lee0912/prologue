@@ -16,6 +16,7 @@ import { FirstIntroReadyCard } from './FirstIntroReadyCard';
 import { SubscriptionOfferCard } from './SubscriptionOfferCard';
 import { WaitingNoteCard } from './WaitingNoteCard';
 import { PassHelpCard } from './PassHelpCard';
+import { NewsQuestionCard } from './NewsQuestionCard';
 import { ChatDateChip, chatBubbleShape, chatSurfaces } from './ChatRoomLayout';
 import { FirstLetterCard, type LetterConcept } from './FirstLetterCard';
 
@@ -134,6 +135,9 @@ export function GalpiMessageView({
     }
     case 'passHelp':
       content = bubbleLine(<PassHelpCard message={message} style={cardSurface} />);
+      break;
+    case 'newsQuestion':
+      content = bubbleLine(<NewsQuestionCard message={message} style={cardSurface} />);
       break;
     case 'waitingNote':
       content = bubbleLine(<WaitingNoteCard message={message} style={cardSurface} />);

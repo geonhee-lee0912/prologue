@@ -8,3 +8,4 @@ export * from './copy';
 export * from './consents';
 export * from './connection-ticket';
 export * from './venue-feedback';
+export * from './news-reactions';

@@ -2,11 +2,57 @@ import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
-import { exampleComments, type newsQuestions } from '../mock/news-questions';
+import { NEWS_REACTION_KEYS, NEWS_REACTIONS, reactionTally, type NewsReaction } from '@prologue/shared';
+import { exampleComments, type AnonymousGender, type newsQuestions } from '../mock/news-questions';
 import { MAX_QUESTION_REPLY, useAppStore } from '../state/app-store';
 import { SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text, TextInput } from './AppText';
+
+const GENDER_LABEL: Record<AnonymousGender, string> = { female: '여성', male: '남성' };
+/** 남의 익명 글 머리 — 성별만 보이고 연령대는 두지 않는다 (컨셉 v2 7장) */
+const anonymousByline = (gender: AnonymousGender) => `익명 · ${GENDER_LABEL[gender]}`;
+const NO_REACTIONS: NewsReaction[] = [];
+
+/** 달린 반응만 많은 순으로 칩으로 보이고, ＋를 누르면 고르는 판이 열린다. 한 사람이 여러 개 달 수 있다 */
+function ReactionBar({ questionId, answerKey, others }: {
+  questionId: string; answerKey: string; others: Partial<Record<NewsReaction, number>>;
+}) {
+  const t = useTheme();
+  const [picking, setPicking] = useState(false);
+  const mine = useAppStore(s => s.questionActivity[questionId]?.reactions[answerKey] ?? NO_REACTIONS);
+  const toggle = useAppStore(s => s.toggleQuestionReaction);
+  const tally = reactionTally(others, mine);
+  return <View style={styles.reactions}>
+    <View style={styles.chips}>
+      {tally.map(({ key, count, mine: chosen }) => <Pressable key={key} accessibilityRole="button"
+        accessibilityState={{ selected: chosen }}
+        accessibilityLabel={`${NEWS_REACTIONS[key].label} ${count}개${chosen ? ', 내가 남긴 반응' : ''}`}
+        onPress={() => toggle(questionId, answerKey, key)}
+        style={[styles.chip, { backgroundColor: t.fill, borderColor: chosen ? t.mark : t.fill }]}>
+        <Text style={TYPE.supporting}>{NEWS_REACTIONS[key].emoji}</Text>
+        <Text style={[TYPE.supporting, { color: chosen ? t.mark : t.sub }]}>{count}</Text>
+      </Pressable>)}
+      <Pressable accessibilityRole="button" accessibilityLabel={picking ? '반응 고르기 닫기' : '반응 남기기'}
+        accessibilityState={{ expanded: picking }} onPress={() => setPicking(!picking)}
+        style={[styles.chip, { borderColor: t.line }]}>
+        <Ionicons name={picking ? 'close' : 'happy-outline'} size={16} color={t.sub} />
+        {!picking && <Ionicons name="add" size={12} color={t.sub} />}
+      </Pressable>
+    </View>
+    {picking && <View style={[styles.picker, { backgroundColor: t.fill }]}>
+      {NEWS_REACTION_KEYS.map(key => {
+        const chosen = mine.includes(key);
+        return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: chosen }}
+          accessibilityLabel={NEWS_REACTIONS[key].label + (chosen ? ' 취소' : '')}
+          onPress={() => { toggle(questionId, answerKey, key); setPicking(false); }}
+          style={[styles.pick, chosen && { backgroundColor: t.bg, borderColor: t.mark }]}>
+          <Text style={styles.pickEmoji}>{NEWS_REACTIONS[key].emoji}</Text>
+        </Pressable>;
+      })}
+    </View>}
+  </View>;
+}
 
 function ReportMenu({ kind, onReport }: { kind: '답변' | '댓글'; onReport: () => void }) {
   const [open, setOpen] = useState(false);
@@ -94,8 +140,8 @@ function AnswerDiscussion({ questionId, answerKey, initiallyOpen, children }: {
     Keyboard.dismiss();
   }
   return <View>
-    <View style={styles.controls}>
-      {children}
+    <View style={[styles.controls, styles.top]}>
+      <View style={styles.flex}>{children}</View>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
         style={[styles.action, styles.like]} onPress={() => setOpen(!open)}>
         <Ionicons name="chatbubble-outline" size={16} color={t.sub} />
@@ -105,7 +151,7 @@ function AnswerDiscussion({ questionId, answerKey, initiallyOpen, children }: {
     {open && <View style={[styles.discussion, { borderColor: t.line }]}>
       {others.map(comment => <View key={comment.key}>
         <View style={styles.byline}>
-          <Text style={[TYPE.supporting, { color: t.sub }]}>익명</Text>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>{anonymousByline(comment.gender)}</Text>
           <ReportMenu kind="댓글" onReport={() => router.push({ pathname: '/report', params: {
             question: questionId, answer: answerKey, comment: comment.key,
           } })} />
@@ -134,7 +180,7 @@ export function QuestionThread({ question, openAnswer }: { question: (typeof new
   const activity = useAppStore(s => s.questionActivity[question.id]);
   const save = useAppStore(s => s.saveQuestionAnswer);
   const remove = useAppStore(s => s.deleteQuestionAnswer);
-  const toggle = useAppStore(s => s.toggleQuestionLike);
+  const galpiReads = useAppStore(s => s.settings.newsToGalpi !== false);
   const [draft, setDraft] = useState('');
   const canPost = !!draft.trim();
 
@@ -145,7 +191,7 @@ export function QuestionThread({ question, openAnswer }: { question: (typeof new
     Keyboard.dismiss();
   }
 
-  const composer = <View style={[styles.compose, { backgroundColor: t.fill }]}>
+  const composer = <View style={styles.composeBlock}><View style={[styles.compose, { backgroundColor: t.fill }]}>
     <TextInput accessibilityLabel="익명으로 공개할 한 줄 답변"
       placeholder="익명으로 한 줄 남기기"
       placeholderTextColor={t.sub} style={[styles.input, { color: t.ink }]} value={draft} onChangeText={setDraft}
@@ -153,6 +199,13 @@ export function QuestionThread({ question, openAnswer }: { question: (typeof new
     <Pressable accessibilityRole="button" accessibilityLabel="익명으로 게시" disabled={!canPost}
       accessibilityState={{ disabled: !canPost }} onPress={submit} style={styles.action}>
       <Text style={[TYPE.action, { color: canPost ? t.mark : t.sub }]}>게시</Text>
+    </Pressable>
+  </View>
+    {/* 소식에 쓴 답을 갈피도 읽는지 글을 올리는 자리에서 알린다 (컨셉 v2 7장) */}
+    <Pressable accessibilityRole="button" accessibilityLabel={galpiReads ? '갈피도 읽어요. 설정에서 바꾸기' : '갈피는 읽지 않아요. 설정에서 바꾸기'}
+      onPress={() => router.push('/settings')} style={styles.readNote}>
+      <Ionicons name={galpiReads ? 'eye-outline' : 'eye-off-outline'} size={14} color={t.sub} />
+      <Text style={[TYPE.caption, { color: t.sub }]}>{galpiReads ? '갈피도 읽어요 · 성별만 보이는 익명' : '갈피는 읽지 않아요 · 성별만 보이는 익명'}</Text>
     </Pressable>
   </View>;
 
@@ -163,28 +216,22 @@ export function QuestionThread({ question, openAnswer }: { question: (typeof new
     {activity?.answer && <View style={[styles.row, { borderTopColor: t.line }]}>
       <OwnPost kind="답변" text={activity.answer} onSave={text => save(question.id, text, 'edit')}
         onDelete={() => remove(question.id)}>
-        <AnswerDiscussion questionId={question.id} answerKey="mine" />
+        <AnswerDiscussion questionId={question.id} answerKey="mine">
+          <ReactionBar questionId={question.id} answerKey="mine" others={{}} />
+        </AnswerDiscussion>
       </OwnPost>
     </View>}
-    {question.replies.map((reply, index) => {
-      const liked = activity?.likes.includes(reply.key) ?? false;
-      const color = liked ? t.mark : t.sub;
-      const count = reply.likes + Number(liked);
+    {question.replies.map(reply => {
       return <View key={reply.key} style={[styles.row, { borderTopColor: t.line }]}>
         <View style={styles.byline}>
-          <Text style={[TYPE.action, { color: t.sub }]}>익명</Text>
+          <Text style={[TYPE.action, { color: t.sub }]}>{anonymousByline(reply.gender)}</Text>
           <ReportMenu kind="답변" onReport={() => router.push({ pathname: '/report', params: {
             question: question.id, answer: reply.key,
           } })} />
         </View>
         <Text style={[TYPE.body, { color: t.ink }]}>{reply.text}</Text>
         <AnswerDiscussion questionId={question.id} answerKey={reply.key} initiallyOpen={openAnswer === reply.key}>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: liked }}
-            accessibilityLabel={`${index + 1}번째 답변 좋아요${liked ? ' 취소' : ''}, ${count}개`}
-            onPress={() => toggle(question.id, reply.key)} style={[styles.action, styles.like]}>
-            <Ionicons name={liked ? 'heart' : 'heart-outline'} size={18} color={color} />
-            <Text style={[TYPE.supporting, { color }]}>{count}</Text>
-          </Pressable>
+          <ReactionBar questionId={question.id} answerKey={reply.key} others={reply.reactions} />
         </AnswerDiscussion>
       </View>;
     })}
@@ -206,4 +253,14 @@ const styles = StyleSheet.create({
   row: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: SPACE.s, paddingBottom: SPACE.l, gap: SPACE.xs },
   byline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   like: { flexDirection: 'row', gap: SPACE.xs },
+  top: { alignItems: 'flex-start' },
+  composeBlock: { gap: SPACE.xs },
+  readNote: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minHeight: 32, paddingHorizontal: SPACE.xs },
+  flex: { flex: 1, minWidth: 0 },
+  reactions: { gap: SPACE.s, paddingTop: SPACE.xs },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs },
+  chip: { minHeight: 36, minWidth: 44, paddingHorizontal: SPACE.s, borderRadius: 18, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  picker: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: 12, padding: SPACE.xs },
+  pick: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: 'transparent' },
+  pickEmoji: { fontSize: 22, lineHeight: 28 },
 });

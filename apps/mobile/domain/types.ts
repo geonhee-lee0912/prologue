@@ -120,6 +120,11 @@ export type GalpiMessage =
   /** 편지 없이 오래 기다렸을 때 갈피가 사실을 알린다. 구독자는 기다림 보상으로 늘어난 기간을 함께 (컨셉 v2 3.5) */
   /** 연속으로 넘겨졌을 때 갈피가 먼저 묻는 도움. 아니라고 하면 멈춘다 (컨셉 v2 3.5·3.6) */
   | { id: string; kind: 'passHelp'; from: 'galpi'; at: string; answer?: 'yes' | 'no' }
+  /**
+   * 갈피가 대화에서 소식 질문 하나를 묻는다. 답한 뒤 소식에도 익명으로 올릴지 묻고,
+   * 처음 묻는 자리(askConsent)에서는 "소식에 쓴 답도 갈피가 읽는다"를 알리고 끌 수 있게 한다 (컨셉 v2 7장)
+   */
+  | { id: string; kind: 'newsQuestion'; from: 'galpi'; at: string; questionId: string; askConsent?: boolean; answer?: string; share?: 'posted' | 'kept' }
   | { id: string; kind: 'waitingNote'; from: 'galpi'; at: string; rewardUntil?: string }
   | { id: string; kind: 'subscriptionOffer'; from: 'galpi'; offer: 'trial' | 'continue'; at: string; answer?: 'accepted' | 'later' | 'mute' };
 
@@ -257,7 +262,8 @@ export interface AppState {
   archiveCount: number;
   me: MyProfile;
   /** leadWithStory: 상대에게 가는 편지에서 맞는 이유와 이야기를 사진보다 앞에 둔다 — 본인이 켜는 설정 (컨셉 v2 3.5, 운영자 결정 12-05) */
-  settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean };
+  /** newsToGalpi: 소식에 쓴 답을 갈피도 읽는지. 정하지 않았으면 켬 (컨셉 v2 7장) */
+  settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean; newsToGalpi?: boolean };
   /** 스스로 소개를 멈춘 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
   letterPauses: { from: string; to?: string }[];
   /** 출시 전 모이는 기간 — progress는 운영자가 넣는 진행률(%), openedAt이 null이면 아직 소개가 열리지 않았다 (컨셉 v2 8장) */

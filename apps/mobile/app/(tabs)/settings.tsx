@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { DevPanel } from '../../components/DevPanel';
 import { Photo } from '../../components/Photo';
-import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
+import { PreferenceRow, SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { Text } from '../../components/AppText';
 import { noShowStatus } from '../../domain/no-show';
 import { useAppStore } from '../../state/app-store';
@@ -17,6 +17,8 @@ export default function SettingsTab() {
   const paused = useAppStore(s => s.settings.pauseLetters);
   const noShow = useAppStore(s => noShowStatus(s, new Date()).kind);
   const member = useAppStore(s => s.galpiChatAccess === 'member');
+  const newsToGalpi = useAppStore(s => s.settings.newsToGalpi !== false);
+  const setSetting = useAppStore(s => s.setSetting);
   const [showScenarios, setShowScenarios] = useState(false);
   return <SettingsPage title="설정" back={() => router.canGoBack() ? router.back() : router.replace('/friends')}>
     <Pressable accessibilityRole="button" accessibilityLabel="내 프로필 보기" style={styles.profile}
@@ -33,6 +35,10 @@ export default function SettingsTab() {
       <SettingsRow icon="mail-outline" label="내 편지 미리보기" onPress={() => router.push('/me/letter-preview')} />
       <SettingsRow icon="location-outline" label="내 장소 후기" onPress={() => router.push('/me/venue-reviews')} />
       <SettingsRow icon="sparkles-outline" label="가벼운 소개" onPress={() => router.push('/light-intro')} />
+    </SettingsGroup>
+    <SettingsGroup title="소식">
+      <PreferenceRow title="소식에 쓴 답을 갈피도 읽어요" value={newsToGalpi} onChange={value => setSetting('newsToGalpi', value)}
+        hint="갈피가 나를 더 알게 돼 다음 소개에 참고해요. 끄면 그때부터 쓰는 답은 갈피가 읽지 않아요." />
     </SettingsGroup>
     <SettingsGroup title="이용권">
       <SettingsRow icon="bookmark-outline" label="내 멤버십" detail={member ? '이용 중' : undefined} onPress={() => router.push('/shop/membership')} />

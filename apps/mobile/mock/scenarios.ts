@@ -41,7 +41,8 @@ export type ScenarioKey =
   | 'noShowNotice'
   | 'longWait'
   | 'passStreak'
-  | 'gathering';
+  | 'gathering'
+  | 'newsAsk';
 
 export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   firstRun: '첫 실행',
@@ -59,6 +60,7 @@ export const SCENARIO_LABELS: Record<ScenarioKey, string> = {
   longWait: '편지 없이 12일 · 구독 중',
   passStreak: '연속 3번 넘겨짐',
   gathering: '출시 전 · 소개 열리기 전 64%',
+  newsAsk: '갈피가 소식 질문을 물음',
 };
 
 // RibhavAgrawal, Pixabay Content License. 가상 인물 사진 9389101(민준), 8983478(도윤).
@@ -392,6 +394,12 @@ export const SCENARIOS: Record<ScenarioKey, (now: Date) => AppState> = {
     return { ...base, launch: { progress: 64, openedAt: null }, lightIntros: [],
       galpiMessages: [...base.galpiMessages.filter(m => m.kind === 'text'),
         { id: 'gathering-ready', kind: 'text', from: 'galpi', text: LAUNCH_READY_NOTE, at: now.toISOString() }] };
+  },
+  // 갈피가 대화에서 소식 질문 하나를 처음 묻는 자리 — 답한 뒤 소식에도 올릴지, 소식에 쓴 답도 갈피가 읽는다는 안내 (컨셉 v2 7장)
+  newsAsk: now => {
+    const base = settled(now);
+    return { ...base, galpiMessages: [...base.galpiMessages.filter(m => m.kind === 'text'),
+      { id: 'news-ask', kind: 'newsQuestion', from: 'galpi', questionId: 'weekend-together', askConsent: true, at: now.toISOString() }] };
   },
   passStreak: now => {
     const base = settled(now);

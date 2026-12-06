@@ -25,13 +25,14 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import type { VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
 
 export const MAX_QUESTION_REPLY = 100;
 export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string };
 type QuestionActivity = {
   answer?: string;
-  likes: string[];
+  /** 답변 키별 내 반응. 한 답변에 여러 개 달 수 있다 */
+  reactions: Record<string, NewsReaction[]>;
   comments?: Record<string, { key: string; text: string }[]>;
 };
 
@@ -54,7 +55,7 @@ export interface AppStore extends AppState, ShopSlice {
   deleteQuestionAnswer: (questionId: string) => void;
   addQuestionComment: (questionId: string, answerKey: string, text: string) => void;
   changeOwnComment: (questionId: string, answerKey: string, commentKey: string, change: { text: string } | 'delete') => void;
-  toggleQuestionLike: (questionId: string, replyKey: string) => void;
+  toggleQuestionReaction: (questionId: string, replyKey: string, reaction: string) => void;
   chatConsent: boolean;
   advertisingPushConsent: boolean;
   letterAlertsEnabled: boolean;
@@ -82,6 +83,8 @@ export interface AppStore extends AppState, ShopSlice {
   /** 편지 없이 오래 기다렸으면 갈피가 알리고, 구독자에게 기다림 보상을 준다 (컨셉 v2 3.5) */
   refreshLetterWait: () => void;
   answerPassHelp: (id: string, answer: 'yes' | 'no') => void;
+  answerNewsQuestion: (id: string, text: string) => void;
+  shareNewsAnswer: (id: string, share: 'posted' | 'kept') => void;
   membershipNoticeShown: boolean;
   showMembershipNotice: () => void;
   requestNextIntroduction: () => boolean;
@@ -259,6 +262,22 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   answerPassHelp: (id, answer) => set(s => ({ galpiMessages: s.galpiMessages.map(m =>
     m.id === id && m.kind === 'passHelp' && !m.answer ? { ...m, answer } : m) })),
+  answerNewsQuestion: (id, draft) => set(s => {
+    const answer = draft.replace(/\s+/g, ' ').trim();
+    if (!answer || answer.length > MAX_QUESTION_REPLY) return s;
+    return { galpiMessages: s.galpiMessages.map(m => m.id === id && m.kind === 'newsQuestion' && !m.answer ? { ...m, answer } : m) };
+  }),
+  // 갈피에게 한 답을 소식에도 익명으로 올린다 (컨셉 v2 7장 반대 방향). 소식에 이미 답했으면 올리지 않는다
+  shareNewsAnswer: (id, share) => set(s => {
+    const message = s.galpiMessages.find(m => m.id === id);
+    if (message?.kind !== 'newsQuestion' || !message.answer || message.share) return s;
+    const activity = s.questionActivity[message.questionId] ?? { reactions: {} };
+    if (share === 'posted' && (activity.answer || !findNewsQuestion(message.questionId))) return s;
+    return {
+      galpiMessages: s.galpiMessages.map(m => m.id === id ? { ...message, share } : m),
+      ...(share === 'posted' ? { questionActivity: { ...s.questionActivity, [message.questionId]: { ...activity, answer: message.answer } } } : {}),
+    };
+  }),
   membershipNoticeShown: false,
   showMembershipNotice: () => set({ membershipNoticeShown: true }),
   introductionRequest: null,
@@ -303,7 +322,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   saveQuestionAnswer: (questionId, text, mode) => set(s => {
     const answer = text.replace(/\s+/g, ' ').trim();
-    const activity = s.questionActivity[questionId] ?? { likes: [] };
+    const activity = s.questionActivity[questionId] ?? { reactions: {} };
     if (!findNewsQuestion(questionId) || !answer || answer.length > MAX_QUESTION_REPLY || Boolean(activity.answer) !== (mode === 'edit')) return s;
     return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, answer } } };
   }),
@@ -312,11 +331,13 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     if (!activity?.answer) return s;
     const comments = { ...activity.comments };
     delete comments.mine;
-    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, answer: undefined, comments } } };
+    const reactions = { ...activity.reactions };
+    delete reactions.mine;
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, answer: undefined, comments, reactions } } };
   }),
   addQuestionComment: (questionId, answerKey, draft) => set(s => {
     const text = draft.replace(/\s+/g, ' ').trim();
-    const activity = s.questionActivity[questionId] ?? { likes: [] };
+    const activity = s.questionActivity[questionId] ?? { reactions: {} };
     const hasAnswer = answerKey === 'mine' ? !!activity.answer
       : findNewsQuestion(questionId)?.replies.some(reply => reply.key === answerKey);
     if (!hasAnswer || !text || text.length > MAX_QUESTION_REPLY) return s;
@@ -339,12 +360,14 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const comments = { ...activity.comments, [answerKey]: updated };
     return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, comments } } };
   }),
-  toggleQuestionLike: (questionId, replyKey) => set(s => {
-    if (!findNewsQuestion(questionId)?.replies.some(reply => reply.key === replyKey)) return s;
-    const activity = s.questionActivity[questionId] ?? { likes: [] };
-    const likes = activity.likes.includes(replyKey)
-      ? activity.likes.filter(key => key !== replyKey) : [...activity.likes, replyKey];
-    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, likes } } };
+  toggleQuestionReaction: (questionId, replyKey, reaction) => set(s => {
+    const activity = s.questionActivity[questionId] ?? { reactions: {} };
+    const hasAnswer = replyKey === 'mine' ? !!activity.answer
+      : findNewsQuestion(questionId)?.replies.some(reply => reply.key === replyKey);
+    if (!hasAnswer || !isNewsReaction(reaction)) return s;
+    const mine = activity.reactions[replyKey] ?? [];
+    const next = mine.includes(reaction) ? mine.filter(key => key !== reaction) : [...mine, reaction];
+    return { questionActivity: { ...s.questionActivity, [questionId]: { ...activity, reactions: { ...activity.reactions, [replyKey]: next } } } };
   }),
   signupProfile: null,
   chatConsent: false,
