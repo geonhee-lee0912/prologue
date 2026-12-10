@@ -154,7 +154,29 @@ export default function LetterScreen() {
     body = (
       <ScrollView contentContainerStyle={[styles.letterPage, styles.reasonPage]}>
         {deadlineLine}
-        <IntroPostcard key={letter.id} recipient={userName} text={firstLetter ?? ''} portraitUri={stampPhoto ?? undefined} />
+        {/* 공개 대기 안내는 같은 엽서 안 '갈피 드림' 아래에 둔다 (운영자 화면 검토 2026-12-10) */}
+        <IntroPostcard key={letter.id} recipient={userName} text={firstLetter ?? ''} portraitUri={stampPhoto ?? undefined}
+          footer={waiting ? <>
+            <View style={styles.privacy}>
+              <Ionicons accessible={false} style={styles.statusIcon} name="mail-outline" size={18} color={t.sub} />
+              <View style={styles.privacyCopy}>
+                <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>
+                  {confirmingWithdrawal ? '이번 소개를 그만둘까요?' : '상대의 공개 동의를 기다리고 있어요'}
+                </Text>
+                <Text style={[TYPE.supporting, { color: t.sub }]}>
+                  {confirmingWithdrawal ? '그만두면 두 분의 편지가 닫혀요.' : '상대도 동의하면 추가 사진과 전체 소개를 볼 수 있어요.'}
+                </Text>
+              </View>
+            </View>
+            <View style={styles.row}><Button variant="secondary" label={confirmingWithdrawal ? '계속 기다리기' : '갈피 대화방으로 돌아가기'}
+              onPress={() => confirmingWithdrawal ? setConfirmingWithdrawal(false) : router.dismissTo('/galpi/chat')} /></View>
+            <Pressable accessibilityRole="button" style={styles.pass} onPress={() => {
+              if (confirmingWithdrawal) withdraw(letter.id);
+              else setConfirmingWithdrawal(true);
+            }}>
+              <Text style={[TYPE.action, { color: t.sub }]}>{confirmingWithdrawal ? '편지 닫고 그만두기' : '이번 소개 그만두기'}</Text>
+            </Pressable>
+          </> : undefined} />
         <View style={styles.readerTools}>
           {appliedTaste && <View accessible accessibilityLabel={`나에게만. ${appliedTaste}`}
             style={[styles.privateNote, { borderColor: t.line, backgroundColor: t.bg }]}>
@@ -166,35 +188,18 @@ export default function LetterScreen() {
           </View>}
           {onCorrectTaste && <LetterTasteLink onPress={onCorrectTaste} corrected={correctedTaste} />}
         </View>
-        <View style={[styles.decision, { borderColor: t.line }]}>
+        {!waiting && <View style={[styles.decision, { borderColor: t.line }]}>
           <View style={styles.privacy}>
-            <Ionicons accessible={false} style={styles.statusIcon} name={waiting ? 'mail-outline' : 'lock-closed-outline'} size={18} color={t.sub} />
+            <Ionicons accessible={false} style={styles.statusIcon} name="lock-closed-outline" size={18} color={t.sub} />
             <View style={styles.privacyCopy}>
-              {waiting && <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>
-                {confirmingWithdrawal ? '이번 소개를 그만둘까요?' : '상대의 공개 동의를 기다리고 있어요'}
-              </Text>}
-              <Text style={[TYPE.supporting, { color: t.sub }]}>
-                {waiting ? (confirmingWithdrawal ? '그만두면 두 분의 편지가 닫혀요.' : '상대도 동의하면 추가 사진과 전체 소개를 볼 수 있어요.')
-                  : '두 분 모두 동의하면 서로의 전체 프로필이 열려요. 대화는 그다음에 결정해요.'}
-              </Text>
+              <Text style={[TYPE.supporting, { color: t.sub }]}>두 분 모두 동의하면 서로의 전체 프로필이 열려요. 대화는 그다음에 결정해요.</Text>
             </View>
           </View>
-          {waiting ? <>
-            <View style={styles.row}><Button variant="secondary" label={confirmingWithdrawal ? '계속 기다리기' : '갈피 대화방으로 돌아가기'}
-              onPress={() => confirmingWithdrawal ? setConfirmingWithdrawal(false) : router.dismissTo('/galpi/chat')} /></View>
-            <Pressable accessibilityRole="button" style={styles.pass} onPress={() => {
-              if (confirmingWithdrawal) withdraw(letter.id);
-              else setConfirmingWithdrawal(true);
-            }}>
-              <Text style={[TYPE.action, { color: t.sub }]}>{confirmingWithdrawal ? '편지 닫고 그만두기' : '이번 소개 그만두기'}</Text>
-            </Pressable>
-          </> : <>
-            <View style={styles.row}><Button label="프로필 공개에 동의하기" onPress={() => allowSharing(letter.id)} /></View>
-            <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
-              <Text style={[TYPE.action, { color: t.sub }]}>이번 소개 넘기기</Text>
-            </Pressable>
-          </>}
-        </View>
+          <View style={styles.row}><Button label="프로필 공개에 동의하기" onPress={() => allowSharing(letter.id)} /></View>
+          <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
+            <Text style={[TYPE.action, { color: t.sub }]}>이번 소개 넘기기</Text>
+          </Pressable>
+        </View>}
       </ScrollView>
     );
   } else if (profile) {
@@ -202,10 +207,13 @@ export default function LetterScreen() {
     if (letter.status === 'profileOpen') {
       footer = (
         <>
+          {/* 결정 버튼은 첫 편지와 같은 모양 — 주 버튼 아래 글자 버튼 (운영자 화면 검토 2026-12-10) */}
           <View style={styles.row}>
-            <Button variant="secondary" label="이번엔 넘길게요" onPress={() => setAsking(true)} />
             <Button label="이야기 나눠볼게요" onPress={() => free ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />
           </View>
+          <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
+            <Text style={[TYPE.action, { color: t.sub }]}>이번엔 넘길게요</Text>
+          </Pressable>
           {choosingFor === letter.id && !free && <TicketPicker name={profile.name} owed={member}
             tickets={availableConnectionTickets(tickets, letters, now, rooms)} onClose={() => setChoosingFor(undefined)}
             onAccept={ticketId => answer(letter.id, 'accept', { ticketId })}

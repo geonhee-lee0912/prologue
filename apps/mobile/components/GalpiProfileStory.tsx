@@ -55,6 +55,22 @@ function FirstLetterReader({ letter }: { letter: ReceivedIntroPostcard }) {
   </View>;
 }
 
+/** 긴 이야기는 두 줄만 보이고 "더 보기"로 펼친다 (운영자 화면 검토 2026-12-10) */
+const FOLD_AFTER = 70;
+function ValuePassage({ title, story }: { title: string; story: string }) {
+  const t = useTheme();
+  const long = story.length > FOLD_AFTER;
+  const [open, setOpen] = useState(!long);
+  return <View style={styles.passage}>
+    <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>{title}</Text>
+    <Text numberOfLines={open ? undefined : 2} style={[TYPE.body, styles.paragraph, { color: t.ink }]}>{story}</Text>
+    {long && <Pressable accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${title} ${open ? '접기' : '더 보기'}`}
+      onPress={() => setOpen(!open)} hitSlop={8} style={styles.more}>
+      <Text style={[TYPE.action, { color: t.sub }]}>{open ? '접기' : '더 보기'}</Text>
+    </Pressable>}
+  </View>;
+}
+
 /** 인물에 관해 공개가 확인된 이야기와, 수신자에게 쓰인 소개 이유를 구분한다. */
 export function GalpiProfileStory({ profile, firstLetter }: { profile: LetterProfile; firstLetter?: ReceivedIntroPostcard }) {
   const t = useTheme();
@@ -80,12 +96,7 @@ export function GalpiProfileStory({ profile, firstLetter }: { profile: LetterPro
       </View>}
       {values.length > 0 && <View style={styles.values}>
         <Text accessibilityRole="header" style={[TYPE.supporting, { color: t.sub }]}>관계에서 소중히 여기는 것</Text>
-        {values.map(({ title, story }) => (
-          <View key={title} style={styles.passage}>
-            <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>{title}</Text>
-            <Text style={[TYPE.body, styles.paragraph, { color: t.ink }]}>{story}</Text>
-          </View>
-        ))}
+        {values.map(({ title, story }) => <ValuePassage key={title} title={title} story={story} />)}
       </View>}
     </>}
     {showAfterword && <View style={[styles.afterword, { borderColor: t.line }]}>
@@ -104,6 +115,7 @@ const styles = StyleSheet.create({
   observation: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.m, borderRadius: 14, gap: SPACE.s },
   values: { marginTop: SPACE.s, gap: SPACE.l },
   passage: { gap: SPACE.xs },
+  more: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
   afterword: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: SPACE.l, gap: SPACE.s },
   disclosure: { borderTopWidth: StyleSheet.hairlineWidth },
   toggle: { minHeight: 48, flexDirection: 'row', gap: SPACE.s, alignItems: 'center', paddingVertical: SPACE.m },

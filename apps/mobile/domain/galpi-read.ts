@@ -21,6 +21,12 @@ export function unreadGalpiMessages(state: ReadState): GalpiMessage[] {
     && !read.has(message.id));
 }
 
+/** 대화방을 열 때 먼저 보여 줄 메시지 — 안 읽은 새 편지가 있으면 그 편지, 없으면 안 읽은 첫 메시지 (운영자 화면 검토 2026-12-10) */
+export function galpiEntryMessage(state: ReadState): GalpiMessage | undefined {
+  const unread = unreadGalpiMessages(state);
+  return [...unread].reverse().find(message => message.kind === 'letter') ?? unread[0];
+}
+
 export function readVisibleGalpiMessages(state: ReadState, ids: string[]): string[] | undefined {
   const visible = new Set(ids);
   const newlyRead = unreadGalpiMessages(state).filter(message => visible.has(message.id));

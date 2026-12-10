@@ -177,7 +177,7 @@ const server = http.createServer((req, res) => {
     letter: ['소개 편지', [
       ['대화 속 편지', '/app/galpi/chat?preview=chat-letter'], ['편지 열기', '/app/letter/L-one?preview=chat-letter'],
       ['공개 대기', '/galpi-chat/letter/sharing-waiting'], ['프로필 공개', '/galpi-chat/letter/profile-open'],
-      ['연결된 홈', '/galpi-chat/letter/connected-home'], ['상대 대기', '/galpi-chat/letter/mutual-waiting'],
+      ['연결된 홈', '/galpi-chat/letter/connected-home'], ['다음 소개 대기', '/galpi-chat/letter/mutual-waiting'],
     ]],
     people: ['사람과의 대화·약속', [
       ['첫 장', '/first-page/jieun'], ['첫 답장', '/first-reply/chat'], ['약속 받음', '/app/chat/preview-connection-1?preview=meeting-received'],

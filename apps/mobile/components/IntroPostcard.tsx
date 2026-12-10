@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -11,7 +12,8 @@ export type IntroPostcardContent = {
 };
 export type ReceivedIntroPostcard = IntroPostcardContent & { onCorrectTaste?: () => void };
 
-export function IntroPostcard({ recipient, text, portraitUri }: IntroPostcardContent) {
+/** footer: 서명 아래 얇은 선 뒤에 같은 엽서 안에 둔다 — 공개 대기 안내 (기획 초안 "공개 대기와 상대 편지") */
+export function IntroPostcard({ recipient, text, portraitUri, footer }: IntroPostcardContent & { footer?: ReactNode }) {
   const t = useTheme();
   return (
     <View style={[styles.postcard, { backgroundColor: t.bg }]}>
@@ -25,6 +27,7 @@ export function IntroPostcard({ recipient, text, portraitUri }: IntroPostcardCon
             <GalpiText key={i} style={styles.letterBody}>{paragraph}</GalpiText>)}
         </View>
         <Text style={[TYPE.action, styles.signature, { color: t.ink }]}>갈피 드림</Text>
+        {footer && <View style={styles.footer}>{footer}</View>}
       </View>
     </View>
   );
@@ -49,5 +52,6 @@ const styles = StyleSheet.create({
   paragraphs: { marginTop: 20, gap: SPACE.l },
   letterBody: { lineHeight: 27 },
   signature: { marginTop: 22, textAlign: 'right' },
+  footer: { marginTop: 22, paddingTop: SPACE.l, borderTopWidth: StyleSheet.hairlineWidth, borderColor: '#DBE1DC', gap: SPACE.xs },
   tasteLink: { alignSelf: 'flex-start', minHeight: 44, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
 });
