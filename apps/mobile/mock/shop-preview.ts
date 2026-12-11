@@ -9,6 +9,6 @@ export function shopPreview(key: 'shop-pending' | 'shop-grace', now: Date): Part
   const lastPayment = billingDate(now, -1);
   lastPayment.setDate(lastPayment.getDate() - 1);
   const receipt = finishCheckout(pending, pending.order!.id, 'paid', lastPayment)!;
-  return { shopLedger: { ...receipt.shop, membership: { ...receipt.shop.membership!, grace: true } },
+  return { shopLedger: { ...receipt.shop, membership: { ...receipt.shop.membership!, grace: true, graceUntil: new Date(+now + 6 * 86_400_000).toISOString() } },
     tickets: receipt.granted, galpiChatAccess: 'member', trialEndsAt: null };
 }
