@@ -130,6 +130,7 @@ export interface AppStore extends AppState, ShopSlice {
   sendToPerson: (connectionId: string, text: string, proposal?: MeetingDetails, target?: A.MeetingProposalTarget) => boolean;
   acceptMeeting: (connectionId: string, messageId: string) => void;
   cancelMeeting: (connectionId: string, proposalId: string) => void;
+  declineMeeting: (connectionId: string, messageId: string) => void;
   markPersonRead: (connectionId: string) => void;
   endConnection: (connectionId: string) => void;
   /** 대화 성립 뒤 상대가 말없이 사라졌다고 알린다 — 남겨진 나에게만 묻는다 (컨셉 v2 4.2 ④) */
@@ -534,6 +535,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   },
   acceptMeeting: (connectionId, messageId) => set(s => A.acceptMeeting(s, connectionId, messageId, ctx())),
   cancelMeeting: (connectionId, proposalId) => set(s => A.cancelMeeting(s, connectionId, proposalId, ctx())),
+  declineMeeting: (connectionId, messageId) => set(s => A.declineMeeting(s, connectionId, messageId, ctx())),
   markPersonRead: (connectionId) => set((s) => A.markPersonRead(s, connectionId, ctx())),
   endConnection: connectionId => set(s => {
     const room = s.connections.find(c => c.id === connectionId);

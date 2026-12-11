@@ -59,6 +59,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const letter = useAppStore((s) => s.letters.find((l) => l.id === connection?.letterId));
   const sendToPerson = useAppStore((s) => s.sendToPerson);
   const acceptMeeting = useAppStore(s => s.acceptMeeting);
+  const declineMeeting = useAppStore(s => s.declineMeeting);
   const meetings = useAppStore(s => s.meetings);
   const markPersonRead = useAppStore((s) => s.markPersonRead);
   const markCelebrated = useAppStore((s) => s.markCelebrated);
@@ -244,6 +245,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
                   {message.meetingProposal ? <ProposalCard proposal={message.meetingProposal} style={[shape, { width: cardWidth, flexShrink: 1 }]}
                     onDetails={message.meetingProposal.status === 'confirmed' && !connection.ended && Date.parse(message.meetingProposal.when) > +now ? () => openDetails(message.id) : undefined}
                     onAccept={canAnswer ? () => acceptMeeting(id, message.id) : undefined}
+                    onDecline={canAnswer ? () => declineMeeting(id, message.id) : undefined}
                     onChange={canAnswer || canEdit ? () => router.push({ pathname: '/chat/meeting/[id]',
                       params: canEdit ? { id, edit: message.id } : { id, replyTo: message.id } }) : undefined}
                   /> : <Text style={[styles.bubble, mine

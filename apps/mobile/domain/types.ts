@@ -140,7 +140,7 @@ export interface MeetingDetails {
 }
 
 export interface PersonMessage {
-  meetingProposal?: MeetingDetails & { status?: 'confirmed' | 'replaced' | 'cancelled'; replyTo?: string; revisionOf?: string };
+  meetingProposal?: MeetingDetails & { status?: 'confirmed' | 'replaced' | 'cancelled' | 'declined'; replyTo?: string; revisionOf?: string };
   id: string;
   from: 'me' | 'them' | 'system';
   text: string;
