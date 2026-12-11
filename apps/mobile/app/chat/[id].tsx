@@ -11,6 +11,7 @@ import { Text, TextInput } from '../../components/AppText';
 import { ChatDateChip, ChatRoomLayout, chatBubbleShape, chatSurfaces, useChatBubbleWidth } from '../../components/ChatRoomLayout';
 import { Photo } from '../../components/Photo';
 import { FirstReplyNotice } from '../../components/FirstReplyNotice';
+import { FirstLetterReader } from '../../components/GalpiProfileStory';
 import { FadeCheckCard } from '../../components/FadeCheckCard';
 import { politeEndNoteFrom } from '../../domain/conversation-end';
 import { meetingDate, meetingTime, ProposalCard } from '../../components/ProposalCard';
@@ -90,6 +91,9 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   }
 
   const profile = letter && !connection.ended ? revealedProfile(letter) : null;
+  const userName = useAppStore.getState().userName;
+  const candidate = letter?.candidates.find(c => c.id === letter.chosenCandidateId);
+  const firstLetter = profile ? candidate?.introductionReason || candidate?.storyLine : undefined;
   const now = new Date();
   const upcoming = upcomingMeetings(meetings, id, now).find(m => m.place);
   const pinnedId = upcoming?.proposalId ?? connection.messages.find(m => m.meetingProposal?.status === 'confirmed' &&
@@ -114,7 +118,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
         <Text accessibilityRole="header" numberOfLines={1} style={[styles.roomName, { color: t.ink }]}>{connection.name}</Text>
       </Pressable>
     </View>
-    <IconButton name="menu-outline" label="메뉴" edge="right" onPress={() => setMenuOpen(v => !v)} />
+    <IconButton name="ellipsis-horizontal" label="메뉴" edge="right" onPress={() => setMenuOpen(v => !v)} />
   </>;
   const notice = upcoming && !connection.ended && <Pressable accessibilityRole="button" disabled={!pinnedId} onPress={() => pinnedId && openDetails(pinnedId)} style={[chatSurfaces.notice, styles.pinned, { backgroundColor: t.bg }]}>
     <Ionicons name="calendar-outline" size={18} color={t.mark} />
@@ -193,6 +197,9 @@ function PersonChat({ colors }: { colors: ChatColors }) {
 
   return (
     <ChatRoomLayout background={colors.background} header={header} notices={notice} bottom={bottom} menu={menu} scrollRef={scrollRef} messageCount={messageCount}>
+      {/* 대화방 첫 장은 소개 편지 (서비스 구성 위계 설계, 운영자 화면 검토 2026-12-11). 연결이 끝나면 닫힌다 */}
+      {firstLetter && <FirstLetterReader style={[styles.firstPage, { backgroundColor: t.bg }]}
+        letter={{ text: firstLetter, recipient: userName, portraitUri: profile?.photoUri ?? undefined }} />}
       <Text style={[styles.notice, { color: t.sub }]}>두 분만의 대화예요. 갈피는 읽지 않아요.</Text>
       <FirstReplyNotice room={connection} letter={letter} />
       {connection.messages.map((message, index, messages) => {
@@ -267,6 +274,7 @@ const styles = StyleSheet.create({
   menu: { position: 'absolute', right: SPACE.m, top: SPACE.xs, zIndex: 10, borderWidth: 1, borderRadius: RADIUS.chip, paddingVertical: SPACE.xs, minWidth: 180 },
   menuItem: { paddingVertical: SPACE.s, paddingHorizontal: SPACE.m },
   notice: { ...TYPE.caption, textAlign: 'center', paddingVertical: SPACE.s },
+  firstPage: { borderTopWidth: 0, borderRadius: RADIUS.card, paddingHorizontal: SPACE.l, marginTop: SPACE.xs },
   statusGroup: { alignSelf: 'stretch', marginTop: SPACE.l, marginBottom: SPACE.s, paddingHorizontal: SPACE.m, gap: SPACE.xs },
   statusLine: { ...TYPE.caption, textAlign: 'center' },
   messageRow: { flexDirection: 'row', gap: SPACE.s },

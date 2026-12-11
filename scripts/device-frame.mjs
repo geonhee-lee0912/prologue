@@ -181,7 +181,7 @@ const server = http.createServer((req, res) => {
     ]],
     people: ['사람과의 대화·약속', [
       ['첫 장', '/first-page/jieun'], ['첫 답장', '/first-reply/chat'], ['약속 받음', '/app/chat/preview-connection-1?preview=meeting-received'],
-      ['장소 추천', '/app/chat/preview-connection-1?preview=venue-recommendations'], ['대화 끝내기', '/connection/end-early'],
+      ['장소 추천', '/app/chat/meeting/preview-connection-1?preview=venue-recommendations'], ['대화 끝내기', '/connection/end-early'],
     ]],
     me: ['내 정보·설정', [
       ['내 프로필', '/app/me/profile' + home], ['소개 설정', '/me/introduction-settings'], ['알림', '/me/notifications'],

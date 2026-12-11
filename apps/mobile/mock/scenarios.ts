@@ -206,6 +206,8 @@ function withFirstReply(state: AppState, now: Date): AppState {
     ...state,
     connections: [{
       ...conversation,
+      // 첫인사보다 연결이 늦으면 첫인사가 기한 계산에서 빠져 '첫 답장' 기한이 다시 뜬다 (화면 검토 2026-12-11)
+      connectedAt: new Date(Math.min(Date.parse(conversation.connectedAt ?? now.toISOString()), now.getTime() - 2 * 60_000)).toISOString(),
       celebrated: true,
       messages: [
         { id: 'greeting', from: 'me', at: new Date(now.getTime() - 60000).toISOString(),

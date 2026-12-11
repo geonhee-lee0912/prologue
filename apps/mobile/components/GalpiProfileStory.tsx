@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { LetterProfile } from '../domain/types';
 import { SPACE, TYPE } from '../theme/tokens';
@@ -11,7 +11,8 @@ import { GalpiAvatar } from './GalpiAvatar';
 import { IntroPostcard, LetterTasteLink, type ReceivedIntroPostcard } from './IntroPostcard';
 import { profileSheetEdges } from './profile-sheet-insets';
 
-function FirstLetterReader({ letter }: { letter: ReceivedIntroPostcard }) {
+/** style: 사람 대화방 첫 장처럼 다른 바탕 위에 둘 때 겉모양을 바꾼다 */
+export function FirstLetterReader({ letter, style }: { letter: ReceivedIntroPostcard; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const resume = useRef(false);
@@ -21,7 +22,7 @@ function FirstLetterReader({ letter }: { letter: ReceivedIntroPostcard }) {
     if (resume.current) { setOpen(true); resume.current = false; }
   }, []));
   const close = () => setOpen(false);
-  return <View style={[styles.disclosure, { borderColor: t.line }]}>
+  return <View style={[styles.disclosure, { borderColor: t.line }, style]}>
     <Pressable accessibilityRole="button" accessibilityLabel="내가 받은 첫 소개 편지"
       onPress={() => { scrollY.current = 0; setOpen(true); }} style={styles.toggle}>
       <Ionicons accessible={false} name="mail-outline" size={18} color={t.sub} />
