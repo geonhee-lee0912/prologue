@@ -272,7 +272,8 @@ export interface AppState {
   me: MyProfile;
   /** leadWithStory: 상대에게 가는 편지에서 맞는 이유와 이야기를 사진보다 앞에 둔다 — 본인이 켜는 설정 (컨셉 v2 3.5, 운영자 결정 12-05) */
   /** newsToGalpi: 소식에 쓴 답을 갈피도 읽는지. 정하지 않았으면 켬 (컨셉 v2 7장) */
-  settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean; newsToGalpi?: boolean };
+  /** peopleAlerts: 사람이 보낸 메시지와 약속 확정·변경 알림. 정하지 않았으면 켬. 실제 발송은 서버 푸시 연결 때 (운영자 결정 2026-12-11) */
+  settings: { lightIntroExposure: boolean; pauseLetters: boolean; leadWithStory?: boolean; newsToGalpi?: boolean; peopleAlerts?: boolean };
   /** 스스로 소개를 멈춘 기간 — 기다린 날에서 뺀다 (컨셉 v2 3.5) */
   letterPauses: { from: string; to?: string }[];
   /** 내 조건 정보 세 겹 — 인증·필터·공개 (컨셉 v2 6장) */

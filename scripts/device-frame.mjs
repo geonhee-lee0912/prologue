@@ -186,7 +186,7 @@ const server = http.createServer((req, res) => {
     me: ['내 정보·설정', [
       ['내 프로필', '/app/me/profile' + home], ['소개 설정', '/me/introduction-settings'], ['알림', '/me/notifications'],
       ['조건 정보', '/app/me/conditions' + home], ['인증', '/app/my/j03-verifications' + home], ['도움말', '/my/help'],
-      ['안전', '/app/my/safety' + home], ['탈퇴', '/app/my/j07-withdraw' + home],
+      ['안전', '/app/my/safety' + home], ['탈퇴', '/app/my/j07-withdraw' + home + '&mode=preview'],
     ]],
     shop: ['멤버십·결제', [
       ['상점', '/app/shop' + home], ['멤버십', '/app/shop/membership' + home], ['지갑', '/shop/wallet'],

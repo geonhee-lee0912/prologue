@@ -6,7 +6,7 @@ import {
   CONDITION_KINDS, CONDITIONS, FILTER_DISCLOSURE_NOTE, filterLevels, verifiedMonth, type ConditionKind,
 } from '@prologue/shared';
 import { Text } from '../../components/AppText';
-import { SettingsPage } from '../../components/SettingsList';
+import { SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { ShopCheckout } from '../../components/ShopCheckout';
 import { Button, Toggle } from '../../components/ui';
 import { checkStart } from '../../domain/conditions';
@@ -22,8 +22,11 @@ export default function ConditionsScreen() {
   const back = () => router.canGoBack() ? router.back() : router.replace('/settings');
   return <SettingsPage title="조건 정보" back={back}>
     <View style={styles.intro}>
-      <Text style={styles.copy}>조건 하나는 세 겹이에요. 인증하면 갈피가 알고, 필터를 걸면 그 조건을 인증한 분만 소개돼요. 편지에 담을지는 따로 골라요.</Text>
-      <Text style={styles.copy}>키·체형·종교·학력처럼 인증하지 않는 건 필터가 아니라 갈피와의 대화에서 선호로 들어요.</Text>
+      <Text style={styles.copy}>인증한 조건은 갈피만 알아요. 원하면 소개 기준으로 쓰거나 편지에 담을 수 있어요.</Text>
+      <Text style={styles.copy}>키·체형·종교·학력처럼 인증하지 않는 건 소개 기준이 아니라 갈피와의 대화에서 선호로 들어요.</Text>
+    </View>
+    <View style={styles.basic}>
+      <SettingsRow icon="person-circle-outline" label="본인·얼굴 인증 결과" onPress={() => router.push('/my/j03-verifications')} />
     </View>
     {CONDITION_KINDS.map(kind => <ConditionCard key={kind} kind={kind} />)}
   </SettingsPage>;
@@ -41,15 +44,15 @@ function ConditionCard({ kind }: { kind: ConditionKind }) {
       </Text>
     </View>
     <Layer step="인증"><Verify kind={kind} /></Layer>
-    <Layer step="필터"><Filter kind={kind} /></Layer>
-    <Layer step="공개"><Disclose kind={kind} /></Layer>
+    <Layer step="상대 기준"><Filter kind={kind} /></Layer>
+    <Layer step="편지에 담기"><Disclose kind={kind} /></Layer>
   </View>;
 }
 
 function Layer({ step, children }: { step: string; children: React.ReactNode }) {
   return <View style={styles.layer}>
     <Text style={styles.step}>{step}</Text>
-    <View style={styles.flex}>{children}</View>
+    <View>{children}</View>
   </View>;
 }
 
@@ -100,7 +103,7 @@ function Verify({ kind }: { kind: ConditionKind }) {
 function Filter({ kind }: { kind: ConditionKind }) {
   const record = useAppStore(s => s.conditions[kind]);
   const set = useAppStore(s => s.setConditionFilter);
-  if (!record?.verified) return <Text style={styles.copy}>내 {CONDITIONS[kind].label}을 인증하면 걸 수 있어요. 내 값이 기준보다 높을 필요는 없어요.</Text>;
+  if (!record?.verified) return <Text style={styles.copy}>내 {CONDITIONS[kind].label}을 인증하면 걸 수 있어요.{CONDITIONS[kind].levels.length > 1 ? ' 내 단계와 상관없이 원하는 기준을 고를 수 있어요.' : ''}</Text>;
   const options = [{ level: null, label: '걸지 않음' }, ...filterLevels(kind).map(l => ({ ...l, label: kind === 'employment' ? l.label + '인 분' : l.label + (l.label.endsWith('이상') ? '' : ' 이상') }))];
   return <View style={styles.stack}>
     <View style={styles.chips}>
@@ -131,13 +134,14 @@ function Disclose({ kind }: { kind: ConditionKind }) {
 
 const styles = StyleSheet.create({
   intro: { paddingHorizontal: SPACE.l, paddingTop: SPACE.l, gap: SPACE.xs },
+  basic: { paddingHorizontal: SPACE.l },
   card: { marginHorizontal: SPACE.l, marginTop: SPACE.l, padding: SPACE.l, borderRadius: RADIUS.card, backgroundColor: COLORS.fill, gap: SPACE.m },
   cardHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   title: { ...TYPE.heading, color: COLORS.ink },
   status: { ...TYPE.supporting, color: COLORS.sub },
   done: { color: COLORS.ink },
-  layer: { flexDirection: 'row', gap: SPACE.m, paddingTop: SPACE.m, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
-  step: { ...TYPE.label, color: COLORS.ink, width: 36 },
+  layer: { gap: SPACE.xs, paddingTop: SPACE.m, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
+  step: { ...TYPE.label, color: COLORS.ink },
   flex: { flex: 1, minWidth: 0 },
   stack: { gap: SPACE.s },
   copy: { ...TYPE.supporting, color: COLORS.sub },
