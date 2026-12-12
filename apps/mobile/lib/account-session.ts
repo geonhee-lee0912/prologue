@@ -15,10 +15,18 @@ const live: Deps = {
   withdrawAccount: token => api.withdrawAccount(token),
 };
 
-/** 로그아웃 — 서버의 갱신 토큰 폐기가 실패해도 이 기기에서는 반드시 나간다 */
-export async function signOut(deps: Deps = live): Promise<void> {
+/** 서버 토큰 폐기를 기다리는 최대 시간. 넘으면 서버 응답 없이 기기에서 나간다 */
+const LOGOUT_WAIT_MS = 3000;
+
+/** 로그아웃 — 서버의 갱신 토큰 폐기가 실패하거나 응답이 없어도 이 기기에서는 반드시 나간다 */
+export async function signOut(deps: Deps = live, waitMs = LOGOUT_WAIT_MS): Promise<void> {
   const token = await deps.getAccessToken();
-  if (token) await deps.logout(token).catch(() => undefined);
+  if (token) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>(resolve => { timer = setTimeout(resolve, waitMs); });
+    await Promise.race([deps.logout(token).catch(() => undefined), timeout]);
+    clearTimeout(timer);
+  }
   await deps.clear();
 }
 

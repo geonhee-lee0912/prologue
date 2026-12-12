@@ -21,6 +21,20 @@ describe('로그아웃', () => {
     expect(d.clear).toHaveBeenCalledOnce();
   });
 
+  it('서버가 응답하지 않아도 기다림이 끝나면 기기 토큰과 상태를 지운다', async () => {
+    vi.useFakeTimers();
+    try {
+      const d = deps('token');
+      d.logout.mockReturnValueOnce(new Promise(() => undefined));
+      const done = signOut(d, 3000);
+      await vi.advanceTimersByTimeAsync(3000);
+      await done;
+      expect(d.clear).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('토큰이 없으면 서버를 부르지 않고 기기만 비운다', async () => {
     const d = deps(null);
     await signOut(d);
