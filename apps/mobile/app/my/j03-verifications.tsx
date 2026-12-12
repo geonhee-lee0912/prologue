@@ -13,7 +13,6 @@ import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 const checks: { kind: VerificationKind; name: string; icon: IconName; hint: string }[] = [
   { kind: 'identity', name: '본인인증', icon: 'person-circle-outline', hint: '가입할 때 진행한 본인인증의 결과예요.' },
   { kind: 'face', name: '얼굴 인증', icon: 'scan-outline', hint: '프로필 사진과 본인의 얼굴을 확인해요.' },
-  { kind: 'employment', name: '재직 인증', icon: 'briefcase-outline', hint: '재직 여부를 확인하는 선택 인증이에요.' },
 ];
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -77,7 +76,7 @@ export default function Verifications() {
       <SettingsGroup title="추가 인증">{checks.slice(1).map(check =>
         <VerificationRow key={check.kind} check={check} data={state.kind === 'loaded' ? state.data : undefined} />)}</SettingsGroup>
       {state.kind === 'guest' && <View style={styles.footer}><Button variant="secondary" label="로그인하고 내 인증 확인" onPress={login} /></View>}
-      {entry !== 'onboarding' && state.kind === 'loaded' && (state.data.employmentVerificationStatus === 'rejected' || state.data.faceMatchStatus === 'rejected')
+      {entry !== 'onboarding' && state.kind === 'loaded' && state.data.faceMatchStatus === 'rejected'
         && <View style={styles.notice}><Button variant="secondary" label="고객센터" onPress={() => router.push('/my/help')} /></View>}
       {entry === 'onboarding' && <View style={styles.footer}><Button variant="secondary" label="가입 상태 다시 확인" onPress={goBack} /></View>}
     </>}

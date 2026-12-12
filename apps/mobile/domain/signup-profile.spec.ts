@@ -29,10 +29,13 @@ describe('홈 진입 전 프로필', () => {
     expect(draft.photos).toEqual(['cover', 'second', 'third']);
     expect(profileDisclosure(emptyProfile, 29).firstLetter).toEqual({ name: '', photoUri: null });
   });
-  it('프로필 사진은 세 장까지 저장하고 놓은 위치를 기준으로 대표와 순서를 정한다', () => {
+  it('프로필 사진은 여섯 장까지 저장하고 놓은 위치를 기준으로 대표와 순서를 정한다', () => {
     const photos = ['a', 'b', 'c'];
+    const six = [...photos, 'd', 'e', 'f'];
     expect(profileIssues({ ...complete, photos })).toEqual([]);
-    expect(profileIssues({ ...complete, photos: [...photos, 'd'] })).toEqual(['프로필 사진 수']);
+    expect(profileIssues({ ...complete, photos: six })).toEqual([]);
+    expect(profileIssues({ ...complete, photos: [...six, 'g'] })).toEqual(['프로필 사진 수']);
+    expect(reorderProfilePhotos(six, 5, 0)).toEqual(['f', 'a', 'b', 'c', 'd', 'e']);
     expect(reorderProfilePhotos(photos, 2, 0)).toEqual(['c', 'a', 'b']);
     expect(reorderProfilePhotos(photos, 1, 2)).toEqual(['a', 'c', 'b']);
     expect(reorderProfilePhotos(photos, 0, -1)).toBe(photos);
@@ -117,13 +120,15 @@ describe('홈 진입 전 프로필', () => {
     },
   );
 
-  it('학력 구분은 항상 담고 학력 세부 항목은 각각 공개 여부를 따른다', () => {
+  it('학력 구분도 세부 항목처럼 공개를 고른 것만 담긴다 (운영자 결정 2026-12-06)', () => {
     const profile = { ...complete, details: {
       educationLevel: { value: '대학원', visible: false },
       school: { value: '예시 학교', visible: false }, major: { value: '디자인', visible: true },
     } };
     expect(profileIssues(profile)).toEqual([]);
-    expect(letterDetails(profile)).toEqual(['학력 구분 · 대학원', '전공 · 디자인', '170.5cm']);
+    expect(letterDetails(profile)).toEqual(['전공 · 디자인', '170.5cm']);
+    const shown = { ...profile, details: { ...profile.details, educationLevel: { value: '대학원', visible: true } } };
+    expect(letterDetails(shown)).toEqual(['학력 구분 · 대학원', '전공 · 디자인', '170.5cm']);
   });
 
   it('정치 성향은 등록과 편지 공개를 모두 선택한 경우에만 담긴다', () => {
@@ -146,6 +151,6 @@ describe('홈 진입 전 프로필', () => {
     const draft = editableProfile({ ...complete, marriage: '현재 혼인 중', details: { educationLevel: { value: '대학교', visible: false } } });
     expect(draft.marriage).toBe('');
     expect(profileIssues(draft)).toEqual(['혼인 상태']);
-    expect(letterDetails(draft)).toEqual(['학력 구분 · 대학교', '170.5cm']);
+    expect(letterDetails(draft)).toEqual(['170.5cm']);
   });
 });

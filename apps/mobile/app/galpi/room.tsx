@@ -1,5 +1,5 @@
 /**
- * @screen 갈피의 방 — 앱 IA v2 3.6~3.9
+ * @screen 갈피의 방 — 앱 IA v2 3.6~3.9. 갈피 프로필도 이 방이다 (따로 있던 프로필 화면은 운영자 화면 검토 2026-12-06 에 합쳤다)
  * 다마고치 요소는 여기에만. 들어오면 갈피가 하던 일을 멈추고 알아본다.
  * 태엽은 보상만 — 게이지·숫자·벌 없음(하드룰 6). 방 꾸미기는 MVP 다음.
  */
@@ -66,6 +66,8 @@ export default function GalpiRoomScreen() {
       </SafeAreaView>
       <SafeAreaView edges={['bottom']} style={[styles.panel, { backgroundColor: t.bg }]}>
         <Text style={[styles.name, { color: t.ink }]}>갈피</Text>
+        {/* AI 친구임을 밝힌다 (AI 기본법 생성형 AI 고지) */}
+        <Text style={[styles.intro, { color: t.sub }]}>나를 알아가며 어울리는 사람을 소개하는 AI 친구</Text>
         <GalpiText style={styles.line}>{line}</GalpiText>
         <View style={styles.actions}>
           <Action icon="chatbubble-outline" label="대화하기" onPress={() => router.dismissTo('/galpi/chat')} />
@@ -76,6 +78,8 @@ export default function GalpiRoomScreen() {
             onPress={() => setReaction('방 꾸미기는 곧 열려요. 어떤 걸 놓을지 저도 기대돼요 🙂')}
           />
         </View>
+        {/* 태엽은 인사일 뿐 — 감지 않아도 달라지는 건 없다 (하드룰 6) */}
+        <Text style={[styles.hint, { color: t.sub }]}>태엽 감기는 갈피에게 건네는 인사예요. 감지 않아도 달라지는 건 없어요.</Text>
       </SafeAreaView>
     </View>
   );
@@ -86,7 +90,9 @@ const styles = StyleSheet.create({
   closeWrap: { position: 'absolute', left: SPACE.s, top: 0 },
   panel: { paddingHorizontal: SPACE.l, paddingTop: SPACE.m, paddingBottom: SPACE.m, alignItems: 'center', gap: SPACE.s },
   name: TYPE.heading,
+  intro: { ...TYPE.caption, textAlign: 'center', marginTop: -SPACE.xs },
   line: { textAlign: 'center' },
+  hint: { ...TYPE.caption, textAlign: 'center', marginTop: SPACE.xs },
   actions: { flexDirection: 'row', gap: SPACE.xl, marginTop: SPACE.s },
   action: { alignItems: 'center', gap: SPACE.xs },
   actionIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

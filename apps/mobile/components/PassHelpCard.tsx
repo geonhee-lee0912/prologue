@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Toggle } from './ui';
 import type { GalpiMessage } from '../domain/types';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
@@ -42,7 +43,7 @@ export function PassHelpCard({ message, style }: { message: Extract<GalpiMessage
       <View style={[styles.help, { backgroundColor: t.fill }]}>
         <View style={styles.switchRow}>
           <Text style={[TYPE.label, styles.flex, { color: t.ink }]}>이야기 먼저 보여 주기</Text>
-          <Switch accessibilityLabel="편지에서 이야기 먼저 보여 주기" value={leadWithStory}
+          <Toggle accessibilityLabel="편지에서 이야기 먼저 보여 주기" value={leadWithStory}
             onValueChange={value => setSetting('leadWithStory', value)} trackColor={{ true: t.mark, false: t.line }} />
         </View>
         <Text style={[TYPE.supporting, { color: t.sub }]}>상대에게 가는 편지에서 두 분이 맞는 이유와 내 이야기를 사진보다 먼저 보여 줘요. 내 편지 미리보기에서 언제든 끌 수 있어요.</Text>

@@ -147,15 +147,6 @@ export default function FriendsTab() {
               </Pressable>
             );
           })}
-          <View style={styles.friend} accessible accessibilityLabel="새 AI 친구, 곧 만나요">
-            <View style={[styles.unknownAvatar, { backgroundColor: t.fill }]}>
-              <Text style={[TYPE.heading, { color: t.sub }]}>?</Text>
-            </View>
-            <View style={styles.friendContent}>
-              <AiFriendName name="○○○○○" />
-              <Text style={[styles.friendStatus, { color: t.sub }]}>곧 만나요</Text>
-            </View>
-          </View>
         </>}
         {section === '소식' && <>
           <View style={styles.questions}>
@@ -236,7 +227,7 @@ function FirstGreeting({ text }: { text: string }) {
   return (
     <View style={[styles.greeting, { borderColor: t.line, backgroundColor: t.bg }]}>
       <View style={styles.greetingSender}>
-        <Pressable accessibilityRole="button" accessibilityLabel="갈피 프로필 보기" onPress={() => router.push('/galpi/profile')}>
+        <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 보기" onPress={() => router.push('/galpi/room')}>
           <GalpiAvatar size={48} radius={14} />
         </Pressable>
         <AiFriendName name="갈피" />
@@ -253,14 +244,14 @@ function FirstGreeting({ text }: { text: string }) {
 function GalpiRow({ subtitle, event, at, focusMessageId, unreadCount = 0, friend, divider }: { subtitle: string; event?: GalpiRowModel['event']; at?: string; focusMessageId?: string; unreadCount?: number; friend?: boolean; divider?: boolean }) {
   const t = useTheme();
   const router = useRouter();
-  const openProfile = () => router.push('/galpi/profile');
+  const openProfile = () => router.push('/galpi/room');
   const avatar = <View style={[styles.galpiFrame, { borderColor: t.line, borderRadius: friend ? 12 : 14 }]}><GalpiAvatar size={friend ? 44 : 48} radius={friend ? 11 : 13} /></View>;
   const description = <>
     <AiFriendName name="갈피" />
     <Text numberOfLines={1} style={[styles.friendStatus, { color: t.sub }]}>{subtitle}</Text>
   </>;
   if (friend) return (
-    <Pressable style={styles.friend} accessibilityRole="button" accessibilityLabel="갈피 프로필 보기" onPress={openProfile}>
+    <Pressable style={styles.friend} accessibilityRole="button" accessibilityLabel="갈피의 방 보기" onPress={openProfile}>
       {avatar}
       <View style={styles.friendContent}>{description}</View>
       <Feather name="chevron-right" size={16} color={t.sub} />
@@ -269,7 +260,7 @@ function GalpiRow({ subtitle, event, at, focusMessageId, unreadCount = 0, friend
   return (
     <ChatListRow
       avatar={avatar} title={<AiFriendName name="갈피" />} preview={subtitle} event={event} at={at} unread={unreadCount} divider={divider}
-      profileLabel="갈피 프로필 보기"
+      profileLabel="갈피의 방 보기"
       chatLabel={`AI 친구 갈피와 대화하기, ${subtitle}${unreadCount ? `, 안 읽은 메시지 ${unreadCount}개` : ''}`}
       onProfile={openProfile} onChat={() => router.push(focusMessageId
         ? { pathname: '/galpi/chat', params: { message: focusMessageId } } : '/galpi/chat')}

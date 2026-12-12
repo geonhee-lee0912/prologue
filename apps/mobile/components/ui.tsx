@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, type StyleProp, StyleSheet, type TextStyle, View, type ViewStyle } from 'react-native';
+import { Pressable, type StyleProp, StyleSheet, Switch, type SwitchProps, type TextStyle, View, type ViewStyle } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
 import { TYPE, RADIUS, SPACE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -103,10 +103,13 @@ export function Button({
   compact?: boolean;
 }) {
   const t = useTheme();
-  const colors = {
-    primary: { backgroundColor: t.mark, borderColor: t.mark, text: t.onMark },
-    secondary: { backgroundColor: t.bg, borderColor: t.line, text: t.ink },
-  }[variant];
+  // 비활성 주 버튼은 흐린 코랄 대신 회색으로 둔다 — 파스텔로 보이지 않게 (운영자 검토 2026-12-06)
+  const colors = variant === 'primary' && disabled
+    ? { backgroundColor: t.line, borderColor: t.line, text: t.sub }
+    : {
+      primary: { backgroundColor: t.mark, borderColor: t.mark, text: t.onMark },
+      secondary: { backgroundColor: t.bg, borderColor: t.line, text: t.ink },
+    }[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -119,13 +122,19 @@ export function Button({
         {
           backgroundColor: colors.backgroundColor,
           borderColor: colors.borderColor,
-          opacity: disabled ? 0.4 : 1,
+          opacity: disabled && variant !== 'primary' ? 0.4 : 1,
         },
       ]}
     >
       <Text style={[variant === 'primary' ? styles.primaryButtonText : styles.buttonText, compact && TYPE.action, { color: colors.text }]}>{label}</Text>
     </Pressable>
   );
+}
+
+/** 켜고 끄기 — 손잡이는 늘 흰색 (웹 기본값은 청록색이라 고정한다, 운영자 검토 2026-12-06) */
+export function Toggle(props: SwitchProps) {
+  const t = useTheme();
+  return <Switch trackColor={{ true: t.mark, false: t.line }} thumbColor="#FFFFFF" {...({ activeThumbColor: '#FFFFFF' } as object)} {...props} />;
 }
 
 /** 갈피의 말 — 세계관은 여기에만 담는다 (갈피 문서 2.7). 글꼴은 다른 글자와 같은 Pretendard */

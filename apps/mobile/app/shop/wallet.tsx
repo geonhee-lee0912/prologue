@@ -55,7 +55,7 @@ export default function TicketWallet() {
         </View>
       ))}
       {!entries.length && <Text style={[TYPE.body, { color: t.sub }]}>아직 연결권이 없어요. 산 연결권과 체험으로 받은 연결권이 여기에 모여요. 멤버십 중에는 연결권 없이 연결돼요.</Text>}
-      <View style={styles.action}><Button variant="secondary" label="연결권 보기" onPress={() => router.push('/shop/connection-ticket')} /></View>
+      <View style={styles.action}><Button variant="secondary" label="연결권 알아보기" onPress={() => router.push('/shop/connection-ticket')} /></View>
     </ScrollView>
   </Screen>;
 }

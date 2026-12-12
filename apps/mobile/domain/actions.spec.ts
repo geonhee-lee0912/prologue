@@ -4,6 +4,7 @@ import {
   answerLetter,
   acceptMeeting,
   cancelMeeting,
+  declineMeeting,
   answerLightIntro,
   beginSession,
   type Ctx,
@@ -365,6 +366,42 @@ describe('그 밖의 전이', () => {
     expect(acceptMeeting(cancelled, room.id, proposalId, context)).toBe(cancelled);
     expect(cancelMeeting(cancelled, room.id, offer.id, context)).toBe(cancelled);
   });
+  it('받은 제안을 미루면 카드는 닫히고 내 말로 남으며 약속은 생기지 않는다', () => {
+    const context = ctx();
+    const state = receivedMeetingPreview(context.now);
+    const room = state.connections[0];
+    const offer = room.messages.at(-1)!;
+    const declined = declineMeeting(state, room.id, offer.id, context);
+    const messages = declined.connections[0].messages;
+    expect(messages.find(m => m.id === offer.id)?.meetingProposal?.status).toBe('declined');
+    expect(messages.at(-1)).toMatchObject({ from: 'me', text: '조금 더 이야기하고 싶어요' });
+    expect(declined.meetings).toHaveLength(0);
+    expect(declineMeeting(declined, room.id, offer.id, context)).toBe(declined);
+    expect(acceptMeeting(declined, room.id, offer.id, context)).toBe(declined);
+    const sender = showMeetingToRecipient(state, context.now);
+    const own = sender.connections[0].messages.at(-1)!;
+    expect(declineMeeting(sender, room.id, own.id, context)).toBe(sender);
+    const ended = endConnection(state, room.id);
+    expect(declineMeeting(ended, room.id, offer.id, context)).toBe(ended);
+  });
+
+  it('확정된 약속의 변경안을 미루면 원래 약속이 그대로 남는다', () => {
+    const context = ctx();
+    const initial = receivedMeetingPreview(context.now);
+    const room = initial.connections[0];
+    const offer = room.messages.at(-1)!;
+    const confirmed = acceptMeeting(initial, room.id, offer.id, context);
+    const pending = sendToPerson(confirmed, room.id, '변경 제안', context, { ...offer.meetingProposal!, place: '서울숲 입구' }, offer.id);
+    const proposalId = pending.connections[0].messages.at(-1)!.id;
+    const received: AppState = { ...pending, connections: pending.connections.map(c => ({ ...c,
+      messages: c.messages.map(m => m.id === proposalId ? { ...m, from: 'them' } : m) })) };
+    const kept = declineMeeting(received, room.id, proposalId, context);
+    expect(kept.meetings).toEqual(confirmed.meetings);
+    expect(kept.connections[0].messages.find(m => m.id === offer.id)?.meetingProposal?.status).toBe('confirmed');
+    expect(kept.connections[0].messages.find(m => m.id === proposalId)?.meetingProposal?.status).toBe('declined');
+    expect(kept.connections[0].messages.at(-1)).toMatchObject({ from: 'me', text: '원래 약속대로 만나요' });
+  });
+
   it('약속 제안은 열린 방의 메시지에만 남고 확정된 만남으로 기록되지 않는다', () => {
     const s = simulateMutualAccept(answerLetter(withLetter(), 'L1', 'accept', ctx(), { ticketId: 'own' }), 'L1', ctx());
     const context = ctx();

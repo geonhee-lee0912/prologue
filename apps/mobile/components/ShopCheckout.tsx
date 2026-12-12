@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { refundNotice } from '../domain/refund-notice';
 import { gathering } from '../domain/launch';
-import { membershipMonths, type ShopProduct } from '../domain/shop';
+import { membershipMonths, STORE_PRICE_PLACEHOLDER, type ShopProduct } from '../domain/shop';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -13,7 +13,7 @@ import { profileSheetEdges } from './profile-sheet-insets';
 import { Check } from './ProfileFields';
 import { Button } from './ui';
 
-export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onReturn: () => void }) {
+export function ShopCheckout({ product, onReturn, secondary }: { product: ShopProduct; onReturn: () => void; secondary?: boolean }) {
   const theme = useTheme();
   const order = useAppStore(s => s.shopLedger.order);
   const open = useAppStore(s => s.beginShopCheckout);
@@ -44,10 +44,10 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
     <Text style={[TYPE.supporting, { color: theme.sub }]}>소개가 열리기 전에는 모든 기능이 무료예요. 소개가 열리면 구매할 수 있어요.</Text>
   </View>;
   return <View style={styles.footer}>
-    {pending && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>결제 내역을 확인하고 있어요. 확인되면 혜택을 한 번만 지급해요.</Text>}
+    {pending && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>결제를 확인하고 있어요. 확인되면 {member ? '바로 멤버십이 시작돼요' : conditionCheck ? '인증 1건이 들어와요' : '내 연결권에 한 장이 들어와요'}.</Text>}
     {failed && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>모의 결제에 실패했어요. 다시 시도할 수 있어요.</Text>}
     <View style={styles.actions}>
-      <Button disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
+      <Button variant={secondary && !pending && !failed ? 'secondary' : 'primary'} disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
         label={!__DEV__ ? '판매 준비 중' : pending ? '결제 내역 확인' : failed ? '다시 모의 구매하기' : '모의 구매하기'}
         onPress={() => pending ? setChecking(true) : open(product)} />
     </View>
@@ -72,8 +72,9 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
               <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? `멤버십 ${months}개월` : conditionCheck ? '조건 인증 1건' : '연결권 1장'}</Text>
             <Text style={[TYPE.body, { color: theme.sub }]}>{member
               ? `오늘부터 ${months}개월 동안 갈피와 자유롭게 대화하고, 연결권 없이 연결해요. 자동 갱신은 꺼져 있어요.`
-              : conditionCheck ? '재직·학력·소득 중 하나를 인증해요. 확인에 드는 실제 비용만 받아요. 멤버십 중에는 결제 없이 인증할 수 있어요.'
+              : conditionCheck ? '재직·소득 중 하나를 인증해요. 확인에 드는 실제 비용만 받아요. 멤버십 중에는 결제 없이 인증할 수 있어요.'
               : '지금 내 연결권에 한 장을 추가해요. 산 연결권은 만료되지 않아요.'}</Text>
+            <PriceRow />
             <Text style={[TYPE.supporting, { color: theme.sub }]}>미리보기용 구매예요. 실제 결제 금액은 0원이에요.</Text>
             {member && days > 0 && <Text style={[TYPE.supporting, { color: theme.ink }]}>무료 체험이 {days}일 남았어요. 지금 시작하면 남은 체험 기간은 멤버십에 더해지지 않아요.</Text>}
             {/* 결제 전에 환불 규칙과 계산을 미리 보인다 (컨셉 v2 5.7) */}
@@ -94,7 +95,17 @@ export function ShopCheckout({ product, onReturn }: { product: ShopProduct; onRe
   </View>;
 }
 
+/** 결제 금액 자리 — 스토어 연결 뒤 현지화 가격이 들어간다 */
+export function PriceRow() {
+  const theme = useTheme();
+  return <View accessible style={[styles.price, { borderColor: theme.line }]}>
+    <Text style={[TYPE.supporting, { color: theme.sub }]}>결제 금액</Text>
+    <Text style={[TYPE.label, { color: theme.ink }]}>{STORE_PRICE_PLACEHOLDER}</Text>
+  </View>;
+}
+
 const styles = StyleSheet.create({
+  price: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: SPACE.s, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   footer: { paddingHorizontal: SPACE.l, paddingTop: SPACE.s, paddingBottom: SPACE.m, gap: SPACE.s },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.34)' },
   sheet: { alignSelf: 'center', width: '100%', maxWidth: 520, maxHeight: '90%', borderTopLeftRadius: 24, borderTopRightRadius: 24 },

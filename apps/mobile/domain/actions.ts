@@ -322,7 +322,7 @@ export function confirmedMeeting(meetings: Meeting[], connection: Connection | u
     (m.proposalId ? m.proposalId === proposalId : m.date === proposal.when && m.place === proposal.place));
 }
 
-function closeProposal(message: PersonMessage, status: 'replaced' | 'cancelled'): PersonMessage {
+function closeProposal(message: PersonMessage, status: 'replaced' | 'cancelled' | 'declined'): PersonMessage {
   return message.meetingProposal ? { ...message, meetingProposal: { ...message.meetingProposal, status } } : message;
 }
 
@@ -391,6 +391,20 @@ export function acceptMeeting(state: AppState, connectionId: string, messageId: 
     connections: state.connections.map(c => c === connection ? { ...c, messages } : c),
     meetings: [...state.meetings.filter(m => m !== previous), { proposalId: message.id, connectionId, date: proposal.when, place: proposal.place, address: proposal.address, venueId: proposal.venueId, feedbackGiven: false }],
   };
+}
+
+/** 받은 제안에 '아직은' 이라고 답하는 말. 확정된 약속의 변경안이면 원래 약속을 지킨다는 뜻이 된다. */
+export function declineMeetingText(proposal: Pick<NonNullable<PersonMessage['meetingProposal']>, 'revisionOf'>): string {
+  return proposal.revisionOf ? '원래 약속대로 만나요' : '조금 더 이야기하고 싶어요';
+}
+
+export function declineMeeting(state: AppState, connectionId: string, messageId: string, ctx: Ctx): AppState {
+  const connection = state.connections.find(c => c.id === connectionId && !c.ended);
+  const message = connection?.messages.find(m => m.id === messageId);
+  if (!connection || !message?.meetingProposal || !canAnswerMeeting(message, ctx.now)) return state;
+  const messages = connection.messages.map(m => m === message ? closeProposal(m, 'declined') : m);
+  messages.push({ id: ctx.newId(), from: 'me', at: ctx.now.toISOString(), text: declineMeetingText(message.meetingProposal) });
+  return { ...state, connections: state.connections.map(c => c === connection ? { ...c, messages } : c) };
 }
 
 export function cancelMeeting(state: AppState, connectionId: string, proposalId: string, ctx: Ctx): AppState {

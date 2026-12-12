@@ -160,7 +160,7 @@ export function GalpiMessageView({
       {dateChip}
       <View style={[styles.row, start ? chatSurfaces.messageGroupStart : chatSurfaces.messageContinuation]}>
         {!mine && <View style={styles.avatarSlot}>
-          {start && <Pressable accessibilityRole="button" accessibilityLabel="갈피 프로필 보기"
+          {start && <Pressable accessibilityRole="button" accessibilityLabel="갈피의 방 보기"
             hitSlop={4} onPress={onProfile}><GalpiAvatar size={36} /></Pressable>}
         </View>}
         <View style={[styles.column, mine && styles.myColumn]}>

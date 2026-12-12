@@ -7,7 +7,8 @@ export const membershipMonths = (product: ShopProduct) => product === 'membershi
 interface Checkout { id: number; product: ShopProduct; status: 'review' | 'pending' | 'cancelled' | 'failed' | 'paid'; submittedAt?: string }
 /** period: 지금 몇 번째 결제 주기인지(0부터). 자동 갱신(renews)은 사용자가 켤 때만 (컨셉 v2 5.5) */
 /** waitRewards: 기다림 보상으로 늘린 기록. 늘린 날만큼 이용 기간과 다음 결제일이 밀린다 (컨셉 v2 3.5) */
-interface Membership { startedAt: string; months: 1 | 3; period: number; renews: boolean; grace?: boolean; waitRewards?: { at: string; period: number }[] }
+/** graceUntil: 스토어가 알려 준 갱신 유예 기한. 스토어마다 길이가 달라 앱이 정하지 않는다 */
+interface Membership { startedAt: string; months: 1 | 3; period: number; renews: boolean; grace?: boolean; graceUntil?: string; waitRewards?: { at: string; period: number }[] }
 export interface ShopLedger {
   order: Checkout | null;
   membership: Membership | null;
@@ -77,3 +78,6 @@ export function resolveMockGrace(shop: ShopLedger, outcome: 'renewed' | 'ended',
   if (outcome === 'ended') return { ...shop, membership: null };
   return advanceMockMembership({ ...shop, membership: { ...sub, renews: true, grace: false } }, now);
 }
+
+/** 결제 금액은 스토어가 내려주는 현지화 가격을 그대로 보인다. 금액은 저장소에 적지 않는다 — 스토어 연결 전에는 자리만 보인다 */
+export const STORE_PRICE_PLACEHOLDER = '스토어 가격';

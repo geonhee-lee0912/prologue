@@ -81,7 +81,7 @@ const PROFILES = {
     badges: ['재직 확인'],
     allowedConditions: ['연구원'],
     // 인증하고 공개를 고른 조건, 공개하지 않은 조건이 내 필터에 맞았다는 사실 (컨셉 v2 6장)
-    verifiedConditions: ['학력 · 대학원 졸업 (2026년 11월 인증)'],
+    verifiedConditions: ['연 소득 · 5천만 원 이상 (2026년 11월 인증)'],
     conditionsConfirmed: true,
     selfIntroduction: '주말 아침엔 빵집에 가요. 좋아하는 빵을 하나씩 고르고 창가 자리에 오래 앉아 있는 편이에요. 처음 만나는 사람과도 그런 곳에서 여유롭게 얘기하고 싶어요.',
     why: '민준 님은 단골 빵집에 손님이 뜸한 시간을 알아 뒀대요. 창가 자리에서 마주 앉아 느긋하게 이야기 나누는 첫 만남을 좋아한다고 해요.',
@@ -206,6 +206,8 @@ function withFirstReply(state: AppState, now: Date): AppState {
     ...state,
     connections: [{
       ...conversation,
+      // 첫인사보다 연결이 늦으면 첫인사가 기한 계산에서 빠져 '첫 답장' 기한이 다시 뜬다 (화면 검토 2026-12-11)
+      connectedAt: new Date(Math.min(Date.parse(conversation.connectedAt ?? now.toISOString()), now.getTime() - 2 * 60_000)).toISOString(),
       celebrated: true,
       messages: [
         { id: 'greeting', from: 'me', at: new Date(now.getTime() - 60000).toISOString(),

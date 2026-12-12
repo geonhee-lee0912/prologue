@@ -5,7 +5,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { connectsFree } from '../../domain/actions';
 import { gathering } from '../../domain/launch';
-import { ShopCheckout } from '../../components/ShopCheckout';
+import { Choices } from '../../components/ProfileFields';
+import { PriceRow, ShopCheckout } from '../../components/ShopCheckout';
 import { Button, Header, Screen } from '../../components/ui';
 import { useAppStore } from '../../state/app-store';
 import { paidUntil, waitRewardDays, type ShopProduct } from '../../domain/shop';
@@ -38,10 +39,10 @@ export default function MembershipDetails() {
       <Header title={membership ? '내 멤버십' : '멤버십'} onBack={goBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.section}>
-          {membership && <Text style={[TYPE.action, { color: t.mark }]}>{membership.grace ? '갱신 결제 유예 중' : '이용 중'}</Text>}
-          <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>{membership?.grace ? '결제 수단을 확인해 주세요' : membership ? '갈피와 함께하는 중이에요' : '갈피와 대화를 이어가요'}</Text>
+          {membership && <Text style={[TYPE.action, { color: t.mark }]}>{membership.grace ? '갱신 결제 확인 필요' : '이용 중'}</Text>}
+          <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>{membership?.grace ? '갱신 결제가 아직 안 됐어요' : membership ? '갈피와 함께하는 중이에요' : '갈피와 대화를 이어가요'}</Text>
           <Text style={[TYPE.body, { color: t.sub }]}>{membership?.grace
-            ? '유예 기간에는 갈피와 계속 대화할 수 있어요.'
+            ? `${membership.graceUntil ? untilLabel(new Date(membership.graceUntil)) : '스토어가 정한 기간 안에'} 결제 수단을 확인하면 그대로 이어져요. 그동안에도 갈피와 계속 대화할 수 있어요.`
             : membership
             ? `이번 이용 기간은 ${untilLabel(paidUntil(membership))}예요.${waitRewardDays(membership) ? ` 기다림 보상 ${waitRewardDays(membership)}일이 들어 있어요.` : ''}`
             : '지난 만남은 어땠는지, 다음엔 어떤 사람을 만나고 싶은지 갈피에게 들려주세요.'}</Text>
@@ -65,7 +66,7 @@ export default function MembershipDetails() {
             </View>
           </View>}
         </View>
-        <View>
+        {!membership && <View>
           <View accessible accessibilityLabel="무료와 멤버십 비교" style={[styles.row, { backgroundColor: t.fill, borderRadius: RADIUS.chip }]}>
             <Text style={[styles.key, TYPE.action, { color: t.ink }]}>이용 혜택</Text>
             <Text style={[styles.cell, TYPE.action, { color: t.ink }]}>무료</Text>
@@ -79,28 +80,31 @@ export default function MembershipDetails() {
             </View>
           ))}
           <Text style={[styles.note, TYPE.caption, { color: t.sub }]}>두 플랜 모두 잘 맞는 사람이 있을 때 한 분씩 소개해요. 편지를 열고 프로필 공개를 결정하는 건 무료예요.</Text>
-        </View>
+        </View>}
         <View style={[styles.grace, { backgroundColor: t.fill }]}>
           <Text style={[TYPE.label, { color: t.ink }]}>기다리는 사람을 지키는 약속</Text>
-          <Text style={[TYPE.supporting, { color: t.sub }]}>서로 수락한 뒤 상대의 첫 메시지에 답하지 않거나 두 분 모두 첫인사를 하지 않으면, 구독 중이어도 다음 연결 한 번은 연결권이 필요해요. 정중히 넘기거나 끝내면 해당하지 않아요. 이런 일이 90일 안에 두 번 있으면 멤버십과 관계없이 30일 동안 주 편지가 한 통 줄어요.</Text>
+          {[
+            '서로 수락한 뒤 상대의 첫 메시지에 답하지 않거나 두 분 모두 첫인사를 하지 않으면, 구독 중이어도 다음 연결 한 번은 연결권이 필요해요.',
+            '정중히 넘기거나 대화를 끝내면 해당하지 않아요.',
+            '이런 일이 90일 안에 두 번 있으면 멤버십과 관계없이 30일 동안 주 편지가 한 통 줄어요.',
+          ].map(line => <Text key={line} style={[TYPE.supporting, { color: t.sub }]}>· {line}</Text>)}
           {owesTicket && <Text style={[TYPE.supporting, { color: t.ink }]}>지금은 다음 연결 한 번에 연결권이 필요해요. 구독을 새로 시작해도 그대로예요.</Text>}
         </View>
         {!membership && trialOpen && <View style={[styles.grace, { borderColor: t.line, borderWidth: 1 }]}>
           <Text style={[TYPE.label, { color: t.ink }]}>{POLICY.trial.days}일 무료 체험</Text>
           <Text style={[TYPE.supporting, { color: t.sub }]}>{POLICY.trial.days}일 동안 갈피와 자유롭게 대화하고 연결권 {POLICY.trial.tickets}장을 받아요. 원할 때 한 번 시작할 수 있고, 끝나도 자동으로 결제되지 않아요.</Text>
-          <View style={styles.actions}><Button variant="secondary" label="체험 시작하기" onPress={startTrial} /></View>
         </View>}
         {!membership && trialEndsAt !== null && trialEndsAt > Date.now() && <Text style={[TYPE.supporting, { color: t.sub }]}>무료 체험 중 · {untilLabel(new Date(trialEndsAt))}</Text>}
         {!membership && !beforeLaunch && <View style={styles.section}>
           <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>기간</Text>
-          <View style={styles.actions}>
-            {([['membership1', '1개월'], ['membership3', '3개월']] as const).map(([value, label]) =>
-              <Button key={value} label={label} variant={product === value ? 'primary' : 'secondary'} onPress={() => setProduct(value)} />)}
-          </View>
+          <Choices columns={2} options={['1개월', '3개월']} selected={product === 'membership3' ? '3개월' : '1개월'}
+            onSelect={label => setProduct(label === '3개월' ? 'membership3' : 'membership1')} />
+          <PriceRow />
           <Text style={[TYPE.caption, { color: t.sub }]}>자동 갱신은 꺼진 채로 시작해요. 원하면 구독한 뒤 켤 수 있어요.</Text>
         </View>}
       </ScrollView>
-      {!membership && <ShopCheckout product={product} onReturn={goBack} />}
+      {!membership && <ShopCheckout product={product} onReturn={goBack} secondary={trialOpen} />}
+      {!membership && trialOpen && <View style={styles.trial}><Button label={`${POLICY.trial.days}일 무료로 시작하기`} onPress={startTrial} /></View>}
     </Screen>
   );
 }
@@ -114,4 +118,5 @@ const styles = StyleSheet.create({
   key: { flex: 1.15 },
   cell: { flex: 1, textAlign: 'center' },
   note: { marginTop: SPACE.s },
+  trial: { paddingHorizontal: SPACE.l, paddingBottom: SPACE.m, flexDirection: 'row' },
 });
