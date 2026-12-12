@@ -23,7 +23,7 @@ function ConsentRow({ document, checked, onToggle }: RowProps) {
           aria-checked={checked} accessibilityState={{ checked }} onPress={onToggle} style={styles.choice}>
           <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? COLORS.mark : COLORS.sub} />
         </Pressable>
-        <Link href={{ pathname: '/signup-documents/[document]', params: { document } }} asChild>
+        <Link href={{ pathname: '/signup-documents/[document]', params: { document, from: 'signup' } }} asChild>
           <Pressable accessibilityRole="link" accessibilityLabel={`${label} 상세 보기`} style={styles.details}>
             <Text style={styles.label}><Text style={styles.kind}>{kind}  </Text>{label}</Text>
             <Ionicons name="chevron-forward" size={20} color={COLORS.sub} />

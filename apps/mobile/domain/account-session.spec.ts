@@ -50,6 +50,19 @@ describe('회원 탈퇴', () => {
     expect(d.clear).toHaveBeenCalledOnce();
   });
 
+  it('서버가 받아들인 뒤 기기 정리가 실패해도 탈퇴로 끝난다', async () => {
+    const d = deps('token');
+    d.clear.mockRejectedValueOnce(new Error('storage'));
+    await expect(withdrawAccount(d)).resolves.toBe('withdrawn');
+  });
+
+  it('기기에서 토큰을 읽지 못하면 서버를 부르지 않고 실패로 알린다', async () => {
+    const d = deps('token');
+    d.getAccessToken.mockRejectedValueOnce(new Error('storage'));
+    await expect(withdrawAccount(d)).resolves.toBe('failed');
+    expect(d.withdrawAccount).not.toHaveBeenCalled();
+  });
+
   it('그 밖의 실패는 계정과 기기 상태를 그대로 둔다', async () => {
     const d = deps('token', new ApiError('SERVER', 'down', 500));
     await expect(withdrawAccount(d)).resolves.toBe('failed');

@@ -34,8 +34,12 @@ export function Withdrawal({ preview }: { preview: boolean }) {
     if (preview) { state.loadScenario('firstRun'); setStep('done'); return; }
     setBusy(true);
     setFailed(false);
-    const result = await withdrawAccount();
-    setBusy(false);
+    let result: Awaited<ReturnType<typeof withdrawAccount>> = 'failed';
+    try {
+      result = await withdrawAccount();
+    } finally {
+      setBusy(false);
+    }
     if (result === 'withdrawn') setStep('done');
     else if (result === 'login') router.replace({ pathname: '/a03-login', params: { mode: 'login' } });
     else setFailed(true);

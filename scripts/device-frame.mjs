@@ -154,7 +154,7 @@ const server = http.createServer((req, res) => {
     '/signup/intro': '/a02-intro',
     '/signup/start': '/a03-login?mode=signup',
     '/signup/consent': '/a03-login?mode=signup&step=consent',
-    '/signup/document': '/signup-documents/sensitive',
+    '/signup/document': '/signup-documents/sensitive?from=signup',
     '/signup/profile': '/me/write-profile',
     '/signup/login': '/a03-login?mode=login',
   };

@@ -8,7 +8,9 @@ import { COLORS, SPACE, TYPE } from '../../../theme/tokens';
 
 export default function SignupDocumentScreen() {
   const router = useRouter();
-  const { document } = useLocalSearchParams<{ document: string }>();
+  const { document, from } = useLocalSearchParams<{ document: string; from?: string }>();
+  // 동의 버튼은 가입 중에만 — 설정·고객센터에서 열면 읽기만 한다 (동의는 각 화면의 스위치로 바꾼다)
+  const signup = from === 'signup';
   const checked = useAppStore(s => s.signupChecked);
   const setChecked = useAppStore(s => s.setSignupChecked);
   const consentPage = { pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } } as const;
@@ -36,9 +38,9 @@ export default function SignupDocumentScreen() {
             </View>
           ))}
         </ScrollView>
-        <View style={styles.footer}>
+        {signup && <View style={styles.footer}>
           <Button label={agreed ? '돌아가기' : '동의하고 돌아가기'} onPress={agreeAndBack} />
-        </View>
+        </View>}
       </View>
     </Screen>
   );
