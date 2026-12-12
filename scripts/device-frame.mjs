@@ -174,6 +174,10 @@ const server = http.createServer((req, res) => {
       ['지난 대화', '/app/chats' + home + '&section=past'], ['이야기 탭', '/app/story' + home],
       ['설정 탭', '/app/settings' + home],
     ]],
+    first: ['갈피 첫 만남', [
+      ['첫 홈', '/home-first-greeting'], ['첫 인사', '/galpi-chat/greeting'], ['첫 답장 실패', '/galpi-chat/first-reply-failed'],
+      ['만날 지역 확인', '/galpi-chat/meeting-area'], ['첫 소개 준비 끝', '/galpi-chat/first-intro-ready'],
+    ]],
     letter: ['소개 편지', [
       ['대화 속 편지', '/app/galpi/chat?preview=chat-letter'], ['편지 열기', '/app/letter/L-one?preview=chat-letter'],
       ['공개 대기', '/galpi-chat/letter/sharing-waiting'], ['프로필 공개', '/galpi-chat/letter/profile-open'],
