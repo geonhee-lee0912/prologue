@@ -3,11 +3,13 @@
  * 말투: 해요체, 짧게, 질문 하나로 끝맺기 (갈피 문서 3.3, 3.6 ④)
  * 종교·건강·성생활은 묻지 않는다 (갈피 문서 3.4). 조건 정보는 편지에 적을지 따로 묻는다 (4장)
  */
+import { GALPI_COPY } from '@prologue/shared';
 import { POLICY } from '@prologue/shared/policy';
 import type { AppState, Chapter, GalpiMessage } from './types';
 
 export const INTERVIEW_QUESTIONS: readonly string[] = [
-  '요즘 하루를 마치면 주로 뭐 하세요? 다른 얘기가 먼저 떠오르면 그 얘기부터 들려주세요.',
+  // 첫 질문은 서버의 첫 만남과 같은 문구다
+  GALPI_COPY.firstMeeting[GALPI_COPY.firstMeeting.length - 1],
   '그 얘기, 조금 더 들려주실래요?',
   '주말에는 주로 어떻게 보내요?',
   '최근에 웃었던 일 하나만 들려줄래요?',
@@ -48,15 +50,16 @@ export interface ScriptResult {
   newChapters: Chapter[];
 }
 
-/** 첫 만남 — 자기소개, 사람이 아님, 서고 규칙, 가벼운 질문 하나 (갈피 문서 3.6 ③) */
+/** 첫 만남 — 손 흔드는 표정, 자기소개, 사람이 아님, 서고 규칙, 가벼운 질문 하나 (갈피 문서 3.6 ③). 서버의 첫 만남과 같은 문구 */
 export function firstMeetingMessages(ctx: ScriptContext): GalpiMessage[] {
   const at = ctx.now.toISOString();
   return [
+    { id: ctx.newId(), kind: 'emoticon', from: 'galpi', expression: 'wave', at },
     {
       id: ctx.newId(),
       kind: 'text',
       from: 'galpi',
-      text: ['반가워요, 소개를 도와드릴 갈피예요.', '대화 원문은 다른 사용자에게는 보여주지 않아요. 편지에는 직접 확인한 문장만 담아요.', INTERVIEW_QUESTIONS[0]].join('\n\n'),
+      text: GALPI_COPY.firstMeeting.join('\n\n'),
       at,
     },
   ];

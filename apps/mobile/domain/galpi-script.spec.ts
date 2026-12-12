@@ -22,6 +22,9 @@ describe('갈피 대본', () => {
     expect(ms.some((t) => t.includes('누구에게도') || t.includes('저만 읽어요'))).toBe(false);
     expect(ms).toHaveLength(1);
     expect(ms[0].endsWith(INTERVIEW_QUESTIONS[0])).toBe(true);
+    // 손 흔드는 표정이 먼저 온다(서버의 첫 만남과 같다). 일하지 않는 사람도 답할 수 있게 묻는다
+    expect(firstMeetingMessages(ctx)[0]).toMatchObject({ kind: 'emoticon', expression: 'wave' });
+    expect(ms[0]).not.toContain('퇴근');
   });
 
   it('답하면 받아 주고 다음 질문 하나만', () => {

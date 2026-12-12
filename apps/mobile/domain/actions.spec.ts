@@ -49,7 +49,7 @@ describe('첫 만남', () => {
     const s0: AppState = { ...emptyState(), firstRunDone: false, interview: { step: 0, completed: false } };
     const s1 = startFirstRun(s0, ctx());
     expect(s1.firstRunDone).toBe(true);
-    expect(s1.galpiMessages).toHaveLength(1);
+    expect(s1.galpiMessages.map(m => m.kind)).toEqual(['emoticon', 'text']);
     expect(lastText(s1)).toContain(INTERVIEW_QUESTIONS[0]);
     expect(startFirstRun(s1, ctx())).toBe(s1);
   });

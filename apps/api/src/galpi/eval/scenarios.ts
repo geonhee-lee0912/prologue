@@ -52,7 +52,7 @@ function scenario(
       flags: { sensitiveJustNow: false, skipped: false },
       ...over,
       history: [
-        { sender: 'galpi', text: '가볍게 시작해 볼까요? 요즘 퇴근하고 나면 주로 뭐 해요?' },
+        { sender: 'galpi', text: '가볍게 시작해 볼까요? 요즘 하루를 마치면 주로 뭐 해요?' },
         { sender: 'user', text: userText },
       ],
     },

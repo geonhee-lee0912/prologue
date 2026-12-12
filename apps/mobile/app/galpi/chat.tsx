@@ -160,7 +160,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
 
   const now = new Date();
   const pending = pinnedLetter(letters, now);
-  const announcements = roomAnnouncements(roomNotices, access, trialEndsAt, beforeLaunch);
+  const announcements = roomAnnouncements(roomNotices, access, trialEndsAt, beforeLaunch, galpiMessages.some(m => m.from === 'me'));
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
