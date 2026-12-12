@@ -9,6 +9,7 @@ import { pinnedLetter, withdrawSharing } from '../domain/letters';
 import { criteriaFrom, remainingIntroductions, savedCriteria, type IntroductionCriteria, type IntroductionRequest } from '../domain/introduction-criteria';
 import { validAgeRange } from '../domain/signup-profile';
 import { readVisibleGalpiMessages } from '../domain/galpi-read';
+import { mergeServerMessages, type GalpiFailure, type GalpiServerResult } from '../domain/galpi-sync';
 import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
@@ -31,7 +32,8 @@ import { isNewsReaction, type ConditionKind, type NewsReaction, type VenueFeedba
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
 export const MAX_QUESTION_REPLY = 100;
-export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string };
+/** 아직 대화에 들어가지 못한 내 말 — 서버로 보내는 중(sending)이거나 보내지 못했다(reason 은 서버 연결 때만) */
+export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string; sending?: boolean; reason?: GalpiFailure };
 type QuestionActivity = {
   answer?: string;
   /** 답변 키별 내 반응. 한 답변에 여러 개 달 수 있다 */
@@ -110,6 +112,12 @@ export interface AppStore extends AppState, ShopSlice {
   setGalpiDraft: (text: string) => void;
   failedGalpiReplies: FailedGalpiReply[];
   sendToGalpi: (text: string, opts?: { skipped?: boolean; offline?: boolean; retryId?: string }) => void;
+  /** 서버 연결 — 첫 만남·다시 열기로 받은 대화를 놓는다 */
+  showServerGalpi: (messages: AppState['galpiMessages']) => void;
+  /** 서버 연결 — 보낼 말을 '보내는 중'으로 놓고 그 id 를 준다. 다시 보내기면 같은 id */
+  queueGalpiReply: (text: string, retryId?: string) => string;
+  /** 서버 연결 — 보낸 결과로 '보내는 중'을 대화에 넣거나 실패로 바꾼다 */
+  settleGalpiReply: (id: string, result: GalpiServerResult) => void;
   confirmMeetingAreas: (messageId: string, areas: string[]) => void;
   answerMeetingFollowup: (meetingKey: string, answer: A.MeetingAnswer) => void;
   saveMeetingFeedbackCriterion: (meetingKey: string, key: FeedbackKey | null, scope: FeedbackScope) => void;
@@ -486,6 +494,19 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const match = activeFeedbackCriteria(s, 'venue').find(item => item.criterion.key === key);
     return match ? { meetings: useFeedbackCriterion(s.meetings, match.meeting, suggestionId) } : s;
   }),
+  showServerGalpi: messages => set(s => ({ firstRunDone: true, galpiMessages: mergeServerMessages(s.galpiMessages, messages, true) })),
+  queueGalpiReply: (text, retryId) => {
+    const id = retryId ?? ctx().newId();
+    set(s => retryId
+      ? { failedGalpiReplies: s.failedGalpiReplies.map(r => r.id === id ? { ...r, sending: true, reason: undefined } : r) }
+      : { galpiDraft: '', failedGalpiReplies: [...s.failedGalpiReplies,
+        { id, kind: 'text', from: 'me', text, at: new Date().toISOString(), sending: true }] });
+    return id;
+  },
+  settleGalpiReply: (id, result) => set(s => result.kind === 'ok'
+    ? { galpiMessages: mergeServerMessages(s.galpiMessages, result.messages, false),
+      failedGalpiReplies: s.failedGalpiReplies.filter(r => r.id !== id) }
+    : { failedGalpiReplies: s.failedGalpiReplies.map(r => r.id === id ? { ...r, sending: false, reason: result.reason } : r) }),
   confirmMeetingAreas: (messageId, selected) => set(s => {
     const card = s.galpiMessages.find(m => m.id === messageId);
     if (card?.kind !== 'meetingAreaCheck' || card.confirmed) return s;

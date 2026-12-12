@@ -21,7 +21,9 @@ import { timeLeftLabel } from '../../domain/time';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { galpiEntryMessage, isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
 import { trialFollowupAt, useAppStore } from '../../state/app-store';
-import { galpiChatMode } from '../../domain/galpi-access';
+import { freeAnswer, galpiChatMode } from '../../domain/galpi-access';
+import { GALPI_FAILURE_ACTION, GALPI_FAILURE_TEXT, retryable, type GalpiFailure } from '../../domain/galpi-sync';
+import { galpiUsesServer, openGalpi, sendToGalpiServer } from '../../lib/galpi-server';
 import { gathering } from '../../domain/launch';
 import { POLICY } from '@prologue/shared/policy';
 import { TYPE, SPACE } from '../../theme/tokens';
@@ -92,6 +94,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const startFirstRun = useAppStore((s) => s.startFirstRun);
   const openGalpiChat = useAppStore((s) => s.openGalpiChat);
   const sendToGalpi = useAppStore((s) => s.sendToGalpi);
+  const showServerGalpi = useAppStore(s => s.showServerGalpi);
+  const queueGalpiReply = useAppStore(s => s.queueGalpiReply);
+  const settleGalpiReply = useAppStore(s => s.settleGalpiReply);
   const markGalpiRead = useAppStore((s) => s.markGalpiRead);
   const draft = useAppStore(s => s.galpiDraft);
   const setDraft = useAppStore(s => s.setGalpiDraft);
@@ -151,12 +156,35 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     };
   }, [refreshTrialAccess, checkVisible]));
 
+  // 로그인했으면 갈피 서버와 잇는다. 미리보기·로그인 전은 앱 안의 예시 대사로 돈다
+  const [source, setSource] = useState<'checking' | 'mock' | 'server'>(preview || tasteLetterId ? 'mock' : 'checking');
+  const [entryFailure, setEntryFailure] = useState<GalpiFailure | null>(null);
+  const [opening, setOpening] = useState(0);
+  useEffect(() => {
+    if (source !== 'checking') return;
+    let live = true;
+    void galpiUsesServer().then(server => { if (live) setSource(server ? 'server' : 'mock'); });
+    return () => { live = false; };
+  }, [source]);
+  // 첫 만남 — 처음이면 첫 인사가 생기고, 이미 만났으면 최근 대화를 이어서 본다
+  useEffect(() => {
+    if (source !== 'server') return;
+    let live = true;
+    setEntryFailure(null);
+    void openGalpi().then(result => {
+      if (!live) return;
+      if (result.kind === 'ok') showServerGalpi(result.messages);
+      else setEntryFailure(result.reason);
+    });
+    return () => { live = false; };
+  }, [source, opening, showServerGalpi]);
+
   // 어느 입구로 들어와도 같은 대화 — 갈피가 먼저 건넬 말이 있으면 그 말에 바로 답하는 상태로 열린다 (앱 IA 3.5)
   useEffect(() => {
-    if (tasteLetterId) return;
+    if (tasteLetterId || source !== 'mock') return;
     if (!firstRunDone) startFirstRun();
     else openGalpiChat();
-  }, [firstRunDone, startFirstRun, openGalpiChat, tasteLetterId]);
+  }, [source, firstRunDone, startFirstRun, openGalpiChat, tasteLetterId]);
 
   const now = new Date();
   const pending = pinnedLetter(letters, now);
@@ -168,9 +196,19 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     else router.replace('/friends');
   };
   const openProfile = () => router.push('/galpi/room');
+  const sendToServer = async (text: string, retryId?: string) => {
+    // 무료는 갈피가 물을 때만 짧게 답한다 (컨셉 v2 5.2) — 서버는 아직 이 차이를 모른다
+    if (mode === 'listen') return showNotice();
+    const id = queueGalpiReply(retryId ? text : mode === 'answer' ? freeAnswer(text) : text.trim(), retryId);
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+    const sent = useAppStore.getState().failedGalpiReplies.find(reply => reply.id === id);
+    settleGalpiReply(id, await sendToGalpiServer(sent?.text ?? text));
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  };
   const send = (text: string, retryId?: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() || source === 'checking') return;
     useAppStore.getState().refreshShopAccess();
+    if (source === 'server') return void sendToServer(text, retryId);
     const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
     sendToGalpi(text, { retryId, offline });
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
@@ -248,6 +286,10 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       <Text style={[styles.disclosure, { color: t.sub }]}>
         갈피는 AI예요. 대화 원문은 상대에게 보이지 않아요. 대화에서 나온 이야기는 내가 확인한 문장만 소개 편지에 담겨요.
       </Text>
+      {entryFailure && <View style={styles.entryFailure}>
+        <Text style={[TYPE.supporting, styles.center, { color: t.sub }]} accessibilityLiveRegion="polite">{GALPI_FAILURE_TEXT[entryFailure]}</Text>
+        <FailureAction reason={entryFailure} onRetry={() => setOpening(n => n + 1)} />
+      </View>}
       {messages.map((m, i) => {
         const letterId = 'letterId' in m ? m.letterId : m.kind === 'text' ? m.followsLetterId : undefined;
         const letter = letterId ? letters.find(l => l.id === letterId) : undefined;
@@ -283,13 +325,22 @@ function GalpiChat({ colors, noticeColors, ruling }: {
             <Text style={[TYPE.action, { color: t.ink }]}>이번 편지에 담을 내 이야기 확인</Text>
             <Ionicons name="chevron-forward" size={15} color={t.ink} />
           </Pressable>}
-          {failedReply && <View style={styles.retryLine}>
-            <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">전송 실패</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="다시 보내기" style={styles.retryButton}
-              onPress={() => send(failedReply.text, failedReply.id)}>
-              <Ionicons name="refresh" size={15} color={t.ink} />
-              <Text style={[TYPE.action, { color: t.ink }]}>다시 보내기</Text>
-            </Pressable>
+          {failedReply?.sending ? <View style={styles.retryLine}>
+            <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">보내는 중</Text>
+          </View> : failedReply && <View style={styles.failedReply}>
+            {failedReply.reason && failedReply.reason !== 'failed' && <Text style={[TYPE.caption, { color: t.sub }]}>
+              {GALPI_FAILURE_TEXT[failedReply.reason]}
+            </Text>}
+            <View style={styles.retryLine}>
+              <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">전송 실패</Text>
+              {!failedReply.reason || retryable(failedReply.reason)
+                ? <Pressable accessibilityRole="button" accessibilityLabel="다시 보내기" style={styles.retryButton}
+                  onPress={() => send(failedReply.text, failedReply.id)}>
+                  <Ionicons name="refresh" size={15} color={t.ink} />
+                  <Text style={[TYPE.action, { color: t.ink }]}>다시 보내기</Text>
+                </Pressable>
+                : <FailureAction reason={failedReply.reason} />}
+            </View>
           </View>}
         </View>;
       })}
@@ -307,8 +358,26 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   );
 }
 
+/** 실패를 풀러 가는 버튼 — 로그인·본인인증은 그 화면으로, 다시 시도로 풀리는 실패는 다시 시도 */
+function FailureAction({ reason, onRetry }: { reason: GalpiFailure; onRetry?: () => void }) {
+  const t = useTheme();
+  const router = useRouter();
+  const action = GALPI_FAILURE_ACTION[reason];
+  if (action) return <Pressable accessibilityRole="button" style={styles.retryButton} onPress={() => router.push(action.href)}>
+    <Text style={[TYPE.action, { color: t.ink }]}>{action.label} ›</Text>
+  </Pressable>;
+  if (!onRetry || !retryable(reason)) return null;
+  return <Pressable accessibilityRole="button" style={styles.retryButton} onPress={onRetry}>
+    <Ionicons name="refresh" size={15} color={t.ink} />
+    <Text style={[TYPE.action, { color: t.ink }]}>다시 시도</Text>
+  </Pressable>;
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  center: { textAlign: 'center' },
+  entryFailure: { alignItems: 'center', gap: SPACE.xs, marginTop: SPACE.l },
+  failedReply: { alignItems: 'flex-end' },
   storyLink: { alignSelf: 'flex-start', minHeight: 44, marginLeft: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   retryLine: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: SPACE.s },
   retryButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
