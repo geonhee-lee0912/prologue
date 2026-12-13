@@ -58,7 +58,11 @@ describe('이번 수 고르기 (에이전트 설계 4.2)', () => {
   });
 
   it('첫날 맺을 때가 되면 맺는다', () => {
-    expect(chooseMove(input({ phase: 'first_day', firstDayCloseDue: true }))).toBe('close');
+    expect(chooseMove(input({ phase: 'first_day', firstDayCloseDue: true, ...short }))).toBe('close');
+  });
+
+  it('첫날 맺을 때가 됐어도 이번 말이 길면 이야기를 끊지 않고 따라 묻는다 (설계 2장 "이야기 중간을 자르지 않는다")', () => {
+    expect(chooseMove(input({ phase: 'first_day', firstDayCloseDue: true }))).toBe('follow');
   });
 
   it('맺는 말에는 질문 없이 반응만 한다', () => {
@@ -75,7 +79,11 @@ describe('이번 수 고르기 (에이전트 설계 4.2)', () => {
   });
 
   it('화제가 마무리되면 맺는다', () => {
-    expect(chooseMove(input({ signals: { ...quiet, topicDone: true } }))).toBe('close');
+    expect(chooseMove(input({ signals: { ...quiet, topicDone: true }, ...short }))).toBe('close');
+  });
+
+  it('직전 턴에 화제가 마무리됐어도 이번에 긴 말을 꺼내면 맺지 않고 따라 묻는다 — 신호는 한 턴 늦다 (실제 평가 12-13)', () => {
+    expect(chooseMove(input({ signals: { ...quiet, topicDone: true } }))).toBe('follow');
   });
 
   it('새 사실이 나오면 따라 묻는다', () => {
