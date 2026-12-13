@@ -91,6 +91,47 @@ describe('먼저 말 걸기 실행', () => {
     expect(prompt).not.toContain('지은');
   });
 
+  it('먼저 말 걸면 갈피가 연 대화로 둔다', async () => {
+    const { db, make } = await setup();
+    await make().runOnce(NOW);
+    expect(db.galpiStates[0]).toMatchObject({ threadOpener: 'galpi', threadAt: NOW });
+  });
+
+  it('먼저 말 걸면 그 일정을 물은 것으로 적고 갈피가 연 대화로 둔다', async () => {
+    const { db, llm, make } = await setup();
+    // 실용 정보는 다 알고 있다 — 다음 소재는 날짜가 지난 일정이다
+    for (const key of ['smoking', 'marriage_intent', 'children_intent']) {
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key } }, create: { userId: 'u1', key, value: 'no' }, update: {} });
+    }
+    const source = db.galpiMessages.find((m) => m.sender === 'user');
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '면접', dueFrom: new Date('2026-10-09T00:00:00Z'), dueTo: new Date('2026-10-09T00:00:00Z'), sourceMessageId: source?.id },
+    });
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '여행', dueFrom: new Date('2026-10-20T00:00:00Z'), dueTo: new Date('2026-10-21T00:00:00Z'), sourceMessageId: source?.id },
+    });
+    expect(await make().runOnce(NOW)).toBe(1);
+    expect(String(llm.calls[0].messages.at(-1)?.content)).toContain('"면접"');
+    expect(db.galpiSchedules.find((s) => s.what === '면접')?.askedAt).toEqual(NOW);
+    expect(db.galpiSchedules.find((s) => s.what === '여행')?.askedAt).toBeNull();
+    expect(db.galpiStates[0]).toMatchObject({ threadOpener: 'galpi', threadAt: NOW });
+  });
+
+  it('일정을 물은 말에 답이 없어도 다시 묻지 않는다', async () => {
+    const { db, llm, make } = await setup({ responses: [reply('{name}, 면접 어땠어요?'), reply('요즘 어때요?')] });
+    for (const key of ['smoking', 'marriage_intent', 'children_intent']) {
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key } }, create: { userId: 'u1', key, value: 'no' }, update: {} });
+    }
+    const source = db.galpiMessages.find((m) => m.sender === 'user');
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '면접', dueFrom: new Date('2026-10-09T00:00:00Z'), dueTo: new Date('2026-10-09T00:00:00Z'), sourceMessageId: source?.id },
+    });
+    const service = make();
+    expect(await service.runOnce(NOW)).toBe(1);
+    expect(await service.runOnce(kst(20, 0, 13))).toBe(1);
+    expect(String(llm.calls[1].messages.at(-1)?.content)).not.toContain('"면접"');
+  });
+
   it('같은 날 다시 돌려도 걸지 않는다', async () => {
     const { make } = await setup({ responses: [reply('{name}, 금요일 발표는 잘 끝났어요?'), reply('또 왔어요')] });
     const service = make();

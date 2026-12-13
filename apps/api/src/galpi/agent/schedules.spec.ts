@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validChoice, validSchedules } from './schedules';
+import { chooseProactiveTopic, validChoice, validSchedules } from './schedules';
 
 /** 한국 날짜 2026-10-11 낮 */
 const NOW = new Date('2026-10-11T03:00:00Z');
@@ -67,5 +67,25 @@ describe('모델이 낸 선택지 (에이전트 설계 8장)', () => {
       { key: 'c2', label: '영화' },
       { key: 'c3', label: '음악' },
     ]);
+  });
+});
+
+describe('먼저 말 걸기의 소재 (에이전트 설계 10.2)', () => {
+  const due = [
+    { id: 's1', what: '면접', dueTo: day('2026-10-05') },
+    { id: 's2', what: '발표', dueTo: day('2026-10-08') },
+  ];
+
+  it('소재는 실용 정보 빈칸이 먼저다', () => {
+    expect(chooseProactiveTopic({ missingPractical: 2, dueSchedules: due, gaps: 3 })).toEqual({ kind: 'practical' });
+  });
+
+  it('날짜가 지난 일정이 다음이고, 가장 오래된 것부터', () => {
+    expect(chooseProactiveTopic({ missingPractical: 0, dueSchedules: due, gaps: 3 })).toEqual({ kind: 'schedule', scheduleId: 's1', what: '면접' });
+  });
+
+  it('그다음은 얇은 장, 없으면 가벼운 이야기', () => {
+    expect(chooseProactiveTopic({ missingPractical: 0, dueSchedules: [], gaps: 1 })).toEqual({ kind: 'thin_page' });
+    expect(chooseProactiveTopic({ missingPractical: 0, dueSchedules: [], gaps: 0 })).toEqual({ kind: 'light' });
   });
 });

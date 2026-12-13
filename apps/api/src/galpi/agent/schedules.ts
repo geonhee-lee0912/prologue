@@ -48,3 +48,25 @@ export function validChoice(options: string[] | null, move: Move): QuickReplyOpt
   if (!ok || new Set(labels).size !== labels.length) return null;
   return labels.map((label, i) => ({ key: `c${i + 1}`, label }));
 }
+
+/** 먼저 말 걸 때 고를 소재 하나 (에이전트 설계 10.2) */
+export type ProactiveTopic =
+  | { kind: 'practical' }
+  | { kind: 'schedule'; scheduleId: string; what: string }
+  | { kind: 'thin_page' }
+  | { kind: 'light' };
+
+/**
+ * 순서: 소개에 꼭 필요한데 비어 있는 실용 정보 → 날짜가 지난 일정(가장 오래된 것) → 얇은 장 → 가벼운 이야기.
+ * dueSchedules 는 아직 묻지 않았고 날짜가 지난 것만, 끝날이 오래된 순으로 받는다
+ */
+export function chooseProactiveTopic(input: {
+  missingPractical: number;
+  dueSchedules: { id: string; what: string; dueTo: Date }[];
+  gaps: number;
+}): ProactiveTopic {
+  if (input.missingPractical > 0) return { kind: 'practical' };
+  const schedule = input.dueSchedules[0];
+  if (schedule) return { kind: 'schedule', scheduleId: schedule.id, what: schedule.what };
+  return input.gaps > 0 ? { kind: 'thin_page' } : { kind: 'light' };
+}
