@@ -478,6 +478,12 @@ describe('갈피 답 받기 (reply-llm — 먼저 말 걸기도 쓴다)', () => 
   const request = { userId: 'u1', purpose: 'reply' as const, messages };
   const signal = (crisis: string) => ({ signals: { userUsedCasual: false, crisis } });
 
+  it('출력 한도는 2000 토큰이다 — 보이지 않는 추론도 이 안에서 써서, 400 이면 답이 비어 버린다 (실제 GPT-6 Luna 평가 12-13)', async () => {
+    const llm = new MockLlmProvider({ responses: [reply('좋다.')] });
+    await completeReply(llm, request);
+    expect(llm.calls[0].maxOutputTokens).toBe(2000);
+  });
+
   it('extraBanned 가 찾은 말이 있으면 그 말을 알리고 한 번 다시 묻는다', async () => {
     const llm = new MockLlmProvider({ responses: [reply('오늘은 빨리 와요.'), reply('오늘은 천천히 와요.')] });
     const { reply: accepted, crisis } = await completeReply(llm, { userId: 'u1', purpose: 'proactive', messages }, noQuickWord);

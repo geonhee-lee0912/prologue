@@ -23,6 +23,12 @@ import type { WikiService, WikiSnapshot } from './wiki/wiki.service';
 
 const logger = new Logger('GalpiReply');
 
+/**
+ * 갈피 답의 출력 한도 — 모델의 보이지 않는 추론도 이 안에서 쓴다. 400 이면 추론이 다 써 답이 비는 일이 잦았다(실제 GPT-6 Luna 평가 12-13).
+ * 한도는 상한일 뿐 쓴 만큼만 값을 낸다. 추론 세기는 낮추지 않는다(운영자 12-13)
+ */
+export const REPLY_MAX_OUTPUT_TOKENS = 2000;
+
 /** pseudonymize() 가 이름 자리에 넣는 말 — 갈피가 그대로 따라 쓰면 호칭 자리표시자로 돌린다 */
 const PSEUDONYM_NAME = '[이름]';
 
@@ -132,7 +138,7 @@ export async function completeReply(
         userId: request.userId,
         messages: prompt,
         responseFormat: 'json',
-        maxOutputTokens: 400,
+        maxOutputTokens: REPLY_MAX_OUTPUT_TOKENS,
       });
       raw = result.content;
     } catch (error) {

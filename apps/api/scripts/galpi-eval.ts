@@ -7,6 +7,7 @@
 import { EVAL_SCENARIOS, judgeScenario } from '../src/galpi/eval/scenarios';
 import { buildReplyMessages } from '../src/galpi/prompt/reply-prompt';
 import { parseReply } from '../src/galpi/reply';
+import { REPLY_MAX_OUTPUT_TOKENS } from '../src/galpi/reply-llm';
 import { OpenAiLlmService } from '../src/infra/openai-llm.service';
 import { CostMeter, costCap } from './eval-cost';
 
@@ -33,7 +34,7 @@ async function main(): Promise<void> {
         purpose: 'eval',
         messages: buildReplyMessages(scenario.input),
         responseFormat: 'json',
-        maxOutputTokens: 400,
+        maxOutputTokens: REPLY_MAX_OUTPUT_TOKENS,
       });
       meter.add(result);
       total += 1;
