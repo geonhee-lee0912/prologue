@@ -227,10 +227,20 @@ export class ConversationService {
           });
         } else {
           const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: fresh.dayBatches + 1, now }, random);
+          // 답한 곳(answeredThrough)이 없던 계정은 예약 때 마지막 갈피 말로 정해 둔다 — 기다리는 동안 고정 버튼의 갈피 확인 답이
+          // 생겨도 묶음의 시작이 그 뒤로 밀려 앞서 보낸 말이 빠지지 않게 (PR 14 Codex 6차)
+          const lastGalpi = locked.answeredThrough
+            ? null
+            : await tx.galpiMessage.findFirst({ where: { userId, sender: 'galpi' }, orderBy: { createdAt: 'desc' } });
           // 기다리는 답이 없을 때 예약을 차지한 요청만 묶음의 첫 말이다 — 이미 기다리는 답이 있으면 같은 묶음에 모인다
           const claimed = await tx.galpiState.updateMany({
             where: { userId, replyDueAt: null },
-            data: { replyDueAt: new Date(now.getTime() + delay.ms), replyTier: delay.tier, replyChoiceAnswer: msg.choiceAnswer },
+            data: {
+              replyDueAt: new Date(now.getTime() + delay.ms),
+              replyTier: delay.tier,
+              replyChoiceAnswer: msg.choiceAnswer,
+              ...(lastGalpi ? { answeredThrough: lastGalpi.createdAt } : {}),
+            },
           });
           firstOfBatch = claimed.count === 1;
           if (!firstOfBatch && msg.choiceAnswer && locked.replyDueAt) {
