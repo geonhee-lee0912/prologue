@@ -124,6 +124,7 @@ const promptInput = (over: Partial<ReplyPromptInput> = {}): ReplyPromptInput => 
   askableConditions: [],
   flags: { sensitiveJustNow: false, skipped: false },
   history: [{ sender: 'user', text: '내일 발표라 떨려요' }],
+  turn: null,
   ...over,
 });
 

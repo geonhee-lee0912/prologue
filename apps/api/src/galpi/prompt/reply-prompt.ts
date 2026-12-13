@@ -6,6 +6,8 @@ import {
   WIKI_PAGES,
   type WikiPageKey,
 } from '@prologue/shared';
+import type { Move } from '../agent/move';
+import { busyInstruction, firstDayCloseInstruction, LIMIT_CLOSE_INSTRUCTION, MOVE_INSTRUCTIONS } from './move-instruction';
 import { GALPI_SYSTEM_PROMPT } from './system-prompt';
 
 export const MISSING_PRACTICAL_LABEL = '아직 모르는 실용 정보';
@@ -14,6 +16,19 @@ export const ASKABLE_CONDITION_LABEL = '편지 허락을 물을 수 있는 조�
 export interface HistoryLine {
   sender: 'galpi' | 'user';
   text: string;
+}
+
+/** 서버가 정한 이번 턴 (에이전트 설계 4·7장) */
+export interface TurnDirection {
+  move: Move;
+  /** 첫날 맛보기 한 줄로 맺는다 */
+  firstDayClose: boolean;
+  /** 답이 늦어 갈피가 둘러댈 서고 일. 늦지 않으면 null */
+  busyReason: string | null;
+  /** 무료 하루 횟수가 다 차 맺는다 — 안내는 서버가 붙인다 */
+  limitClose: boolean;
+  /** 한국 날짜 'YYYY-MM-DD' — 모델이 "다음 주" 같은 일정을 날짜로 옮길 때 쓴다 (10.3) */
+  today: string;
 }
 
 export interface ReplyPromptInput {
@@ -30,6 +45,8 @@ export interface ReplyPromptInput {
   flags: { sensitiveJustNow: boolean; skipped: boolean };
   /** 가명처리를 마친 최근 대화 (오래된 것부터) */
   history: HistoryLine[];
+  /** 이번 턴의 수. 먼저 말 걸기는 null */
+  turn: TurnDirection | null;
 }
 
 /** [고정 system — 캐시] + [사용자별 system] + [대화 기록] */
@@ -65,6 +82,13 @@ export function buildContext(input: ReplyPromptInput): string {
     lines.push('[주의] 방금 민감한 이야기가 나왔다. 들어 주고, 편지에 담지 않는다고 알리고, 이번에는 질문하지 않는다. 이모지를 쓰지 않는다.');
   }
   if (input.flags.skipped) lines.push('[주의] 사용자가 "다른 얘기 할래요"를 눌렀다. 이유를 묻지 말고 다른 화제로 간다.');
+  if (input.turn) {
+    lines.push(`[오늘] ${input.turn.today}`);
+    lines.push(`[이번 수] ${MOVE_INSTRUCTIONS[input.turn.move]}`);
+    if (input.turn.firstDayClose) lines.push(firstDayCloseInstruction());
+    if (input.turn.limitClose) lines.push(LIMIT_CLOSE_INSTRUCTION);
+    if (input.turn.busyReason) lines.push(busyInstruction(input.turn.busyReason));
+  }
   lines.push('[형식] JSON 객체 하나로만 답한다.');
   return lines.join('\n');
 }

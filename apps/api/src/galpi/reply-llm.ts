@@ -56,6 +56,7 @@ export async function loadReplyInput(
       askableConditions: CONDITION_FACTS.filter((f) => !!snapshot.facts[f]?.value && snapshot.facts[f]?.letterAllowed === null),
       flags,
       history,
+      turn: null,
     },
   };
 }
