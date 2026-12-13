@@ -33,10 +33,12 @@ export async function loadReplyInput(
   state: Pick<GalpiState, 'speechLevel' | 'knownAt'>,
   displayName: string | null,
   flags: ReplyPromptInput['flags'],
+  until?: Date,
 ): Promise<{ input: ReplyPromptInput; snapshot: WikiSnapshot }> {
   const snapshot = await deps.wiki.snapshot(userId);
   const recent = await deps.prisma.galpiMessage.findMany({
-    where: { userId, kind: 'text' },
+    // until 이 있으면 그때까지의 말만 — 답을 만드는 사이 온 말은 다음 묶음이 답한다
+    where: { userId, kind: 'text', ...(until ? { createdAt: { lte: until } } : {}) },
     orderBy: { createdAt: 'desc' },
     take: POLICY.galpi.historyWindow,
   });

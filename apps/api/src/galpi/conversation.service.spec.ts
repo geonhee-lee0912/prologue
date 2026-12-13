@@ -134,6 +134,14 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
     expect(db.galpiStates[0]).toMatchObject({ dayFreeUsed: 1, threadOpener: 'galpi' });
   });
 
+  it('갈피가 먼저 건 말에는 한참 뒤에 답해도 받는다 — 답하기 전까지 그 대화는 닫히지 않는다', async () => {
+    const { db, service } = await started({}, { gathering: false, limit: 1 });
+    Object.assign(db.galpiStates[0], { knownAt: NOW, dayKey: '2026-10-11', dayFreeUsed: 1, threadOpener: 'galpi', threadAt: later(1), unansweredProactive: 1 });
+    expect((await service.status('u1', later(91))).input).toBe('reply_only');
+    await service.send('u1', { text: '아까 못 봤어요', clientId: cid() }, later(91));
+    expect(db.galpiStates[0]).toMatchObject({ dayFreeUsed: 1, threadOpener: 'galpi', unansweredProactive: 0 });
+  });
+
   it('한국 날짜가 바뀌면 하루 횟수가 0 부터 다시 센다', async () => {
     const { db, service } = await started({}, { gathering: false, limit: 1 });
     Object.assign(db.galpiStates[0], { knownAt: NOW, dayKey: '2026-10-11', dayFreeUsed: 1, dayBatches: 9, threadOpener: null });

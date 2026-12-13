@@ -280,6 +280,7 @@ export class FakePrisma {
         replyDueAt: null,
         replyTier: null,
         replyChoiceAnswer: false,
+        answeredThrough: null,
         createdAt: now,
         updatedAt: now,
         ...data,

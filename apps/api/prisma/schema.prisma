@@ -676,6 +676,8 @@ model GalpiState {
   replyTier           String?            @map("reply_tier")
   // 이번 묶음이 선택지로 고른 답이다 — 짧은 답으로 세지 않는다
   replyChoiceAnswer   Boolean            @default(false) @map("reply_choice_answer")
+  // 여기까지의 사용자 말에는 답했다 — 다음 묶음은 이 뒤부터 (7.4)
+  answeredThrough     DateTime?          @map("answered_through")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

@@ -214,7 +214,10 @@ export class ConversationService {
     if (msg.crisis !== 'none') {
       // 위기면 텀 없이 안전 안내 — 기다리던 답도 거둔다
       messages.push(await saveGalpiLine(this.prisma, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(now.getTime() + 1)));
-      await this.prisma.galpiState.update({ where: { userId }, data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false } });
+      await this.prisma.galpiState.update({
+        where: { userId },
+        data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false, answeredThrough: now },
+      });
     } else {
       const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: updated.dayBatches, now }, random);
       // 이미 기다리는 답이 있으면 같은 묶음에 모인다

@@ -65,7 +65,7 @@ export class PendingReplyService {
     @Optional() @Inject(GALPI_GATE) private readonly gate: GateOverrides = {},
   ) {}
 
-  /** 때가 된 답을 만든 수 */
+  /** 때가 된 답을 만든 수. 몇 사람씩 동시에 만든다 */
   async runDue(now = new Date(), random: () => number = Math.random): Promise<number> {
     const agent = POLICY.galpi.agent;
     const due = await this.prisma.galpiState.findMany({
@@ -73,21 +73,30 @@ export class PendingReplyService {
       orderBy: { replyDueAt: 'asc' },
       take: agent.replyTickBatch,
     });
+    // 지금 시각 — 처리에 걸린 실제 시간만큼 now 에서 흐른다(임대·저장 시각이 늦게 처리된 줄 때문에 과거가 되지 않게)
+    const started = Date.now();
+    const clock = () => new Date(now.getTime() + (Date.now() - started));
     let made = 0;
-    for (const row of due) {
-      try {
-        if (await this.replyTo(row, now, random)) made += 1;
-      } catch (error) {
-        // 임대는 그대로 둔다 — 기한이 지나면 다시 만든다. 로그에는 userId 와 오류 종류만 (CLAUDE.md 10.3)
-        this.logger.warn(`galpi reply failed user=${row.userId} error=${describeError(error)}`);
+    let next = 0;
+    const worker = async () => {
+      while (next < due.length) {
+        const row = due[next++];
+        try {
+          if (await this.replyTo(row, clock, random)) made += 1;
+        } catch (error) {
+          // 임대는 그대로 둔다 — 기한이 지나면 다시 만든다. 로그에는 userId 와 오류 종류만 (CLAUDE.md 10.3)
+          this.logger.warn(`galpi reply failed user=${row.userId} error=${describeError(error)}`);
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(agent.replyConcurrency, due.length) }, worker));
     return made;
   }
 
-  private async replyTo(row: GalpiState, now: Date, random: () => number): Promise<boolean> {
+  private async replyTo(row: GalpiState, clock: () => Date, random: () => number): Promise<boolean> {
     const agent = POLICY.galpi.agent;
     const userId = row.userId;
+    const now = clock();
     const lease = new Date(now.getTime() + agent.replyLeaseMs);
     const claimed = await this.prisma.galpiState.updateMany({ where: { userId, replyDueAt: row.replyDueAt }, data: { replyDueAt: lease } });
     if (claimed.count === 0) return false;
@@ -108,12 +117,21 @@ export class PendingReplyService {
       return false;
     }
 
-    // 이번 묶음 — 마지막 갈피 말 뒤의 사용자 말들
-    const lastGalpi = await this.prisma.galpiMessage.findFirst({ where: { userId, sender: 'galpi' }, orderBy: { createdAt: 'desc' } });
+    // 이번 묶음 — 답한 곳(answeredThrough, 없으면 마지막 갈피 말) 뒤부터 상태에 오른 마지막 말(batchUntil)까지.
+    // 그 뒤에 저장된 말은 다음 묶음이다
+    const lastGalpi = state.answeredThrough
+      ? null
+      : await this.prisma.galpiMessage.findFirst({ where: { userId, sender: 'galpi' }, orderBy: { createdAt: 'desc' } });
+    const from = state.answeredThrough ?? lastGalpi?.createdAt ?? null;
     const batch = await this.prisma.galpiMessage.findMany({
-      where: { userId, sender: 'user', ...(lastGalpi ? { createdAt: { gt: lastGalpi.createdAt } } : {}) },
+      where: { userId, sender: 'user', createdAt: { ...(from ? { gt: from } : {}), lte: batchUntil } },
       orderBy: { createdAt: 'asc' },
     });
+    if (batch.length === 0) {
+      // 답할 말이 없다 — LLM 을 부르지 않는다
+      await this.prisma.galpiState.updateMany({ where: { userId, replyDueAt: lease }, data: clear });
+      return false;
+    }
     const skipped = batch.some((m) => m.skipped);
     const sensitive = batch.some((m) => m.sensitiveCategories.length > 0);
     const batchChars = batch.filter((m) => !m.skipped).reduce((n, m) => n + [...m.content].length, 0);
@@ -165,7 +183,7 @@ export class PendingReplyService {
 
     const ctx = await loadRenderContext(this.prisma, userId);
     const flags = { sensitiveJustNow: sensitive, skipped };
-    const { input, snapshot } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags);
+    const { input, snapshot } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, batchUntil);
     const { reply, crisis } = await completeReply(this.llm, { userId, purpose: 'reply', messages: buildReplyMessages({ ...input, turn }) });
     const parsed = reply ?? fallbackReply(crisis);
     const llmCrisis = parsed.signals.crisis;
@@ -181,8 +199,14 @@ export class PendingReplyService {
     const source = batch.at(-1);
 
     const saved: GalpiMessage[] = [];
-    await this.prisma.$transaction(async (tx) => {
-      let at = Math.max(now.getTime(), batchUntil.getTime());
+    const committed = await this.prisma.$transaction(async (tx) => {
+      // 임대를 아직 쥐고 있을 때만 남긴다 — 위기 말이 대기를 거뒀거나, 임대가 지나 다른 서버가 가져갔으면 만든 답은 버린다.
+      // 이 갱신이 행을 잠가 해제까지 다른 요청의 상태 갱신을 기다리게 한다
+      const held = await tx.galpiState.updateMany({ where: { userId, replyDueAt: lease }, data: { replyDueAt: lease } });
+      if (held.count === 0) return false;
+      // 답은 지금 있는 사용자 말 모두의 뒤에 놓는다 — 앱은 마지막으로 받은 말 뒤를 조회한다
+      const newest = await tx.galpiMessage.findFirst({ where: { userId, sender: 'user' }, orderBy: { createdAt: 'desc' } });
+      let at = Math.max(clock().getTime(), batchUntil.getTime(), newest?.createdAt.getTime() ?? 0);
       const say = async (line: GalpiLine) => {
         at += 1;
         saved.push(await saveGalpiLine(tx, userId, line, new Date(at)));
@@ -237,14 +261,24 @@ export class PendingReplyService {
       await tx.galpiState.update({ where: { userId }, data });
 
       // 해제 — 답을 만드는 사이 새 말이 왔으면(lastUserMessageAt 이 바뀜) 다음 묶음으로 다시 예약한다
-      const released = await tx.galpiState.updateMany({ where: { userId, replyDueAt: lease, lastUserMessageAt: batchUntil }, data: clear });
+      const released = await tx.galpiState.updateMany({
+        where: { userId, replyDueAt: lease, lastUserMessageAt: batchUntil },
+        data: { ...clear, answeredThrough: batchUntil },
+      });
       if (released.count === 0) {
         await tx.galpiState.updateMany({
           where: { userId, replyDueAt: lease },
-          data: { replyDueAt: new Date(now.getTime() + agent.delayMs.normal), replyTier: 'normal', replyChoiceAnswer: false },
+          data: {
+            replyDueAt: new Date(clock().getTime() + agent.delayMs.normal),
+            replyTier: 'normal',
+            replyChoiceAnswer: false,
+            answeredThrough: batchUntil,
+          },
         });
       }
+      return true;
     });
+    if (!committed) return false;
 
     if (state.replyTier === 'long' && saved[0]) await this.notifier.notify(userId, saved[0], 'reply');
     return true;

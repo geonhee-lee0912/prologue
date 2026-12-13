@@ -124,6 +124,8 @@ export const POLICY = {
       replyLeaseMs: 120_000,
       /** 예약 작업 한 번에 만드는 답 수 */
       replyTickBatch: 20,
+      /** 그중 동시에 만드는 답 수 — 한 사람의 느린 LLM 호출이 다른 사람을 막지 않게 */
+      replyConcurrency: 5,
       /** 선택지 개수와 하나의 글자 수 (8장) */
       choice: { min: 2, max: 4, maxChars: 20 },
       /** 구독 이야기를 먼저 꺼내는 간격 (일, 12장 "2주에 한 번까지") */

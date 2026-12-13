@@ -108,6 +108,13 @@ const later = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000);
 /** later(m) 에 보낸 말에 보통 텀 뒤 답한 때 */
 const answeredAt = (minutes: number) => new Date(later(minutes).getTime() + NORMAL);
 
+/** 임대·재예약 시각은 처리에 걸린 실제 시간만큼 늦을 수 있다 */
+const near = (actual: Date | null | undefined, expected: Date) => {
+  expect(actual).toBeInstanceOf(Date);
+  expect((actual as Date).getTime() - expected.getTime()).toBeGreaterThanOrEqual(0);
+  expect((actual as Date).getTime() - expected.getTime()).toBeLessThan(1_000);
+};
+
 /** 짝 없는 서로게이트가 없는 글 — DB 와 JSON 에서 깨지지 않는다 */
 const wellFormed = (text: string) => !/\p{Surrogate}/u.test(text);
 
@@ -155,11 +162,13 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
   it('답을 만드는 사이 온 말은 다음 묶음으로 답한다', async () => {
     let conversation: ConversationService | undefined;
     let first = true;
+    let laterId = '';
     const llm: LlmProvider = {
       complete: async () => {
         if (first) {
           first = false;
-          await conversation?.send('u1', { text: '아 그리고 하나 더', clientId: cid() }, new Date(answeredAt(1).getTime() + 500));
+          const sent = await conversation?.send('u1', { text: '아 그리고 하나 더', clientId: cid() }, new Date(answeredAt(1).getTime() + 500));
+          laterId = sent?.messages[0].id ?? '';
           return { content: reply('첫 답.'), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
         }
         return { content: reply('둘째 답.'), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
@@ -169,10 +178,78 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     conversation = ctx.conversation;
     await ctx.conversation.send('u1', { text: '오늘 이야기', clientId: cid() }, later(1));
     await ctx.pending.runDue(answeredAt(1));
-    expect(ctx.db.galpiStates[0].replyDueAt).toEqual(new Date(answeredAt(1).getTime() + NORMAL));
-    expect(await ctx.pending.runDue(new Date(answeredAt(1).getTime() + NORMAL))).toBe(1);
+    near(ctx.db.galpiStates[0].replyDueAt, new Date(answeredAt(1).getTime() + NORMAL));
+    // 앱은 마지막으로 받은 말(방금 보낸 말) 뒤를 조회한다 — 첫 답이 그 뒤에 놓여야 받는다
+    expect((await ctx.conversation.history('u1', { after: laterId })).messages.map((m) => m.text)).toEqual(['첫 답.']);
+    expect(await ctx.pending.runDue(new Date(answeredAt(1).getTime() + NORMAL + 1_000))).toBe(1);
     expect(ctx.db.galpiMessages.filter((m) => m.sender === 'galpi').slice(-2).map((m) => m.content)).toEqual(['첫 답.', '둘째 답.']);
     expect(ctx.db.galpiStates[0].replyDueAt).toBeNull();
+  });
+
+  it('묶음과 기록은 이번 묶음의 끝까지만 읽는다 — 아직 상태에 오르지 않은 말은 다음 묶음이다', async () => {
+    const { conversation, pending, db, llm } = await pastFirstDay([reply('첫 답.'), reply('둘째 답.')]);
+    await conversation.send('u1', { text: '오늘 이야기', clientId: cid() }, later(1));
+    // 저장은 됐지만 상태(lastUserMessageAt)는 아직 갱신되지 않은 말 — 받는 요청이 두 문장 사이에 있다
+    const midAt = new Date(later(1).getTime() + 100);
+    await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', kind: 'text', content: '걸어오는 중인 말', createdAt: midAt } });
+    expect(await pending.runDue(answeredAt(1))).toBe(1);
+    expect(llm.calls[0].messages.map((m) => m.content).join('\n')).not.toContain('걸어오는 중인 말');
+    // 받는 요청이 마저 끝난다 — 상태를 올리고, 기다리는 답이 없으니 예약한다
+    Object.assign(db.galpiStates[0], { lastUserMessageAt: midAt, replyDueAt: answeredAt(2), replyTier: 'normal' });
+    expect(await pending.runDue(answeredAt(2))).toBe(1);
+    expect(llm.calls[1].messages.map((m) => m.content).join('\n')).toContain('걸어오는 중인 말');
+  });
+
+  it('답할 말이 없는 대기는 LLM 을 부르지 않고 지운다', async () => {
+    const { conversation, pending, db, llm } = await pastFirstDay([reply('첫 답.'), reply('또 답.')]);
+    await conversation.send('u1', { text: '오늘 이야기', clientId: cid() }, later(1));
+    await pending.runDue(answeredAt(1));
+    db.galpiStates[0].replyDueAt = answeredAt(3);
+    expect(await pending.runDue(answeredAt(3))).toBe(0);
+    expect(llm.calls).toHaveLength(1);
+    expect(db.galpiStates[0].replyDueAt).toBeNull();
+  });
+
+  it('답을 만드는 사이 위기 말이 와서 대기가 거둬지면 만든 답은 버린다', async () => {
+    let conversation: ConversationService | undefined;
+    const llm: LlmProvider = {
+      complete: async () => {
+        await conversation?.send('u1', { text: '요즘 죽고 싶어요', clientId: cid() }, new Date(answeredAt(1).getTime() + 500));
+        return { content: reply('보통 답.', { choice: ['산책', '음악'] }), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      },
+    };
+    const ctx = await pastFirstDay([], { llm });
+    conversation = ctx.conversation;
+    await ctx.conversation.send('u1', { text: '오늘 이야기', clientId: cid() }, later(1));
+    expect(await ctx.pending.runDue(answeredAt(1))).toBe(0);
+    const galpi = ctx.db.galpiMessages.filter((m) => m.sender === 'galpi').map((m) => m.content);
+    expect(galpi).not.toContain('보통 답.');
+    expect(galpi.at(-1)).toBe(GALPI_COPY.crisis.selfHarm);
+    expect(ctx.db.galpiStates[0].replyDueAt).toBeNull();
+  });
+
+  it('여러 사람의 답은 동시에 만든다 — 한 사람의 느린 LLM 이 다른 사람을 막지 않는다', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    let open: () => void = () => undefined;
+    const bothIn = new Promise<void>((resolve) => (open = resolve));
+    const llm: LlmProvider = {
+      complete: async () => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        if (inFlight >= 2) open();
+        await Promise.race([bothIn, new Promise((resolve) => setTimeout(resolve, 300))]);
+        inFlight -= 1;
+        return { content: reply('네.'), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      },
+    };
+    const ctx = await pastFirstDay([], { llm });
+    ctx.db.addUser({ id: 'u2', displayName: '민수' });
+    await ctx.conversation.start('u2', NOW);
+    await ctx.conversation.send('u1', { text: '안녕', clientId: cid() }, later(1));
+    await ctx.conversation.send('u2', { text: '안녕하세요', clientId: cid() }, later(1));
+    expect(await ctx.pending.runDue(answeredAt(1))).toBe(2);
+    expect(peak).toBe(2);
   });
 
   it('차지한 채 멈춘 답은 임대가 지나면 다시 만든다', async () => {
@@ -199,7 +276,7 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     vi.spyOn(db.galpiMessage, 'create').mockRejectedValueOnce(new Error('db down 안녕'));
     expect(await pending.runDue(answeredAt(1))).toBe(0);
     expect(db.galpiMessages.at(-1)).toMatchObject({ sender: 'user', content: '안녕' });
-    expect(db.galpiStates[0].replyDueAt).toEqual(new Date(answeredAt(1).getTime() + LEASE));
+    near(db.galpiStates[0].replyDueAt, new Date(answeredAt(1).getTime() + LEASE));
     expect(warned()).toContain('user=u1');
     expect(warned()).not.toContain('안녕');
   });
@@ -769,7 +846,8 @@ describe('말 주고받기 — 더 살펴볼 것', () => {
     const result = await service.send('u1', { text: '퇴근하고 걸어요' }, later(1));
     expect(result.messages.map((m) => m.text)).toEqual(['퇴근하고 걸어요']);
     expect(db.galpiMessages.some((m) => m.sender === 'user' && m.content === '퇴근하고 걸어요')).toBe(true);
-    expect(db.galpiStates[0]).toMatchObject({ userTurns: 1, replyDueAt: new Date(answeredAt(1).getTime() + LEASE) });
+    expect(db.galpiStates[0]).toMatchObject({ userTurns: 1 });
+    near(db.galpiStates[0].replyDueAt, new Date(answeredAt(1).getTime() + LEASE));
   });
 
   it('읽을 수 없는 답이 두 번 오면 로그에 사용자 ID 만 남긴다', async () => {

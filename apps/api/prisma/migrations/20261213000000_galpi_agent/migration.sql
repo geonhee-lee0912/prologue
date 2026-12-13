@@ -2,7 +2,8 @@
 CREATE TYPE "GalpiThreadOpener" AS ENUM ('galpi', 'user');
 
 -- AlterTable
-ALTER TABLE "galpi_states" ADD COLUMN     "day_batches" INTEGER NOT NULL DEFAULT 0,
+ALTER TABLE "galpi_states" ADD COLUMN     "answered_through" TIMESTAMP(3),
+ADD COLUMN     "day_batches" INTEGER NOT NULL DEFAULT 0,
 ADD COLUMN     "day_free_used" INTEGER NOT NULL DEFAULT 0,
 ADD COLUMN     "day_key" TEXT,
 ADD COLUMN     "first_day_closed_at" TIMESTAMP(3),
