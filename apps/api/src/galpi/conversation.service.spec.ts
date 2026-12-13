@@ -107,6 +107,33 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
     expect(a.messages[0].id).toBe(b.messages[0].id);
   });
 
+  it.each([
+    ['같은 날', '2026-10-11', 0],
+    ['날이 막 바뀐 때', '2026-10-10', 5],
+  ])('겹쳐 온 두 말은 묶음 하나로 한 번만 센다 — 답 예약을 차지한 요청만 센다 (%s, PR 14 Codex 3차 P2)', async (_label, dayKey, dayBatches) => {
+    const { db, service } = await started();
+    Object.assign(db.galpiStates[0], { dayKey, dayBatches });
+    // 두 요청이 모두 예약 전 상태를 읽은 뒤에야 저장으로 넘어가게 한다
+    const read = db.galpiState.findUnique.bind(db.galpiState);
+    let waiting = 2;
+    let release: () => void = () => undefined;
+    const bothRead = new Promise<void>((resolve) => (release = resolve));
+    db.galpiState.findUnique = async (args) => {
+      const row = await read(args);
+      if (waiting > 0) {
+        waiting -= 1;
+        if (waiting === 0) release();
+        await bothRead;
+      }
+      return row;
+    };
+    await Promise.all([
+      service.send('u1', { text: '오늘', clientId: cid() }, later(1)),
+      service.send('u1', { text: '비 왔어요', clientId: cid() }, later(1)),
+    ]);
+    expect(db.galpiStates[0]).toMatchObject({ dayBatches: 1, userTurns: 2, replyDueAt: new Date(later(1).getTime() + 4_000) });
+  });
+
   it('마지막으로 말한 시각은 뒤로 가지 않는다 — 겹친 요청 중 먼저 시작한 쪽이 늦게 끝나도 (PR 14 Codex P1)', async () => {
     const { db, service } = await started();
     await service.send('u1', { text: '나중 말', clientId: cid() }, later(2));

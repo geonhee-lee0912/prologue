@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import type { GalpiMessage, GalpiState, Prisma } from '@prisma/client';
+import type { GalpiMessage, GalpiState } from '@prisma/client';
 import { ErrorCode, GALPI_COPY, GALPI_SKIP_TEXT, type GalpiStatusDto, type GalpiTurnResultDto, POLICY, scrubForStorage } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -184,43 +184,49 @@ export class ConversationService {
           },
         });
 
-        // 묶음의 첫 말(기다리는 답이 없을 때)만 오늘 주고받은 수로 센다
-        const firstOfBatch = state.replyDueAt === null;
-        const batch = firstOfBatch ? 1 : 0;
-        const free = firstOfBatch && decision.counts ? 1 : 0;
-        const dayData: Prisma.GalpiStateUpdateInput =
-          state.dayKey === day.dayKey
-            ? { dayBatches: { increment: batch }, dayFreeUsed: { increment: free } }
-            : { dayKey: day.dayKey, dayBatches: batch, dayFreeUsed: free };
+        // 행을 잠그고 최신 상태를 읽는다 — 실제 DB 에서는 겹친 요청이 여기서 차례를 기다린다.
+        // 묶음의 첫 말인지·날이 바뀌었는지는 트랜잭션 밖에서 읽은 state 로 정하지 않는다 (PR 14 Codex 3차)
         const short = !msg.choiceAnswer && msg.chars <= POLICY.galpi.agent.shortAnswerChars;
-        const updated = await tx.galpiState.update({
+        const locked = await tx.galpiState.update({
           where: { userId },
           data: {
             unansweredProactive: 0,
             ...(msg.skipped ? {} : { userTurns: { increment: 1 }, turnsSinceIngest: { increment: 1 }, shortAnswerStreak: short ? { increment: 1 } : 0 }),
-            ...dayData,
             ...(thread === null ? { threadOpener: 'user' as const } : {}),
             threadAt: now,
           },
         });
         await advanceLastUserMessageAt(tx, userId, now);
+        const fresh = today(locked, now);
+        if (locked.dayKey !== fresh.dayKey) {
+          // 날이 바뀌었다 — 하루 횟수를 한 번만 새로 시작한다(겹친 요청 중 옛 날짜에 맞는 하나만 바꾼다)
+          await tx.galpiState.updateMany({ where: { userId, dayKey: locked.dayKey }, data: { dayKey: fresh.dayKey, dayBatches: 0, dayFreeUsed: 0 } });
+        }
 
         const messages = [saved];
+        let firstOfBatch: boolean;
         if (msg.crisis !== 'none') {
           // 위기면 텀 없이 안전 안내 — 기다리던 답도 거둔다
+          firstOfBatch = locked.replyDueAt === null;
           messages.push(await saveGalpiLine(tx, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(now.getTime() + 1)));
           await tx.galpiState.update({
             where: { userId },
             data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false, answeredThrough: now },
           });
         } else {
-          const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: updated.dayBatches, now }, random);
-          // 이미 기다리는 답이 있으면 같은 묶음에 모인다
-          await tx.galpiState.updateMany({
+          const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: fresh.dayBatches + 1, now }, random);
+          // 기다리는 답이 없을 때 예약을 차지한 요청만 묶음의 첫 말이다 — 이미 기다리는 답이 있으면 같은 묶음에 모인다
+          const claimed = await tx.galpiState.updateMany({
             where: { userId, replyDueAt: null },
             data: { replyDueAt: new Date(now.getTime() + delay.ms), replyTier: delay.tier, replyChoiceAnswer: msg.choiceAnswer },
           });
+          firstOfBatch = claimed.count === 1;
         }
+        // 묶음의 첫 말만 오늘 주고받은 수로 센다
+        const updated = await tx.galpiState.update({
+          where: { userId },
+          data: { dayBatches: { increment: firstOfBatch ? 1 : 0 }, dayFreeUsed: { increment: firstOfBatch && decision.counts ? 1 : 0 } },
+        });
         return { messages, updated };
       }));
     } catch (error) {
