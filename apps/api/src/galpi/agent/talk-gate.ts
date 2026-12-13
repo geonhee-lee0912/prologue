@@ -1,4 +1,4 @@
-import type { GalpiInputState } from '@prologue/shared';
+import { type GalpiInputState, POLICY } from '@prologue/shared';
 import type { OutsideFacts } from './outside-facts';
 import type { ThreadOpener } from './thread';
 
@@ -31,7 +31,23 @@ export type GateDecision =
     }
   | { accept: false };
 
-function unlimited(input: GateInput): boolean {
+/** 테스트에서 모이는 기간·무료 하루 횟수를 바꿔 끼우는 자리. 운영에서는 넣지 않아 POLICY 를 쓴다 */
+export interface GateOverrides {
+  gathering?: boolean;
+  limit?: number | null;
+}
+
+export const GALPI_GATE = Symbol('GALPI_GATE');
+
+export function gateConfig(overrides: GateOverrides = {}): { gathering: boolean; limit: number | null } {
+  return {
+    gathering: overrides.gathering ?? POLICY.galpi.gatheringPeriod,
+    limit: overrides.limit !== undefined ? overrides.limit : POLICY.galpi.freeDailyTurns,
+  };
+}
+
+/** 오늘 횟수를 세지 않는다 — 모이는 기간·구독·체험·알아가는 중·N 미정 */
+export function unlimited(input: Pick<GateInput, 'gathering' | 'facts' | 'known' | 'limit'>): boolean {
   return input.gathering || input.facts.member === true || input.facts.trialActive || !input.known || input.limit === null;
 }
 

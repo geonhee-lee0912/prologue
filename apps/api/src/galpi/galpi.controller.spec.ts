@@ -67,9 +67,13 @@ function setup({ verified = true, consented = true }: { verified?: boolean; cons
       calls.push('conversation.history');
       return TURN;
     }),
-    send: vi.fn(async (_userId: string, _input: { text: string; skipped?: boolean }): Promise<GalpiTurnResultDto> => {
+    send: vi.fn(async (_userId: string, _input: { text: string; skipped?: boolean; clientId: string }): Promise<GalpiTurnResultDto> => {
       calls.push('conversation.send');
       return TURN;
+    }),
+    status: vi.fn(async (_userId: string) => {
+      calls.push('conversation.status');
+      return { input: 'free' as const, writing: true };
     }),
   };
   const quickReply = {
@@ -153,18 +157,24 @@ describe('갈피 컨트롤러 — 대화와 대화 기록은 서비스가 출입
   it('대화 기록은 before·limit 을 그대로 넘기고, 동의를 철회했다고 컨트롤러가 막지 않는다', async () => {
     const { controller, conversation, access } = setup({ consented: false });
     await expect(controller.history(ME, { before: 'g-40', limit: 20 })).resolves.toBe(TURN);
-    expect(conversation.history).toHaveBeenCalledWith('u1', { before: 'g-40', limit: 20 });
-    await controller.history(ME, {});
-    expect(conversation.history).toHaveBeenLastCalledWith('u1', { before: undefined, limit: undefined });
+    expect(conversation.history).toHaveBeenCalledWith('u1', { before: 'g-40', after: undefined, limit: 20 });
+    await controller.history(ME, { after: 'g-41' });
+    expect(conversation.history).toHaveBeenLastCalledWith('u1', { before: undefined, after: 'g-41', limit: undefined });
     expect(access.assertCanTalk).not.toHaveBeenCalled();
   });
 
-  it('말하기는 text·skipped 를 넘긴다 — "다른 얘기 할래요"는 빈 문자열과 skipped', async () => {
+  it('말하기는 text·skipped·clientId 를 넘긴다 — "다른 얘기 할래요"는 빈 문자열과 skipped', async () => {
     const { controller, conversation } = setup();
-    await expect(controller.send(ME, { text: '안녕' })).resolves.toBe(TURN);
-    expect(conversation.send).toHaveBeenCalledWith('u1', { text: '안녕', skipped: undefined });
-    await controller.send(ME, { text: '', skipped: true });
-    expect(conversation.send).toHaveBeenLastCalledWith('u1', { text: '', skipped: true });
+    await expect(controller.send(ME, { text: '안녕', clientId: 'm1' })).resolves.toBe(TURN);
+    expect(conversation.send).toHaveBeenCalledWith('u1', { text: '안녕', skipped: undefined, clientId: 'm1' });
+    await controller.send(ME, { text: '', skipped: true, clientId: 'm2' });
+    expect(conversation.send).toHaveBeenLastCalledWith('u1', { text: '', skipped: true, clientId: 'm2' });
+  });
+
+  it('상태는 본인 id 로 부르고 받은 그대로 돌려준다', async () => {
+    const { controller, conversation } = setup();
+    await expect(controller.status(ME)).resolves.toEqual({ input: 'free', writing: true });
+    expect(conversation.status).toHaveBeenCalledWith('u1');
   });
 
   it('버튼 답은 본인 id, 경로의 메시지 id, 고른 key 를 넘긴다', async () => {

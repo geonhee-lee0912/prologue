@@ -1,57 +1,53 @@
-import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
-import type { GalpiMessage, GalpiState } from '@prisma/client';
-import {
-  ErrorCode,
-  GALPI_COPY,
-  GALPI_SKIP_TEXT,
-  type GalpiTurnResultDto,
-  LLM_PROVIDER,
-  type LlmProvider,
-  POLICY,
-  type QuickReplySpec,
-  scrubForStorage,
-} from '@prologue/shared';
+import { HttpStatus, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { GalpiMessage, GalpiState, Prisma } from '@prisma/client';
+import { ErrorCode, GALPI_COPY, GALPI_SKIP_TEXT, type GalpiStatusDto, type GalpiTurnResultDto, POLICY, scrubForStorage } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
-import { shouldOfferCasual } from './casual-offer';
-import { type GalpiLine, loadRenderContext, saveGalpiLine, stripUnstorableChars, toMessageDto } from './messages';
-import { buildReplyMessages, type ReplyPromptInput } from './prompt/reply-prompt';
-import { type ParsedReply, QUIET_SIGNALS } from './reply';
-import { completeReply, loadReplyInput } from './reply-llm';
+import { replyDelay } from './agent/delay';
+import { isSharing, readStoredSignals } from './agent/move';
+import { OUTSIDE_FACTS, type OutsideFacts, type OutsideFactsSource } from './agent/outside-facts';
+import { decideTalk, GALPI_GATE, type GateInput, type GateOverrides, gateConfig, inputState } from './agent/talk-gate';
+import { openThread, today } from './agent/thread';
+import { loadRenderContext, saveGalpiLine, stripUnstorableChars, toMessageDto } from './messages';
 import { type CrisisKind, detectCrisis, safetyMessage } from './safety/crisis';
 import { truncateCodePoints } from './text';
 import { IngestService } from './wiki/ingest.service';
-import { WikiService, type WikiSnapshot } from './wiki/wiki.service';
 
 /** 대화 기록 한 쪽의 기본 개수와 상한 */
 const HISTORY_PAGE_DEFAULT = 50;
 const HISTORY_PAGE_MAX = 100;
 
-/**
- * LLM 이 실패하거나 쓸 수 없는 답을 두 번 냈을 때의 대체 답 (리뷰 1).
- * 버려진 답이 알린 위기 신호(crisis)는 그대로 실어, 대체 문장 뒤에도 안전 안내가 붙게 한다
- */
-function fallbackReply(crisis: CrisisKind): ParsedReply {
-  return {
-    bubbles: [{ text: GALPI_COPY.fallback, expression: 'thinking' }],
-    quickReply: null,
-    choice: null,
-    signals: { userUsedCasual: false, crisis, ...QUIET_SIGNALS },
-  };
+/** 받은 말 하나 — 정리·가리기를 마친 것 */
+interface Incoming {
+  content: string;
+  /** 가리기 전 글자 수(코드 포인트) — 짧은 답을 가른다 */
+  chars: number;
+  skipped: boolean;
+  categories: string[];
+  crisis: CrisisKind;
+  clientId: string | null;
+  choiceAnswer: boolean;
 }
 
-/** 갈피와 말 주고받기 — 첫 만남, 알아가기, 매일 대화 (AI 엔진 문서 5장) */
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+}
+
+/**
+ * 갈피와 말 주고받기 — 첫 만남, 받기, 기록 (AI 엔진 문서 5장, 에이전트 설계 13.2).
+ * 사용자 말은 저장하고 바로 돌려준다. 갈피의 답은 텀 뒤에 PendingReplyService 가 만든다
+ */
 @Injectable()
 export class ConversationService {
   private readonly logger = new Logger(ConversationService.name);
 
   constructor(
     private readonly prisma: PrismaService,
-    @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
     private readonly access: GalpiAccessService,
-    private readonly wiki: WikiService,
     private readonly ingest: IngestService,
+    @Inject(OUTSIDE_FACTS) private readonly facts: OutsideFactsSource,
+    @Optional() @Inject(GALPI_GATE) private readonly gate: GateOverrides = {},
   ) {}
 
   /** 첫 만남 — 처음 한 번만 고정 대사를 놓는다. 두 번 불러도 같은 기록을 돌려준다 (리뷰 2) */
@@ -74,21 +70,29 @@ export class ConversationService {
     return this.load(userId, {});
   }
 
-  /** 대화 기록 — 동의를 철회해도 볼 수 있다 */
-  async history(userId: string, opts: { before?: string; limit?: number }): Promise<GalpiTurnResultDto> {
+  /** 대화 기록 — 동의를 철회해도 볼 수 있다. after 는 앱의 짧은 주기 조회용이다 */
+  async history(userId: string, opts: { before?: string; after?: string; limit?: number }): Promise<GalpiTurnResultDto> {
     await this.access.assertVerified(userId);
     return this.load(userId, opts);
   }
 
-  /**
-   * 말하기 — 응답의 messages 는 [내 말, ...갈피 말].
-   * 내 말은 갈피에게 묻기 전에 정리해서 저장한다. 그 뒤 LLM 이 실패하거나 읽을 수 없는 답을 줘도 내 말은 남고 갈피는 대체 문장으로 답한다 (리뷰 1).
-   * 위기 신호(낱말 규칙)면 LLM 을 부르지 않고 안전 안내만 한다
-   */
-  async send(userId: string, input: { text: string; skipped?: boolean }, now = new Date()): Promise<GalpiTurnResultDto> {
-    await this.access.assertCanTalk(userId);
+  /** 입력 상태와 갈피가 답을 쓰는 중인지 */
+  async status(userId: string, now = new Date()): Promise<GalpiStatusDto> {
+    await this.access.assertVerified(userId);
     const state = await this.prisma.galpiState.findUnique({ where: { userId } });
-    if (!state) throw new AppException(ErrorCode.GALPI_NOT_STARTED, '갈피와 첫인사를 먼저 나눠 주세요.', HttpStatus.CONFLICT);
+    if (!state) return { input: 'free', writing: false };
+    return this.statusOf(state, await this.facts.forUser(userId), now);
+  }
+
+  /**
+   * 말하기 — 응답의 messages 는 [내 말], 위기면 [내 말, 안전 안내].
+   * 같은 clientId 를 다시 보내면(재시도·동시) 처음 저장한 말을 돌려준다. 저장·횟수·예약은 한 번만 한다
+   */
+  async send(userId: string, input: { text: string; skipped?: boolean; clientId: string }, now = new Date(), random: () => number = Math.random): Promise<GalpiTurnResultDto> {
+    await this.access.assertCanTalk(userId);
+    const state = await this.started(userId);
+    const first = await this.prisma.galpiMessage.findFirst({ where: { userId, clientId: input.clientId } });
+    if (first) return this.replay(userId, first, now);
 
     const skipped = input.skipped === true;
     // 자모를 풀어 쓴 한글(NFD)은 붙인 꼴(NFC)로 맞춘다 — 위기·민감정보 낱말 규칙에 걸리고, 저장도 붙인 꼴로 한다.
@@ -99,70 +103,168 @@ export class ConversationService {
       : truncateCodePoints(stripUnstorableChars((input.text ?? '').normalize('NFC')).trim(), POLICY.galpi.maxUserMessageLength);
     if (!raw) throw new AppException(ErrorCode.VALIDATION_ERROR, '할 말을 적어 주세요.', HttpStatus.BAD_REQUEST);
 
-    const crisis = skipped ? 'none' : detectCrisis(raw);
     const scrubbed = scrubForStorage(raw);
-    const sensitiveJustNow = scrubbed.categories.length > 0;
-    const userMessage = await this.prisma.galpiMessage.create({
-      data: { userId, sender: 'user', kind: 'text', content: scrubbed.text, skipped, sensitiveCategories: scrubbed.categories, createdAt: now },
-    });
+    const received = await this.receive(
+      userId,
+      state,
+      {
+        content: scrubbed.text,
+        chars: [...raw].length,
+        skipped,
+        categories: scrubbed.categories,
+        crisis: skipped ? 'none' : detectCrisis(raw),
+        clientId: input.clientId,
+        choiceAnswer: false,
+      },
+      now,
+      random,
+    );
+    if ('replay' in received) return this.replay(userId, received.replay, now);
+    const ctx = await loadRenderContext(this.prisma, userId);
+    return { messages: received.messages.map((m) => toMessageDto(m, ctx)), status: received.status };
+  }
+
+  /**
+   * 선택지로 고른 답 — 사용자 말로 저장하고 바로 답하게 예약한다 (에이전트 설계 8장).
+   * 고를 것은 서버가 검사해 붙였으므로 위기 검사는 하지 않는다. 판정·횟수는 send 와 같다
+   */
+  async acceptChoice(userId: string, label: string, now = new Date()): Promise<GalpiMessage> {
+    await this.access.assertCanTalk(userId);
+    const state = await this.started(userId);
+    const scrubbed = scrubForStorage(label);
+    const received = await this.receive(
+      userId,
+      state,
+      { content: scrubbed.text, chars: [...label].length, skipped: false, categories: scrubbed.categories, crisis: 'none', clientId: null, choiceAnswer: true },
+      now,
+      Math.random,
+    );
+    if ('replay' in received) return received.replay;
+    return received.messages[0];
+  }
+
+  private async started(userId: string): Promise<GalpiState> {
+    const state = await this.prisma.galpiState.findUnique({ where: { userId } });
+    if (!state) throw new AppException(ErrorCode.GALPI_NOT_STARTED, '갈피와 첫인사를 먼저 나눠 주세요.', HttpStatus.CONFLICT);
+    return state;
+  }
+
+  /** 판정 → 저장 → 상태 → 안전 안내 또는 답 예약 (에이전트 설계 9장·13.2) */
+  private async receive(
+    userId: string,
+    state: GalpiState,
+    msg: Incoming,
+    now: Date,
+    random: () => number,
+  ): Promise<{ messages: GalpiMessage[]; status: GalpiStatusDto } | { replay: GalpiMessage }> {
+    const facts = await this.facts.forUser(userId);
+    const day = today(state, now);
+    const thread = openThread(state, now);
+    const sharing = isSharing(readStoredSignals(state.lastSignals));
+    const decision = decideTalk({ ...this.gateInput(state, facts), used: day.dayFreeUsed, thread, sharing });
+    if (!decision.accept) {
+      throw new AppException(ErrorCode.GALPI_DAILY_LIMIT, '오늘 나눌 수 있는 이야기는 여기까지예요.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    let saved: GalpiMessage;
+    try {
+      saved = await this.prisma.galpiMessage.create({
+        data: {
+          userId,
+          sender: 'user',
+          kind: 'text',
+          content: msg.content,
+          skipped: msg.skipped,
+          sensitiveCategories: msg.categories,
+          clientId: msg.clientId,
+          createdAt: now,
+        },
+      });
+    } catch (error) {
+      // 같은 clientId 가 동시에 왔다 — 먼저 저장된 쪽이 남는다
+      if (msg.clientId && isUniqueViolation(error)) {
+        const first = await this.prisma.galpiMessage.findFirst({ where: { userId, clientId: msg.clientId } });
+        if (first) return { replay: first };
+      }
+      throw error;
+    }
+
+    // 묶음의 첫 말(기다리는 답이 없을 때)만 오늘 주고받은 수로 센다
+    const firstOfBatch = state.replyDueAt === null;
+    const batch = firstOfBatch ? 1 : 0;
+    const free = firstOfBatch && decision.counts ? 1 : 0;
+    const dayData: Prisma.GalpiStateUpdateInput =
+      state.dayKey === day.dayKey
+        ? { dayBatches: { increment: batch }, dayFreeUsed: { increment: free } }
+        : { dayKey: day.dayKey, dayBatches: batch, dayFreeUsed: free };
+    const short = !msg.choiceAnswer && msg.chars <= POLICY.galpi.agent.shortAnswerChars;
     const updated = await this.prisma.galpiState.update({
       where: { userId },
       data: {
         lastUserMessageAt: now,
         unansweredProactive: 0,
-        ...(skipped ? {} : { userTurns: { increment: 1 }, turnsSinceIngest: { increment: 1 } }),
+        ...(msg.skipped ? {} : { userTurns: { increment: 1 }, turnsSinceIngest: { increment: 1 }, shortAnswerStreak: short ? { increment: 1 } : 0 }),
+        ...dayData,
+        ...(thread === null ? { threadOpener: 'user' as const } : {}),
+        threadAt: now,
       },
     });
 
-    const ctx = await loadRenderContext(this.prisma, userId);
-    const replies: GalpiMessage[] = [];
-    let at = now.getTime();
-    const say = async (line: GalpiLine) => {
-      at += 1;
-      replies.push(await saveGalpiLine(this.prisma, userId, line, new Date(at)));
-    };
-
-    if (crisis !== 'none') {
-      await say({ content: safetyMessage(crisis), safety: true });
-      return { messages: [userMessage, ...replies].map((m) => toMessageDto(m, ctx)) };
-    }
-
-    const reply = await this.generateReply(userId, updated, ctx.displayName, { sensitiveJustNow, skipped });
-    const llmCrisis = reply.signals.crisis;
-    const quickReply = llmCrisis === 'none' ? reply.quickReply : null;
-    for (const [i, bubble] of reply.bubbles.entries()) {
-      const isLast = i === reply.bubbles.length - 1;
-      await say({ content: bubble.text, expression: bubble.expression, quickReply: isLast ? quickReply : null });
-    }
-    if (llmCrisis !== 'none') await say({ content: safetyMessage(llmCrisis), safety: true });
-
-    if (
-      shouldOfferCasual({
-        speechLevel: updated.speechLevel,
-        casualOfferedAt: updated.casualOfferedAt,
-        knownAt: updated.knownAt,
-        userUsedCasual: reply.signals.userUsedCasual,
-        sensitiveJustNow,
-        crisis: llmCrisis !== 'none',
-        skipped,
-        now,
-      })
-    ) {
-      // 한 번만 — 두 요청이 겹쳐 둘 다 아직 안 꺼냈다고 봐도, 먼저 차지한 쪽만 말을 놓자고 한다 (리뷰 2)
-      const claimed = await this.prisma.galpiState.updateMany({ where: { userId, casualOfferedAt: null }, data: { casualOfferedAt: now } });
-      if (claimed.count > 0) await say({ content: GALPI_COPY.speechOffer, quickReply: { type: 'speech_level' } });
+    const messages = [saved];
+    if (msg.crisis !== 'none') {
+      // 위기면 텀 없이 안전 안내 — 기다리던 답도 거둔다
+      messages.push(await saveGalpiLine(this.prisma, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(now.getTime() + 1)));
+      await this.prisma.galpiState.update({ where: { userId }, data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false } });
+    } else {
+      const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: updated.dayBatches, now }, random);
+      // 이미 기다리는 답이 있으면 같은 묶음에 모인다
+      await this.prisma.galpiState.updateMany({
+        where: { userId, replyDueAt: null },
+        data: { replyDueAt: new Date(now.getTime() + delay.ms), replyTier: delay.tier, replyChoiceAnswer: msg.choiceAnswer },
+      });
     }
 
     if (!updated.knownAt && updated.turnsSinceIngest >= POLICY.galpi.ingest.userTurnsPerChunk) {
       void this.ingest.runForUser(userId).catch(() => this.logger.warn(`inline ingest failed user=${userId}`));
     }
-    return { messages: [userMessage, ...replies].map((m) => toMessageDto(m, ctx)) };
+    const latest = (await this.prisma.galpiState.findUnique({ where: { userId } })) ?? updated;
+    return { messages, status: this.statusOf(latest, facts, now) };
   }
 
-  private async load(userId: string, opts: { before?: string; limit?: number }): Promise<GalpiTurnResultDto> {
+  private gateInput(state: GalpiState, facts: OutsideFacts): Omit<GateInput, 'used' | 'thread' | 'sharing'> {
+    const { gathering, limit } = gateConfig(this.gate);
+    return { gathering, facts, known: state.knownAt !== null, limit };
+  }
+
+  private statusOf(state: GalpiState, facts: OutsideFacts, now: Date): GalpiStatusDto {
+    const input = inputState({
+      ...this.gateInput(state, facts),
+      used: today(state, now).dayFreeUsed,
+      thread: openThread(state, now),
+      sharing: isSharing(readStoredSignals(state.lastSignals)),
+    });
+    return { input, writing: state.replyDueAt !== null };
+  }
+
+  /** 다시 보낸 말 — 처음 저장한 말과 지금 상태 */
+  private async replay(userId: string, first: GalpiMessage, now: Date): Promise<GalpiTurnResultDto> {
+    const state = await this.started(userId);
+    const ctx = await loadRenderContext(this.prisma, userId);
+    return { messages: [toMessageDto(first, ctx)], status: this.statusOf(state, await this.facts.forUser(userId), now) };
+  }
+
+  private async load(userId: string, opts: { before?: string; after?: string; limit?: number }): Promise<GalpiTurnResultDto> {
     // 1~100 의 정수만 받는다. 0·음수·소수·NaN 은 기본값 — 음수 take 는 거꾸로 읽고 NaN 은 질의가 거절돼 500 이 된다
     const limit =
       opts.limit !== undefined && Number.isInteger(opts.limit) && opts.limit > 0 ? Math.min(opts.limit, HISTORY_PAGE_MAX) : HISTORY_PAGE_DEFAULT;
+    const ctx = await loadRenderContext(this.prisma, userId);
+    if (opts.after) {
+      const anchor = await this.prisma.galpiMessage.findFirst({ where: { id: opts.after, userId } });
+      // 없는 자리(지워졌거나 남의 것)는 이어 볼 것이 없다
+      if (!anchor) return { messages: [] };
+      const rows = await this.prisma.galpiMessage.findMany({ where: { userId, createdAt: { gt: anchor.createdAt } }, orderBy: { createdAt: 'asc' }, take: limit });
+      return { messages: rows.map((m) => toMessageDto(m, ctx)) };
+    }
     let beforeAt: Date | undefined;
     if (opts.before) {
       const anchor = await this.prisma.galpiMessage.findFirst({ where: { id: opts.before, userId } });
@@ -175,28 +277,6 @@ export class ConversationService {
       orderBy: { createdAt: 'desc' },
       take: limit,
     });
-    const ctx = await loadRenderContext(this.prisma, userId);
     return { messages: rows.reverse().map((m) => toMessageDto(m, ctx)) };
   }
-
-  private async generateReply(
-    userId: string,
-    state: GalpiState,
-    displayName: string | null,
-    flags: ReplyPromptInput['flags'],
-  ): Promise<ParsedReply> {
-    const { input, snapshot } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, displayName, flags);
-    const { reply, crisis } = await completeReply(this.llm, { userId, purpose: 'reply', messages: buildReplyMessages(input) });
-    if (!reply) return fallbackReply(crisis);
-    return { ...reply, quickReply: validQuickReply(reply.quickReply, snapshot) };
-  }
-}
-
-/** 이미 답한 칸에 대한 버튼은 버린다 */
-function validQuickReply(spec: QuickReplySpec | null, snapshot: WikiSnapshot): QuickReplySpec | null {
-  if (!spec?.fact) return null;
-  const fact = snapshot.facts[spec.fact];
-  if (spec.type === 'condition_permission') return fact?.letterAllowed == null ? spec : null;
-  if (spec.type === 'practical') return fact?.value ? null : spec;
-  return null;
 }

@@ -34,6 +34,20 @@ export interface MoveInput {
   pitchDue: boolean;
 }
 
+const SIGNAL_KEYS = ['opened', 'newFact', 'closingWords', 'wantsMore', 'topicDone'] as const;
+
+/** 저장해 둔 직전 신호(galpi_states.last_signals)를 읽는다. 없거나 모양이 틀리면 null */
+export function readStoredSignals(value: unknown): MoveSignals | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  return Object.fromEntries(SIGNAL_KEYS.map((key) => [key, row[key] === true])) as unknown as MoveSignals;
+}
+
+/** 저장할 직전 신호 — 수를 고르는 데 쓰는 다섯 칸만 */
+export function storedSignals(signals: MoveSignals): Record<(typeof SIGNAL_KEYS)[number], boolean> {
+  return Object.fromEntries(SIGNAL_KEYS.map((key) => [key, signals[key]])) as Record<(typeof SIGNAL_KEYS)[number], boolean>;
+}
+
 /** 사용자가 이야기를 들려주는 중 — 이때는 맺기·구독 이야기·횟수 닫기를 하지 않는다 (4.2 우선순위) */
 export function isSharing(signals: MoveSignals | null): boolean {
   return !!signals && (signals.opened || signals.wantsMore);

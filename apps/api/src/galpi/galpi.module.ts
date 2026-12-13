@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { GalpiAccessService } from './access.service';
+import { EmptyOutsideFacts, OUTSIDE_FACTS } from './agent/outside-facts';
 import { ConversationService } from './conversation.service';
 import { GalpiController } from './galpi.controller';
 import { GalpiScheduler } from './galpi.scheduler';
@@ -29,6 +30,7 @@ import { WikiService } from './wiki/wiki.service';
     ProactiveService,
     PushTokenService,
     GalpiScheduler,
+    { provide: OUTSIDE_FACTS, useClass: EmptyOutsideFacts },
   ],
 })
 export class GalpiModule {}
