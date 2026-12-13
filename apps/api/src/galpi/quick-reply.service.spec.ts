@@ -1,5 +1,5 @@
 import { HttpStatus, Logger } from '@nestjs/common';
-import { ErrorCode, GALPI_COPY, POLICY } from '@prologue/shared';
+import { ErrorCode, GALPI_COPY, MockLlmProvider, POLICY, type PushProvider } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
@@ -7,9 +7,12 @@ import { EmptyOutsideFacts } from './agent/outside-facts';
 import type { GateOverrides } from './agent/talk-gate';
 import { ConversationService } from './conversation.service';
 import type { KnownService } from './known.service';
+import { GalpiNotifier } from './notifier';
+import { PendingReplyService } from './pending-reply.service';
 import { QuickReplyService } from './quick-reply.service';
 import { FakePrisma, type FakeUserInput } from './testing/fake-prisma';
 import type { IngestService } from './wiki/ingest.service';
+import { WikiService } from './wiki/wiki.service';
 
 const NOW = new Date('2026-10-11T03:00:00Z');
 
@@ -26,7 +29,7 @@ async function setup(user: Partial<FakeUserInput> = {}, gate: GateOverrides = {}
   const service = new QuickReplyService(prisma, access, known as unknown as KnownService, conversation);
   const ask = async (quickReply: Record<string, unknown>, userId = 'u1') =>
     (await db.galpiMessage.create({ data: { userId, sender: 'galpi', content: '물어볼게요', quickReply, createdAt: new Date(NOW.getTime() - 60_000) } })).id;
-  return { db, known, service, ask };
+  return { db, known, service, ask, conversation, prisma, access };
 }
 
 /**
@@ -218,6 +221,22 @@ describe('버튼 답 — 한꺼번에 적고, 알게 됨 확인을 기다리지 
     expect(db.profileFacts).toMatchObject([{ key: 'smoking', value: 'no' }]);
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(warn.mock.calls[0]).toEqual(['known check failed user=u1']);
+  });
+});
+
+describe('답을 기다리는 동안 누른 고정 버튼 (PR 14 Codex 6차 P2)', () => {
+  it('기준점(answeredThrough)이 없던 계정도, 기다리는 동안 버튼을 눌러 갈피 확인 답이 생겨도 앞서 보낸 말에 답한다', async () => {
+    const { service, ask, conversation, prisma, access } = await setup();
+    const id = await ask({ type: 'speech_level' });
+    await conversation.send('u1', { text: '오늘 회사에서 발표했어요', clientId: 'c-1' }, NOW);
+    await service.answer('u1', id, 'keep', new Date(NOW.getTime() + 10_000));
+    const llm = new MockLlmProvider({
+      responses: [JSON.stringify({ messages: [{ text: '발표 어땠어요?', expression: 'curious' }], quickReply: null, signals: { userUsedCasual: false, crisis: 'none' } })],
+    });
+    const push: PushProvider = { send: async () => ({ id: 'p', status: 'ok' }) };
+    const pending = new PendingReplyService(prisma, llm, access, new WikiService(prisma), new GalpiNotifier(prisma, push), new EmptyOutsideFacts(), {});
+    expect(await pending.runDue(new Date(NOW.getTime() + 3_600_000), () => 0.5)).toBe(1);
+    expect(llm.calls[0].messages.map((m) => m.content).join('\n')).toContain('오늘 회사에서 발표했어요');
   });
 });
 
