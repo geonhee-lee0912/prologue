@@ -3,6 +3,9 @@ import { parseReply, readCrisisSignal } from './reply';
 
 const reply = (value: unknown) => JSON.stringify(value);
 
+/** 모델이 알리지 않은 신호의 기본값 (에이전트 설계 5장) */
+const QUIET = { opened: false, newFact: false, closingWords: false, wantsMore: false, topicDone: false, schedules: [] };
+
 describe('갈피 답 해석 (리뷰 1)', () => {
   it('말풍선·표정·버튼·신호를 읽는다', () => {
     const parsed = parseReply(
@@ -15,8 +18,31 @@ describe('갈피 답 해석 (리뷰 1)', () => {
     expect(parsed).toEqual({
       bubbles: [{ text: '오, 좋다. 요즘도 걸어요?', expression: 'curious' }],
       quickReply: { type: 'practical', fact: 'smoking' },
-      signals: { userUsedCasual: true, crisis: 'none' },
+      choice: null,
+      signals: { userUsedCasual: true, crisis: 'none', ...QUIET },
     });
+  });
+
+  it('새 신호를 읽고, 참·거짓이 아닌 값은 false 로 둔다 (에이전트 설계 5장)', () => {
+    const r = parseReply(reply({ messages: [{ text: '좋다' }], signals: { opened: true, topicDone: 'yes', wantsMore: 1 } }));
+    expect(r?.signals).toMatchObject({ opened: true, topicDone: false, wantsMore: false, newFact: false, closingWords: false, schedules: [] });
+  });
+
+  it('일정은 날짜 형식이 맞는 것만 세 개까지 남긴다 (에이전트 설계 10.3)', () => {
+    const ok = (what: string) => ({ what, from: '2026-12-21', to: '2026-12-25' });
+    const r = parseReply(
+      reply({
+        messages: [{ text: '좋다' }],
+        signals: { schedules: [{ what: '면접', from: '다음주', to: '2026-12-25' }, { what: 3, from: '2026-12-21', to: '2026-12-21' }, ok('a'), ok('b'), ok('c'), ok('d')] },
+      }),
+    );
+    expect(r?.signals.schedules).toEqual([ok('a'), ok('b'), ok('c')]);
+  });
+
+  it('선택지는 문자열 배열만 받는다 (에이전트 설계 8장)', () => {
+    expect(parseReply(reply({ messages: [{ text: '어느 쪽?' }], choice: ['a', 1, 'b'] }))?.choice).toEqual(['a', 'b']);
+    expect(parseReply(reply({ messages: [{ text: '어느 쪽?' }], choice: 'a' }))?.choice).toBeNull();
+    expect(parseReply(reply({ messages: [{ text: '어느 쪽?' }] }))?.choice).toBeNull();
   });
 
   it('코드펜스로 감싼 JSON 도 읽는다', () => {
@@ -59,7 +85,7 @@ describe('갈피 답 해석 (리뷰 1)', () => {
   });
 
   it('신호가 없거나 틀리면 기본값', () => {
-    expect(parseReply(reply({ messages: [{ text: 'a' }], signals: { crisis: 'maybe' } }))?.signals).toEqual({ userUsedCasual: false, crisis: 'none' });
+    expect(parseReply(reply({ messages: [{ text: 'a' }], signals: { crisis: 'maybe' } }))?.signals).toEqual({ userUsedCasual: false, crisis: 'none', ...QUIET });
     expect(parseReply(reply({ messages: [{ text: 'a' }], signals: { crisis: 'self_harm' } }))?.signals.crisis).toBe('self_harm');
   });
 });

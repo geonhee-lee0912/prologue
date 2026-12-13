@@ -17,7 +17,7 @@ import { GalpiAccessService } from './access.service';
 import { shouldOfferCasual } from './casual-offer';
 import { type GalpiLine, loadRenderContext, saveGalpiLine, stripUnstorableChars, toMessageDto } from './messages';
 import { buildReplyMessages, type ReplyPromptInput } from './prompt/reply-prompt';
-import type { ParsedReply } from './reply';
+import { type ParsedReply, QUIET_SIGNALS } from './reply';
 import { completeReply, loadReplyInput } from './reply-llm';
 import { type CrisisKind, detectCrisis, safetyMessage } from './safety/crisis';
 import { truncateCodePoints } from './text';
@@ -36,7 +36,8 @@ function fallbackReply(crisis: CrisisKind): ParsedReply {
   return {
     bubbles: [{ text: GALPI_COPY.fallback, expression: 'thinking' }],
     quickReply: null,
-    signals: { userUsedCasual: false, crisis },
+    choice: null,
+    signals: { userUsedCasual: false, crisis, ...QUIET_SIGNALS },
   };
 }
 
