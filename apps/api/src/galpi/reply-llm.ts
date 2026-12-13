@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { GalpiState } from '@prisma/client';
+import type { GalpiMessage, GalpiState } from '@prisma/client';
 import {
   CONDITION_FACTS,
   findForbidden,
@@ -33,16 +33,11 @@ export async function loadReplyInput(
   state: Pick<GalpiState, 'speechLevel' | 'knownAt'>,
   displayName: string | null,
   flags: ReplyPromptInput['flags'],
-  until?: Date,
+  batch?: { from: Date | null; until: Date },
 ): Promise<{ input: ReplyPromptInput; snapshot: WikiSnapshot }> {
   const snapshot = await deps.wiki.snapshot(userId);
-  const recent = await deps.prisma.galpiMessage.findMany({
-    // until 이 있으면 그때까지의 말만 — 답을 만드는 사이 온 말은 다음 묶음이 답한다
-    where: { userId, kind: 'text', ...(until ? { createdAt: { lte: until } } : {}) },
-    orderBy: { createdAt: 'desc' },
-    take: POLICY.galpi.historyWindow,
-  });
-  const history: HistoryLine[] = recent.reverse().map((m) => ({
+  const recent = batch ? await batchHistory(deps.prisma, userId, batch) : await lastLines(deps.prisma, userId, POLICY.galpi.historyWindow);
+  const history: HistoryLine[] = recent.map((m) => ({
     sender: m.sender === 'galpi' ? 'galpi' : 'user',
     text: m.sender === 'user' ? pseudonymize(m.content, { name: displayName }) : m.content,
   }));
@@ -61,6 +56,32 @@ export async function loadReplyInput(
       turn: null,
     },
   };
+}
+
+/** 마지막 말 n개를 오래된 순으로 (before 가 있으면 그때까지) */
+async function lastLines(prisma: Pick<PrismaService, 'galpiMessage'>, userId: string, n: number, before?: Date): Promise<GalpiMessage[]> {
+  if (n <= 0) return [];
+  const rows = await prisma.galpiMessage.findMany({
+    where: { userId, kind: 'text', ...(before ? { createdAt: { lte: before } } : {}) },
+    orderBy: { createdAt: 'desc' },
+    take: n,
+  });
+  return rows.reverse();
+}
+
+/**
+ * 답할 묶음의 대화 — 아직 답하지 않은 말(from 뒤 ~ until)은 모두 넣고, 남는 자리만큼 그 앞의 답한 대화를 붙인다.
+ * 최근 대화 한도로 묶음 앞쪽을 자르면 그 말은 답한 것으로 처리돼 다음 답에도 오지 않는다. until 뒤에 온 말은 다음 묶음이 답한다
+ */
+async function batchHistory(prisma: Pick<PrismaService, 'galpiMessage'>, userId: string, batch: { from: Date | null; until: Date }): Promise<GalpiMessage[]> {
+  const unanswered = await prisma.galpiMessage.findMany({
+    where: { userId, kind: 'text', createdAt: { ...(batch.from ? { gt: batch.from } : {}), lte: batch.until } },
+    orderBy: { createdAt: 'asc' },
+  });
+  // 갈피가 아직 한 번도 답하지 않았으면 모든 말이 이번 묶음이다
+  if (!batch.from) return unanswered;
+  const context = await lastLines(prisma, userId, POLICY.galpi.historyWindow - unanswered.length, batch.from);
+  return [...context, ...unanswered];
 }
 
 /** 위기 신호의 세기 — 큰 쪽이 더 센 신호다 */

@@ -183,7 +183,7 @@ export class PendingReplyService {
 
     const ctx = await loadRenderContext(this.prisma, userId);
     const flags = { sensitiveJustNow: sensitive, skipped };
-    const { input, snapshot } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, batchUntil);
+    const { input, snapshot } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, { from, until: batchUntil });
     const { reply, crisis } = await completeReply(this.llm, { userId, purpose: 'reply', messages: buildReplyMessages({ ...input, turn }) });
     const parsed = reply ?? fallbackReply(crisis);
     const llmCrisis = parsed.signals.crisis;

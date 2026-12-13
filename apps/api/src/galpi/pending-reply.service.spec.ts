@@ -150,6 +150,18 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     expect(await conversation.status('u1', answeredAt(1))).toMatchObject({ writing: false });
   });
 
+  it('답을 기다리는 사이 쌓인 말은 최근 대화 한도를 넘어도 모두 프롬프트에 든다 (PR 14 Codex P2)', async () => {
+    const { conversation, pending, llm } = await pastFirstDay([reply('많이 얘기했네.')]);
+    const count = POLICY.galpi.historyWindow + 5;
+    for (let i = 0; i < count; i += 1) {
+      await conversation.send('u1', { text: `말-${i}-끝`, clientId: cid() }, new Date(later(1).getTime() + i * 100));
+    }
+    expect(await pending.runDue(answeredAt(1))).toBe(1);
+    const prompt = llm.calls[0].messages.map((m) => m.content).join('\n');
+    // 맨 앞 말이 빠진 채 답한 것으로 치면, 그 말에는 다음 답도 오지 않는다
+    for (let i = 0; i < count; i += 1) expect(prompt).toContain(`말-${i}-끝`);
+  });
+
   it('연달아 보낸 두 말에 답은 한 번이다', async () => {
     const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.')]);
     await conversation.send('u1', { text: '오늘', clientId: cid() }, later(1));
