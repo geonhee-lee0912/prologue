@@ -606,6 +606,17 @@ describe('말 주고받기', () => {
     expect(second.messages).toHaveLength(2);
   });
 
+  it('답이 질문으로 끝난 턴에는 말 놓기를 붙이지 않고, 질문 없는 턴을 기다린다 — 한 턴에 질문은 하나 (실제 평가 12-13)', async () => {
+    const asking = reply('오, 그랬구나. 오늘은 뭐 했어요?', { signals: { userUsedCasual: true, crisis: 'none' } });
+    const quiet = reply('오, 그랬구나.', { signals: { userUsedCasual: true, crisis: 'none' } });
+    const { db, service } = await started([asking, quiet]);
+    const first = await service.send('u1', { text: 'ㅇㅇ 오늘 피곤했어' }, later(1));
+    expect(first.messages.map((m) => m.text)).not.toContain(GALPI_COPY.speechOffer);
+    expect(db.galpiStates[0].casualOfferedAt).toBeNull();
+    const second = await service.send('u1', { text: '그냥 집에 있었어' }, later(2));
+    expect(second.messages.map((m) => m.text)).toContain(GALPI_COPY.speechOffer);
+  });
+
   it('알게 되고 60분 넘게 지나 다시 말하면 말 놓기를 꺼낸다', async () => {
     const { db, service } = await started([reply('오랜만이에요.')]);
     db.galpiStates[0].knownAt = new Date(later(1).getTime() - 61 * 60_000);
