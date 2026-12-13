@@ -16,13 +16,14 @@
   - 선택지 질문(c1~c4 + "직접 말할래요"), 구독 이야기 버튼(나중에 7일·한동안 묻지 마 30일), 일정 기억(지나면 먼저 말 걸 때 한 번 묻기), 먼저 말 걸기 소재 순서
   - 무료 편지 주 1통, 무료 무시 제재 2주에 1통(앱 모의 상태)
   - 새 마이그레이션 `apps/api/prisma/migrations/20261213000000_galpi_agent` — **DB 에 적용하지 않았다**
-- 확인: API 테스트 698 · 모바일 388 · shared 139 통과, API·모바일 타입 검사 통과
+- 전체 브랜치 리뷰(새 리뷰어)를 받아 중요 5건을 고쳤다: 답이 앱의 조회 커서 앞에 놓이던 것(`answered_through` 칸 추가, 같은 미적용 마이그레이션), 묶음 경계·빈 묶음, 저장 전 임대 확인, 다섯 사람씩 동시 생성, 갈피가 연 대화가 60분 뒤 닫히던 것. 사소한 10건은 PR 본문에 남겼다
+- 확인: API 테스트 703 · 모바일 388 · shared 139 통과, API·모바일 타입 검사 통과, 마이그레이션 SQL 이 스키마 차이와 같음(`prisma migrate diff`)
 - 루트 `pnpm typecheck`·`pnpm lint`·`pnpm test` 는 이 브랜치와 무관한 이유로 실패한다(유력 — main 에서 따로 돌리진 않음): admin 타입 검사(`useActionState` 없음, 이 브랜치는 admin 을 고치지 않음), API lint(`eslint.config` 없음), 모바일 `test` 스크립트의 `TZ=` 가 Windows 에서 안 됨(직접 `TZ=Asia/Seoul pnpm exec vitest run` 은 통과)
 - 문서 반영: `AGENTS.md`(무료 주 1통·모델 `gpt-6-luna`), 컨셉 v2 3.2·4.3·5.2, 브랜드 3.3·3.6②7, 엔진 설계 모델 줄
 
 ## 다음 할 일
 
-1. [어디서든] 전체 브랜치 리뷰 → 고칠 것 고치기 → 푸시 → PR(`@codex review` + Claude `/code-review`, DB 구조 변경 포함). 병합은 운영자
+1. [어디서든] PR 리뷰 대응(`@codex review` + Claude `/code-review`, DB 구조 변경 포함). 병합은 운영자
 2. [어디서든] 운영자 확인 문구: 취향 목록(`prompt/system-prompt.ts` [갈피의 취향]), `GALPI_COPY` 의 `choiceOwn`·`dailyLimitClose`·`dailyLimitAnnounce`·`limitPitch`·`busyReasons`
 3. [어디서든] 앱 쪽 — `claude/galpi-first-meeting` 이 합쳐진 뒤 별도 계획: 보낼 때 `clientId`, 짧은 주기 조회(`after`)·`status` 의 "갈피가 적고 있어요", 선택지 버튼, 구독 이야기 카드, 횟수 안내·입력 막기, `freeAnswerMaxChars` 제거. 조회 주기는 전역 요청 제한(분당 60)을 넘지 않게 정한다
 4. [로컬에서] DB 적용(별도 승인), 평가 세트를 GPT-6 Luna 로 실제 호출(비용 승인)
