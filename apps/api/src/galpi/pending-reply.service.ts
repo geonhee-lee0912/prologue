@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { GalpiMessage, GalpiState, Prisma } from '@prisma/client';
-import { GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, type QuickReplySpec } from '@prologue/shared';
+import { type ConditionFact, GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, type QuickReplySpec } from '@prologue/shared';
 import { describeError } from '../common/describe-error';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -23,6 +23,8 @@ import { kstDateKey } from './time';
 import { WikiService, type WikiSnapshot } from './wiki/wiki.service';
 
 const MINUTE = 60_000;
+/** 조건 허락을 물어 두었는지 볼 최근 갈피 말 수 */
+const CONDITION_ASK_LOOKBACK = 40;
 
 /**
  * LLM 이 실패하거나 쓸 수 없는 답을 두 번 냈을 때의 대체 답 (리뷰 1).
@@ -44,11 +46,10 @@ function shapeFor(move: Move): (reply: ParsedReply) => string | null {
   return () => null;
 }
 
-/** 이미 답한 칸에 대한 버튼은 버린다 */
+/** 이미 답한 칸에 대한 버튼은 버린다. 조건 허락 버튼은 서버만 붙인다(conditionToAsk) */
 function validQuickReply(spec: QuickReplySpec | null, snapshot: WikiSnapshot): QuickReplySpec | null {
   if (!spec?.fact) return null;
   const fact = snapshot.facts[spec.fact];
-  if (spec.type === 'condition_permission') return fact?.letterAllowed == null ? spec : null;
   if (spec.type === 'practical') return fact?.value ? null : spec;
   return null;
 }
@@ -180,27 +181,33 @@ export class PendingReplyService {
       limitClose,
       pitchDue: canPitch,
     });
+    const ctx = await loadRenderContext(this.prisma, userId);
+    const flags = { sensitiveJustNow: sensitive, skipped };
+    const { input, snapshot, numbered } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, { from, until: batchUntil });
+    // 고정 수: 조건 정보 편지 허락 — 이야기 중·민감한 이야기·건너뛰기·맺는 턴에는 묻지 않는다 (설계 4.2 우선순위)
+    const conditionAsk =
+      !sensitive && !skipped && !sharing && !limitClose && movesAsks(move) && move !== 'choice' && move !== 'pitch'
+        ? await this.conditionToAsk(userId, input.askableConditions)
+        : null;
     const turn: TurnDirection = {
-      move,
+      // 서버가 조건 허락을 묻는 턴에는 모델은 반응만 한다 — 한 턴에 질문은 하나
+      move: conditionAsk ? 'react' : move,
       firstDayClose: move === 'close' && phase === 'first_day',
       busyReason: state.replyTier === 'long' ? GALPI_COPY.busyReasons[Math.floor(random() * GALPI_COPY.busyReasons.length)] : null,
       limitClose: limitClose && move === 'close',
       today: kstDateKey(now),
     };
 
-    const ctx = await loadRenderContext(this.prisma, userId);
-    const flags = { sensitiveJustNow: sensitive, skipped };
-    const { input, snapshot, numbered } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, { from, until: batchUntil });
     const { reply, crisis } = await completeReply(
       this.llm,
       { userId, purpose: 'reply', messages: buildReplyMessages({ ...input, turn }) },
       undefined,
-      shapeFor(move),
+      shapeFor(turn.move),
     );
     const parsed = reply ?? fallbackReply(crisis);
     const llmCrisis = parsed.signals.crisis;
 
-    const button = llmCrisis === 'none' ? this.button(parsed, move, snapshot) : null;
+    const button = llmCrisis === 'none' && !conditionAsk ? this.button(parsed, move, snapshot) : null;
     const pitched = button?.type === 'membership_pitch';
     const announce =
       !state.limitAnnouncedAt &&
@@ -234,6 +241,9 @@ export class PendingReplyService {
         await say({ content: bubble.text, expression: bubble.expression, quickReply: isLast ? button : null });
       }
       if (llmCrisis !== 'none') await say({ content: safetyMessage(llmCrisis), safety: true });
+      if (conditionAsk && llmCrisis === 'none') {
+        await say({ content: GALPI_COPY.conditionAsk[conditionAsk], quickReply: { type: 'condition_permission', fact: conditionAsk } });
+      }
 
       // 다 찬 대화를 맺을 때 — 담백한 안내, 이어서 꺼낼 수 있으면 구독 이야기 (필요한 순간, 12장)
       let limitPitched = false;
@@ -255,7 +265,7 @@ export class PendingReplyService {
           sensitiveJustNow: sensitive,
           crisis: llmCrisis !== 'none',
           skipped,
-          replyAsked: parsed.bubbles.some((b) => /[?？]/.test(b.text)),
+          replyAsked: !!conditionAsk || parsed.bubbles.some((b) => /[?？]/.test(b.text)),
           now,
         })
       ) {
@@ -302,7 +312,27 @@ export class PendingReplyService {
     return true;
   }
 
-  /** 마지막 말풍선의 버튼 — 조건·실용 정보 → 선택지 → 구독 이야기 순 */
+  /**
+   * 편지 허락을 물을 조건 하나 — 값은 아는데 허락을 아직 안 받은 것 중, 최근 갈피 말에서 물어 두고 답을 못 받은 것은 뺀다.
+   * 버튼을 그냥 지나친 사람에게 매 턴 다시 묻지 않는다. 오래 지나 최근 말에서 밀려나면 한 번 더 물을 수 있다
+   */
+  private async conditionToAsk(userId: string, askable: ConditionFact[]): Promise<ConditionFact | null> {
+    if (askable.length === 0) return null;
+    const recent = await this.prisma.galpiMessage.findMany({
+      where: { userId, sender: 'galpi' },
+      orderBy: { createdAt: 'desc' },
+      take: CONDITION_ASK_LOOKBACK,
+    });
+    const pending = new Set(
+      recent.flatMap((m) => {
+        const spec = m.quickReply as QuickReplySpec | null;
+        return spec?.type === 'condition_permission' && spec.fact && m.answeredKey === null ? [spec.fact] : [];
+      }),
+    );
+    return askable.find((fact) => !pending.has(fact)) ?? null;
+  }
+
+  /** 마지막 말풍선의 버튼 — 실용 정보 → 선택지 → 구독 이야기 순 */
   private button(parsed: ParsedReply, move: Move, snapshot: WikiSnapshot): QuickReplySpec | null {
     const fact = validQuickReply(parsed.quickReply, snapshot);
     if (fact) return fact;

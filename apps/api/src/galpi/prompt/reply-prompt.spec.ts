@@ -130,7 +130,7 @@ describe('사용자별 프롬프트', () => {
     expect(buildReplyMessages(input())[1].content).toContain('반존대');
   });
 
-  it('서고·빈칸·모르는 실용 정보·물을 수 있는 조건 정보를 적는다', () => {
+  it('서고·빈칸·모르는 실용 정보를 적고, 물을 수 있는 조건 정보는 적지 않는다 — 서버가 묻는다', () => {
     const pages = emptyPages();
     pages.now = ['퇴근 뒤에는 혼자 걷는다'];
     pages.next_topics = ['금요일에 발표가 있다'];
@@ -139,7 +139,7 @@ describe('사용자별 프롬프트', () => {
     expect(context).toContain('다음에 꺼낼 것: 금요일에 발표가 있다');
     expect(context).toContain('[빈칸] 사람들');
     expect(context).toContain('[아직 모르는 실용 정보] smoking, marriage_intent, children_intent');
-    expect(context).toContain('[편지 허락을 물을 수 있는 조건 정보] company');
+    expect(context).not.toContain('company');
   });
 
   it('민감한 이야기 직후와 건너뛰기를 알린다', () => {
@@ -162,8 +162,9 @@ describe('실제 GPT-6 Luna 평가로 다듬은 지시 (12-13)', () => {
     for (const move of ['react', 'close'] as const) expect(MOVE_INSTRUCTIONS[move]).toContain('물음표를 쓰지 않는다');
   });
 
-  it('조건 정보 허락을 물으면 quickReply 를 빠뜨리지 않는다', () => {
-    expect(GALPI_SYSTEM_PROMPT).toContain('허락을 묻는 말을 하면 quickReply 를 반드시 채운다');
+  it('조건 정보 허락은 갈피가 직접 묻지 않는다 — 서버가 묻는다', () => {
+    expect(GALPI_SYSTEM_PROMPT).toContain('갈피는 그 허락을 직접 묻지 않는다');
+    expect(GALPI_SYSTEM_PROMPT).not.toContain('"type": "condition_permission"');
   });
 
   it('리포트는 "당신"이라고 부르지 않고, 비어 있는 장은 말하지 않는다', () => {

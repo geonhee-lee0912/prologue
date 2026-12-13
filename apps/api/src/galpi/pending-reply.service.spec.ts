@@ -612,6 +612,48 @@ describe('말 주고받기', () => {
     expect(second.messages[1].quickReply).toBeUndefined();
   });
 
+  describe('조건 정보 편지 허락은 서버가 묻는다 — 고정 수 (설계 4.2, 실제 평가 12-13)', () => {
+    const knowCompany = (db: FakePrisma) =>
+      db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사' }, update: {} });
+
+    it('물을 조건이 있으면 모델은 반응만 하고, 서버가 정해진 말과 버튼을 붙인다', async () => {
+      const { db, llm, service } = await started([reply('오, 판교에 있구나.')]);
+      await knowCompany(db);
+      const result = await service.send('u1', { text: '저는 판교에 있는 회사에 다녀요' }, later(1));
+      expect(contextOf(llm)).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.react}`);
+      expect(result.messages.map((m) => m.text)).toEqual(['저는 판교에 있는 회사에 다녀요', '오, 판교에 있구나.', GALPI_COPY.conditionAsk.company]);
+      expect(result.messages[2].quickReply).toMatchObject({ type: 'condition_permission', fact: 'company', answeredKey: null });
+      // 서버가 질문을 했으니 갈피가 물은 턴으로 센다
+      expect(db.galpiStates[0].galpiQuestionStreak).toBe(1);
+    });
+
+    it('물어 두고 답을 안 받은 조건은 다시 묻지 않는다', async () => {
+      const { db, llm, service } = await started([reply('오, 판교에 있구나.'), reply('회사는 집에서 가까워요?')]);
+      await knowCompany(db);
+      await service.send('u1', { text: '저는 판교에 있는 회사에 다녀요' }, later(1));
+      const second = await service.send('u1', { text: '네 일은 재밌는데 출퇴근이 멀어요' }, later(2));
+      expect(contextOf(llm, 1)).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.follow}`);
+      expect(second.messages.map((m) => m.text)).not.toContain(GALPI_COPY.conditionAsk.company);
+    });
+
+    it('사용자가 이야기를 들려주는 중이면 묻지 않는다', async () => {
+      const { db, llm, service } = await started([reply('그랬구나, 더 들려줘요.')]);
+      await knowCompany(db);
+      db.galpiStates[0].lastSignals = { opened: true };
+      const result = await service.send('u1', { text: '사실 회사에서 요즘 마음이 힘들어요' }, later(1));
+      expect(contextOf(llm)).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.follow}`);
+      expect(result.messages.map((m) => m.text)).not.toContain(GALPI_COPY.conditionAsk.company);
+    });
+
+    it('모델이 직접 조건 허락 버튼을 붙여도 쓰지 않는다 — 서버만 묻는다', async () => {
+      const { db, service } = await started([reply('편지에 적어도 될까요?', { quickReply: { type: 'condition_permission', fact: 'company' } })]);
+      db.galpiStates[0].lastSignals = { opened: true };
+      await knowCompany(db);
+      const result = await service.send('u1', { text: '사실 회사에서 요즘 마음이 힘들어요' }, later(1));
+      expect(result.messages[1].quickReply).toBeUndefined();
+    });
+  });
+
   it('조건 허락 버튼은 이미 답한 칸이면 버린다', async () => {
     const { db, service } = await started([reply('편지에 적어도 될까요?', { quickReply: { type: 'condition_permission', fact: 'company' } })]);
     await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사', letterAllowed: false }, update: {} });
