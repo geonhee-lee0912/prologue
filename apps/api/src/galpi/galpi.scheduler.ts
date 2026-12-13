@@ -1,9 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { PendingReplyService } from './pending-reply.service';
 import { ProactiveService } from './proactive/proactive.service';
 import { IngestService } from './wiki/ingest.service';
 
-type Job = 'proactive' | 'ingest';
+type Job = 'proactive' | 'ingest' | 'reply';
 
 /**
  * 갈피 예약 작업 (데이터 흐름 패턴 4)
@@ -18,6 +19,7 @@ export class GalpiScheduler {
   constructor(
     private readonly proactive: ProactiveService,
     private readonly ingest: IngestService,
+    private readonly pending: PendingReplyService,
   ) {}
 
   /** 매시 정각(한국 시간) — 먼저 말 걸기 */
@@ -30,6 +32,12 @@ export class GalpiScheduler {
   @Cron('*/10 * * * *', { name: 'galpi-ingest' })
   ingestTick(): Promise<void> {
     return this.run('ingest', () => this.ingest.sweep());
+  }
+
+  /** 2초마다 — 텀이 지난 갈피 답 만들기 (에이전트 설계 13.2) */
+  @Cron('*/2 * * * * *', { name: 'galpi-reply' })
+  replyTick(): Promise<void> {
+    return this.run('reply', () => this.pending.runDue());
   }
 
   private async run(job: Job, work: () => Promise<number>): Promise<void> {

@@ -1,24 +1,22 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { GalpiMessage, GalpiState } from '@prisma/client';
-import { LLM_PROVIDER, type LlmProvider, POLICY, PUSH_PROVIDER, type PushProvider } from '@prologue/shared';
+import { LLM_PROVIDER, type LlmProvider, POLICY } from '@prologue/shared';
 import { describeError } from '../../common/describe-error';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GalpiAccessService } from '../access.service';
-import { loadRenderContext, saveGalpiLine, toMessageDto } from '../messages';
+import { saveGalpiLine } from '../messages';
+import { GalpiNotifier } from '../notifier';
 import { buildProactiveMessages } from '../prompt/proactive-prompt';
 import type { ReplyBubble } from '../reply';
 import { completeReply, loadReplyInput } from '../reply-llm';
 import type { CrisisKind } from '../safety/crisis';
-import { truncateCodePoints } from '../text';
 import { isQuietHour } from '../time';
 import { WikiService } from '../wiki/wiki.service';
 import { findProactiveBanned, preferredHour, shouldSendProactive } from './proactive';
 
 /** 주로 대화하던 시각을 볼 최근 사용자 말 수 */
 const RECENT_FOR_HOUR = 30;
-/** 잠금화면 알림 본문 길이 (글자 수) */
-const PUSH_BODY_MAX = 80;
 
 /** 갈피가 먼저 말 걸기 — 매시 정각에 돈다 (AI 엔진 문서 7장, galpi.scheduler.ts) */
 @Injectable()
@@ -28,7 +26,7 @@ export class ProactiveService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
-    @Inject(PUSH_PROVIDER) private readonly push: PushProvider,
+    private readonly notifier: GalpiNotifier,
     private readonly access: GalpiAccessService,
     private readonly wiki: WikiService,
   ) {}
@@ -108,7 +106,7 @@ export class ProactiveService {
       await this.release(state, now);
       throw error;
     }
-    await this.notify(userId, saved);
+    await this.notifier.notify(userId, saved, 'proactive');
     this.logger.log(`proactive sent user=${userId}`);
     return true;
   }
@@ -141,19 +139,5 @@ export class ProactiveService {
       findProactiveBanned,
     );
     return { bubble: reply?.bubbles[0] ?? null, crisis };
-  }
-
-  /** 잠금화면 문구는 티 나지 않게 — 제목은 "갈피", 본문은 갈피의 말 (AI 엔진 문서 7장, IA 3.11). 알림이 실패해도 대화방의 말은 남는다 */
-  private async notify(userId: string, saved: GalpiMessage): Promise<void> {
-    try {
-      const token = await this.prisma.pushToken.findUnique({ where: { userId } });
-      if (!token) return;
-      const text = toMessageDto(saved, await loadRenderContext(this.prisma, userId)).text ?? '';
-      const body = [...text].length > PUSH_BODY_MAX ? `${truncateCodePoints(text, PUSH_BODY_MAX - 1)}…` : text;
-      const result = await this.push.send({ to: token.token, title: '갈피', body, data: { screen: 'galpi' } });
-      if (result.status === 'error') this.logger.warn(`proactive push rejected user=${userId}`);
-    } catch {
-      this.logger.warn(`proactive push failed user=${userId}`);
-    }
   }
 }

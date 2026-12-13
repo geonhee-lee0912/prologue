@@ -16,6 +16,7 @@ function input(over: Partial<MoveInput> = {}): MoveInput {
     galpiQuestionStreak: 0,
     turnsSinceChoice: 5,
     lateNight: false,
+    sensitiveJustNow: false,
     firstDayCloseDue: false,
     limitClose: false,
     pitchDue: false,
@@ -26,6 +27,11 @@ function input(over: Partial<MoveInput> = {}): MoveInput {
 const short = { batchChars: 4, shortAnswerStreak: 1 };
 
 describe('이번 수 고르기 (에이전트 설계 4.2)', () => {
+  it('민감한 이야기 직후에는 이야기 중이어도 반응만 한다', () => {
+    expect(chooseMove(input({ sensitiveJustNow: true, signals: { ...quiet, opened: true } }))).toBe('react');
+    expect(chooseMove(input({ sensitiveJustNow: true, phase: 'first_day' }))).toBe('react');
+  });
+
   it('이야기를 털어놓는 중이면 횟수가 다 차도 따라 묻는다', () => {
     expect(chooseMove(input({ signals: { ...quiet, opened: true }, limitClose: true }))).toBe('follow');
     expect(chooseMove(input({ signals: { ...quiet, wantsMore: true }, pitchDue: true, firstDayCloseDue: true, phase: 'first_day' }))).toBe('follow');

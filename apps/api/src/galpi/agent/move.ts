@@ -19,6 +19,8 @@ export interface MoveInput {
   /** 선택지로 고른 답 — 짧은 답으로 세지 않는다 */
   choiceAnswer: boolean;
   skipped: boolean;
+  /** 이번 묶음에 민감한 이야기가 나왔다 — 받되 파고들지 않는다 (엔진 5장 "묻지 않는 순간") */
+  sensitiveJustNow: boolean;
   /** 직전 턴에 모델이 읽은 신호. 처음에는 null */
   signals: MoveSignals | null;
   /** 이번 묶음까지 반영한 짧은 답 연속 수 */
@@ -68,6 +70,7 @@ export function chooseMove(input: MoveInput): Move {
   const choiceOrShift: Move = input.turnsSinceChoice >= agent.minTurnsBetweenChoices ? 'choice' : 'shift';
   const signals = input.signals;
 
+  if (input.sensitiveJustNow) return 'react';
   if (isSharing(signals)) return 'follow';
   if (input.limitClose) return 'close';
   if (input.skipped) return 'shift';

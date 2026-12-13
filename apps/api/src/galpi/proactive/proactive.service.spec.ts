@@ -5,6 +5,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { GalpiAccessService } from '../access.service';
 import { FakePrisma, type FakeUserInput } from '../testing/fake-prisma';
 import { WikiService } from '../wiki/wiki.service';
+import { GalpiNotifier } from '../notifier';
 import { ProactiveService } from './proactive.service';
 
 /** 한국 시간 2026-10-(day) h시 */
@@ -58,7 +59,7 @@ async function setup(opts: { user?: Partial<FakeUserInput>; responses?: string[]
   const push = new RecordingPush();
   const make = (provider: LlmProvider = llm, wiki?: Pick<WikiService, 'snapshot'>) => {
     const prisma = db as unknown as PrismaService;
-    return new ProactiveService(prisma, provider, push, new GalpiAccessService(prisma), (wiki as WikiService | undefined) ?? new WikiService(prisma));
+    return new ProactiveService(prisma, provider, new GalpiNotifier(prisma, push), new GalpiAccessService(prisma), (wiki as WikiService | undefined) ?? new WikiService(prisma));
   };
   return { db, llm, push, make };
 }

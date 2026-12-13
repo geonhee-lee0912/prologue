@@ -98,6 +98,7 @@ export interface GalpiLine {
 }
 
 function toJson(spec: QuickReplySpec): Prisma.InputJsonObject {
+  if (spec.type === 'choice') return { type: spec.type, options: (spec.options ?? []).map((o) => ({ key: o.key, label: o.label })) };
   return spec.fact ? { type: spec.type, fact: spec.fact } : { type: spec.type };
 }
 

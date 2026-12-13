@@ -3,9 +3,12 @@ import { MockLlmProvider, type WikiPageKey } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
+import { EmptyOutsideFacts } from './agent/outside-facts';
 import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
 import { galpiMockRespond } from './mock-responder';
+import { GalpiNotifier } from './notifier';
+import { PendingReplyService } from './pending-reply.service';
 import { buildReplyMessages } from './prompt/reply-prompt';
 import { QuickReplyService } from './quick-reply.service';
 import { parseReply } from './reply';
@@ -93,14 +96,19 @@ describe('로컬 mock 응답', () => {
     const reports = new ReportService(prisma, llm);
     const known = new KnownService(prisma, wiki, reports);
     const ingest = new IngestService(prisma, llm, known, access);
-    const conversation = new ConversationService(prisma, llm, access, wiki, ingest);
+    const facts = new EmptyOutsideFacts();
+    const conversation = new ConversationService(prisma, access, ingest, facts);
+    const push = { send: vi.fn() };
+    const pending = new PendingReplyService(prisma, llm, access, wiki, new GalpiNotifier(prisma, push), facts);
     const quickReply = new QuickReplyService(prisma, access, known);
     let clock = Date.UTC(2026, 9, 11, 3, 0);
     const tick = () => new Date((clock += 60_000));
 
     await conversation.start('u1', tick());
     for (let i = 1; i <= 12; i += 1) {
-      const turn = await conversation.send('u1', { text: `이야기 ${i}: 퇴근하고 걷는 게 좋아요` }, tick());
+      const sent = await conversation.send('u1', { text: `이야기 ${i}: 퇴근하고 걷는 게 좋아요`, clientId: `m${i}` }, tick());
+      await pending.runDue(tick());
+      const turn = await conversation.history('u1', { after: sent.messages[0].id });
       const asked = turn.messages.find((m) => m.quickReply?.type === 'practical' && m.quickReply.answeredKey === null);
       if (asked?.quickReply) await quickReply.answer('u1', asked.id, asked.quickReply.options[0].key, tick());
       await flush();
