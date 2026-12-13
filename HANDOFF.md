@@ -9,6 +9,8 @@
 ## 지금 상태
 
 - 평가 스크립트 두 개: `apps/api/scripts/galpi-eval.ts`(단발 시나리오 11개, 반복 횟수·토큰·비용 표시), `apps/api/scripts/galpi-eval-dialog.ts`(가상 사용자 여러 턴 — 흉내 DB 에 실제 모델을 붙여 서버 흐름 그대로)
+- 1단계(11개×3=33번) 끝: 24/33 통과, 실패 9개는 전부 출력 400 토큰에서 잘려 읽을 수 없는 답(규칙 위반은 0). 진단: 기본 추론이 400 토큰을 다 써 보이는 답이 비는 경우가 있다(`finish=length`, reasoning 400). `reasoning_effort: low` 면 추론 약 100 토큰·3/3 정상. 캐시 적중 84%, 비용 약 $0.008(호출당 $0.00023)
+- 결정 대기: 추론 세기를 낮추고(low) 출력 한도를 넉넉히 올릴지 — 운영자 결정 뒤 2단계
 - 실행: `apps/api` 에서 `corepack pnpm exec tsx --env-file=.env scripts/<스크립트>.ts` — 키는 `.env` 의 `OPENAI_API_KEY` 를 프로그램이 직접 읽는다
 
 ## 다음 할 일
