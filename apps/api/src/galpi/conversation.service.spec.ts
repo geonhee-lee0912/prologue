@@ -484,6 +484,29 @@ describe('갈피 답 받기 (reply-llm — 먼저 말 걸기도 쓴다)', () => 
     expect(llm.calls[0].maxOutputTokens).toBe(2000);
   });
 
+  describe('수에 맞는 모양 (shape) — 실제 평가 12-13', () => {
+    const noQuestion = (r: { bubbles: { text: string }[] }) => (r.bubbles.some((b) => b.text.includes('?')) ? '질문 없이 다시 답한다.' : null);
+
+    it('모양이 어긋나면 알리고 한 번 다시 묻는다', async () => {
+      const llm = new MockLlmProvider({ responses: [reply('좋네요. 뭐 했어요?'), reply('좋네요.')] });
+      const { reply: accepted } = await completeReply(llm, request, undefined, noQuestion);
+      expect(accepted?.bubbles[0].text).toBe('좋네요.');
+      expect(llm.calls[1].messages[llm.calls[1].messages.length - 1].content).toContain('질문 없이 다시 답한다.');
+    });
+
+    it('다시 물어도 어긋나면 두 번째 답을 그대로 쓴다 — 대체 문장보다 낫다', async () => {
+      const llm = new MockLlmProvider({ responses: [reply('뭐 했어요?'), reply('누구랑요?')] });
+      const { reply: accepted } = await completeReply(llm, request, undefined, noQuestion);
+      expect(accepted?.bubbles[0].text).toBe('누구랑요?');
+    });
+
+    it('다시 물은 답을 읽을 수 없으면 모양만 어긋났던 첫 답을 쓴다', async () => {
+      const llm = new MockLlmProvider({ responses: [reply('뭐 했어요?'), 'not json'] });
+      const { reply: accepted } = await completeReply(llm, request, undefined, noQuestion);
+      expect(accepted?.bubbles[0].text).toBe('뭐 했어요?');
+    });
+  });
+
   it('extraBanned 가 찾은 말이 있으면 그 말을 알리고 한 번 다시 묻는다', async () => {
     const llm = new MockLlmProvider({ responses: [reply('오늘은 빨리 와요.'), reply('오늘은 천천히 와요.')] });
     const { reply: accepted, crisis } = await completeReply(llm, { userId: 'u1', purpose: 'proactive', messages }, noQuickWord);

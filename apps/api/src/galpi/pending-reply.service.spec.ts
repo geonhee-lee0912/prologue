@@ -163,7 +163,9 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
   });
 
   it('늦게 저장된 말은 이미 답한 구간 뒤에 놓여 다음 답에 든다 (PR 14 Codex 4차 P2)', async () => {
-    const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.'), reply('그것도 궁금해요.')]);
+    // 짧은 말이라 선택지 수가 될 수 있다 — 선택지를 실어 모양 다시 묻기(shapeFor)가 끼지 않게 한다
+    const opts = { choice: ['응', '아니'] };
+    const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.', opts), reply('그것도 궁금해요.', opts)]);
     await conversation.send('u1', { text: '나중에 보낸 말', clientId: cid() }, later(2));
     expect(await pending.runDue(answeredAt(2))).toBe(1);
     // 먼저 시작했지만 지연돼 답이 끝난 뒤에야 저장된 요청 — 요청 시각(later(1))으로 적으면 답한 구간 안에 묻힌다
@@ -174,7 +176,7 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
   });
 
   it('연달아 보낸 두 말에 답은 한 번이다', async () => {
-    const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.')]);
+    const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.', { choice: ['응', '아니'] })]);
     await conversation.send('u1', { text: '오늘', clientId: cid() }, later(1));
     await conversation.send('u1', { text: '비 왔어요', clientId: cid() }, new Date(later(1).getTime() + 1_000));
     expect(await pending.runDue(answeredAt(1))).toBe(1);
@@ -313,6 +315,25 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     expect(db.galpiStates[0]).toMatchObject({ galpiQuestionStreak: 0, followUpCount: 0 });
   });
 
+  it('반응 수인데 질문하면 한 번 다시 쓰게 한다 (실제 평가 12-13)', async () => {
+    const { conversation, pending, db, llm } = await pastFirstDay([reply('그렇네요. 오늘은 뭐 했어요?'), reply('그렇네요.')]);
+    db.galpiStates[0].lastSignals = { closingWords: true };
+    await conversation.send('u1', { text: 'ㅎㅎ 그렇네요', clientId: cid() }, later(1));
+    await pending.runDue(answeredAt(1));
+    expect(llm.calls).toHaveLength(2);
+    expect(db.galpiMessages.at(-1)?.content).toBe('그렇네요.');
+  });
+
+  it('선택지 수인데 선택지를 안 내면 한 번 다시 쓰게 해 버튼을 붙인다 (실제 평가 12-13)', async () => {
+    const { conversation, pending, db, llm } = await pastFirstDay([reply('주말엔 뭐 해요?'), reply('주말엔 뭐 해요?', { choice: ['산책', '영화'] })]);
+    await conversation.send('u1', { text: '네', clientId: cid() }, later(1));
+    await conversation.send('u1', { text: '응', clientId: cid() }, later(1));
+    await pending.runDue(answeredAt(1));
+    expect(contextOf(llm)).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.choice}`);
+    expect(llm.calls).toHaveLength(2);
+    expect(db.galpiMessages.at(-1)?.quickReply).toMatchObject({ type: 'choice' });
+  });
+
   it('민감한 이야기 직후에는 반응만 한다', async () => {
     const { conversation, pending, llm } = await pastFirstDay([reply('말해 줘서 고마워요.')]);
     await conversation.send('u1', { text: '사실 우울증이 있어요', clientId: cid() }, later(1));
@@ -404,7 +425,8 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
 
   it('번호가 묶음 밖이면 마지막 말을 출처로 잇고, 말이 하나면 번호를 붙이지 않는다', async () => {
     const schedules = [{ what: '면접', from: '2026-10-13', to: '2026-10-13', msg: 5 }];
-    const { conversation, pending, db, llm } = await pastFirstDay([signalled('잘 될 거예요.', { schedules }), reply('그렇구나.')]);
+    const opts = { choice: ['응', '아니'] };
+    const { conversation, pending, db, llm } = await pastFirstDay([signalled('잘 될 거예요.', { schedules }, opts), reply('그렇구나.', opts)]);
     await conversation.send('u1', { text: '화요일에', clientId: cid() }, later(1));
     const last = await conversation.send('u1', { text: '면접 있어요', clientId: cid() }, new Date(later(1).getTime() + 1_000));
     await pending.runDue(answeredAt(1));

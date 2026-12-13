@@ -37,6 +37,13 @@ function fallbackReply(crisis: CrisisKind): ParsedReply {
   };
 }
 
+/** 이번 수에 맞는 모양인지 — 어긋나면 모델에게 줄 고칠 말. 한 번 다시 쓰게 한다 (실제 GPT-6 Luna 평가 12-13) */
+function shapeFor(move: Move): (reply: ParsedReply) => string | null {
+  if (move === 'choice') return (r) => (validChoice(r.choice, move) ? null : 'choice 에 그 사람이 할 법한 답 2~4개를 꼭 채운다.');
+  if (move === 'react' || move === 'close') return (r) => (r.bubbles.some((b) => /[?？]/.test(b.text)) ? '질문하지 않고 물음표 없이 끝낸다.' : null);
+  return () => null;
+}
+
 /** 이미 답한 칸에 대한 버튼은 버린다 */
 function validQuickReply(spec: QuickReplySpec | null, snapshot: WikiSnapshot): QuickReplySpec | null {
   if (!spec?.fact) return null;
@@ -184,7 +191,12 @@ export class PendingReplyService {
     const ctx = await loadRenderContext(this.prisma, userId);
     const flags = { sensitiveJustNow: sensitive, skipped };
     const { input, snapshot, numbered } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, { from, until: batchUntil });
-    const { reply, crisis } = await completeReply(this.llm, { userId, purpose: 'reply', messages: buildReplyMessages({ ...input, turn }) });
+    const { reply, crisis } = await completeReply(
+      this.llm,
+      { userId, purpose: 'reply', messages: buildReplyMessages({ ...input, turn }) },
+      undefined,
+      shapeFor(move),
+    );
     const parsed = reply ?? fallbackReply(crisis);
     const llmCrisis = parsed.signals.crisis;
 
