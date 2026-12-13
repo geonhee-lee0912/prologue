@@ -1,6 +1,7 @@
 /**
  * 갈피와 여러 턴 주고받기를 진짜 LLM 으로 돌린다 — 서버 흐름 그대로(받기 → 텀 → 수 고르기 → 답), DB 만 메모리 대역.
- * 실행(apps/api 에서): corepack pnpm --filter shared build && corepack pnpm exec tsx --env-file=.env scripts/galpi-eval-dialog.ts [기록 파일]
+ * 실행(apps/api 에서): corepack pnpm --filter shared build && corepack pnpm exec tsx --env-file=.env scripts/galpi-eval-dialog.ts [기록 파일] [--pipeline]
+ * --pipeline: 대화 뒤에 서고 수집 → 첫 리포트 편지 → 다음 날 먼저 말 걸기까지 진짜 LLM 으로 돌린다
  * 가상 사용자 셋의 대사는 미리 적어 둔 것이라 실제 사용자 정보가 나가지 않는다. EVAL_COST_CAP_USD(기본 1)를 넘으면 멈춘다.
  * 사람이 기록을 읽어 판단한다 — 아래 자동 점검은 눈에 띄는 것만 센다(대체 답, 번호 따라 쓰기, 금지 표현, 질문 수, 선택지·일정)
  */
@@ -20,10 +21,13 @@ import { GalpiAccessService } from '../src/galpi/access.service';
 import { EmptyOutsideFacts } from '../src/galpi/agent/outside-facts';
 import { ConversationService } from '../src/galpi/conversation.service';
 import { GalpiNotifier } from '../src/galpi/notifier';
+import { KnownService } from '../src/galpi/known.service';
 import { PendingReplyService } from '../src/galpi/pending-reply.service';
+import { ProactiveService } from '../src/galpi/proactive/proactive.service';
+import { ReportService } from '../src/galpi/report/report.service';
 import { MOVE_INSTRUCTIONS } from '../src/galpi/prompt/move-instruction';
 import { FakePrisma } from '../src/galpi/testing/fake-prisma';
-import type { IngestService } from '../src/galpi/wiki/ingest.service';
+import { IngestService } from '../src/galpi/wiki/ingest.service';
 import { WikiService } from '../src/galpi/wiki/wiki.service';
 import { OpenAiLlmService } from '../src/infra/openai-llm.service';
 import type { PrismaService } from '../src/prisma/prisma.service';
@@ -114,6 +118,8 @@ class SilentPush implements PushProvider {
 /** 요청을 붙잡아 이번 수를 읽고, 토큰을 재고, 상한에서 멈춘다 */
 class MeteredProvider implements LlmProvider {
   lastRequest: LlmCompletionRequest | null = null;
+  /** 출력 한도까지 다 쓴 호출의 용도 — 보이지 않는 추론이 한도를 먹어 답이 잘렸을 수 있다 */
+  readonly capHits: string[] = [];
 
   constructor(
     private readonly inner: LlmProvider,
@@ -125,6 +131,7 @@ class MeteredProvider implements LlmProvider {
     this.lastRequest = request;
     const result = await this.inner.complete(request);
     this.meter.add(result);
+    if (result.outputTokens >= (request.maxOutputTokens ?? 800)) this.capHits.push(request.purpose);
     return result;
   }
 }
@@ -144,7 +151,9 @@ async function main(): Promise<void> {
     console.error('OPENAI_API_KEY 가 필요합니다.');
     process.exit(1);
   }
-  const out = process.argv[2] ?? 'galpi-eval-dialog.log';
+  const args = process.argv.slice(2);
+  const pipeline = args.includes('--pipeline');
+  const out = args.find((a) => !a.startsWith('--')) ?? 'galpi-eval-dialog.log';
   const meter = new CostMeter(costCap());
   const llm = new MeteredProvider(new OpenAiLlmService(apiKey, process.env.LLM_MODEL || 'gpt-6-luna'), meter);
   const log: string[] = [];
@@ -232,6 +241,7 @@ async function main(): Promise<void> {
     });
     log.push(`\n일정: ${schedules.length ? schedules.join(' | ') : '없음'}`);
     log.push(`상태: 말투 ${db.galpiStates[0].speechLevel} · 오늘 묶음 ${db.galpiStates[0].dayBatches}`);
+    if (pipeline && !meter.over) await runPipeline(db, prisma, llm, access, persona.id, t, log);
     if (meter.over) {
       log.push('\n비용 상한에 닿아 멈췄다');
       break;
@@ -241,11 +251,62 @@ async function main(): Promise<void> {
   const summary = [
     `답 ${counts.replies}번 · 대체 답 ${counts.fallback} · 번호 따라 씀 ${counts.numberEcho} · 금지 표현 ${counts.forbidden}`,
     `질문 2개 이상 ${counts.manyQuestions} · 반응·맺기인데 질문 ${counts.questionOnQuiet} · 선택지 수 ${counts.choiceMoves}번 중 버튼 ${counts.choiceAttached}번`,
+    `출력 한도를 다 쓴 호출: ${llm.capHits.length ? llm.capHits.join(', ') : '없음'}`,
     meter.summary(),
   ].join('\n');
   writeFileSync(out, `${log.join('\n')}\n\n${summary}\n`, 'utf8');
   console.log(summary);
   console.log(`기록: ${out}`);
+}
+
+const HOUR = 60 * MINUTE;
+
+/** 서고 수집(대화가 멈춘 뒤) → 첫 리포트 편지 → 다음 날 저녁 8시 먼저 말 걸기. 모두 진짜 LLM */
+async function runPipeline(
+  db: FakePrisma,
+  prisma: PrismaService,
+  llm: MeteredProvider,
+  access: GalpiAccessService,
+  userId: string,
+  end: Date,
+  log: string[],
+): Promise<void> {
+  const wiki = new WikiService(prisma);
+  const report = new ReportService(prisma, llm);
+  const known = new KnownService(prisma, wiki, report);
+  const ingest = new IngestService(prisma, llm, known, access);
+  const at = new Date(end.getTime() + 30 * MINUTE);
+
+  log.push('\n── 서고 수집');
+  for (let i = 0; i < 3; i += 1) {
+    const before = db.galpiStates[0].lastIngestAt?.getTime();
+    try {
+      await ingest.runForUser(userId, at);
+    } catch (error) {
+      log.push(`   수집 실패: ${error instanceof Error ? error.message : String(error)}`);
+      break;
+    }
+    if (db.galpiStates[0].lastIngestAt?.getTime() === before) break;
+  }
+  for (const claim of db.wikiClaims) log.push(`   [${claim.page}] ${claim.text}`);
+  for (const fact of db.profileFacts) log.push(`   (사실) ${fact.key} = ${JSON.stringify(fact.value)}`);
+  log.push(`   알게 됨: ${db.galpiStates[0].knownAt ? '예' : '아니오'}`);
+
+  log.push('\n── 첫 리포트 편지' + (db.selfReports.length ? '' : ' (알게 됨 전이라 직접 써 봄)'));
+  try {
+    const letter = db.selfReports[0]?.body ?? (await report.writeFirstLetter(userId));
+    log.push(String(letter).split('\n').map((line) => `   ${line}`).join('\n'));
+  } catch (error) {
+    log.push(`   편지 실패: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  log.push('\n── 다음 날 저녁 8시 먼저 말 걸기');
+  const proactive = new ProactiveService(prisma, llm, new GalpiNotifier(prisma, new SilentPush()), access, wiki);
+  const next = new Date(START.getTime() + 33 * HOUR);
+  const seen = db.galpiMessages.length;
+  const sent = await proactive.runOnce(next);
+  const said = db.galpiMessages.slice(seen).filter((m) => m.sender === 'galpi');
+  log.push(sent ? said.map((m) => `   갈피: ${m.content}`).join('\n') : '   (보내지 않음)');
 }
 
 void main();
