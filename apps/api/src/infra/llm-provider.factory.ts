@@ -30,7 +30,7 @@ export function createLlmProvider(get: EnvGetter, usage: UsageWriter, options: L
     // 키는 Authorization 헤더 값이 된다. 줄바꿈·NUL·공백·한글이 섞이면 fetch 가 키를 통째로 담은 오류를 던지므로 여기서 막는다.
     // 오류 메시지에는 값을 한 글자도 담지 않는다 (CLAUDE.md 10.3·10.4)
     if (!/^[\x21-\x7e]+$/.test(apiKey)) throw new Error('OPENAI_API_KEY 형식이 올바르지 않습니다.');
-    return new RecordingLlmProvider(new OpenAiLlmService(apiKey, get('LLM_MODEL') || 'gpt-5.6-luna'), usage);
+    return new RecordingLlmProvider(new OpenAiLlmService(apiKey, get('LLM_MODEL') || 'gpt-6-luna'), usage);
   }
   throw new Error(`알 수 없는 LLM_PROVIDER: ${kind}`);
 }

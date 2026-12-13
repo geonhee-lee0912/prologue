@@ -4,6 +4,8 @@
  * 서버 계약: AI 만 보는 장(attraction, next_topics)은 어떤 응답에도 담지 않는다 (스펙 3.3)
  */
 
+import { GALPI_COPY } from './copy';
+
 /** 갈피 표정 9종 — 표정 시트(r3) 순서 (갈피 문서 3.6 ③) */
 export const GALPI_EXPRESSIONS = [
   'welcome',
@@ -54,17 +56,22 @@ export function isPracticalFact(key: string): key is PracticalFact {
   return (PRACTICAL_FACTS as readonly string[]).includes(key);
 }
 
-/** 갈피가 건네는 버튼 (스펙 5.2·5.3) */
-export type QuickReplyType = 'condition_permission' | 'practical' | 'speech_level';
-
-export interface QuickReplySpec {
-  type: QuickReplyType;
-  fact?: ProfileFactKey;
-}
+/**
+ * 갈피가 건네는 버튼 (스펙 5.2·5.3)
+ * choice — 갈피가 만든 선택지 질문 (에이전트 설계 8장). membership_pitch — 구독 이야기 뒤 앱의 권유 카드 (에이전트 설계 12장)
+ */
+export type QuickReplyType = 'condition_permission' | 'practical' | 'speech_level' | 'choice' | 'membership_pitch';
 
 export interface QuickReplyOption {
   key: string;
   label: string;
+}
+
+export interface QuickReplySpec {
+  type: QuickReplyType;
+  fact?: ProfileFactKey;
+  /** choice 의 고를 것 (key c1~c4). "직접 말할래요"는 quickReplyOptions 가 붙인다 */
+  options?: QuickReplyOption[];
 }
 
 const PRACTICAL_OPTIONS: Record<PracticalFact, QuickReplyOption[]> = {
@@ -102,6 +109,14 @@ export function quickReplyOptions(spec: QuickReplySpec): QuickReplyOption[] {
       return spec.fact && isPracticalFact(spec.fact)
         ? PRACTICAL_OPTIONS[spec.fact].map((option) => ({ ...option }))
         : [];
+    case 'choice':
+      // "직접 말할래요"는 항상 둔다 (에이전트 설계 8장)
+      return [...(spec.options ?? []).map((option) => ({ ...option })), { key: 'own', label: GALPI_COPY.choiceOwn }];
+    case 'membership_pitch':
+      return [
+        { key: 'later', label: '나중에' },
+        { key: 'mute', label: '한동안 묻지 마' },
+      ];
   }
 }
 
@@ -125,8 +140,21 @@ export interface GalpiMessageDto {
   at: string;
 }
 
+/**
+ * 지금 갈피에게 말할 수 있는가 (에이전트 설계 9장) — free: 자유롭게 · reply_only: 열린 대화에만 답할 수 있음 · closed: 오늘은 닫힘.
+ * 앱이 막는 것은 편의이고, 지키는 것은 서버다
+ */
+export type GalpiInputState = 'free' | 'reply_only' | 'closed';
+
+export interface GalpiStatusDto {
+  input: GalpiInputState;
+  /** 갈피가 답을 적고 있다 — 기다리는 답이 있다 (에이전트 설계 7.3·7.4) */
+  writing: boolean;
+}
+
 export interface GalpiTurnResultDto {
   messages: GalpiMessageDto[];
+  status?: GalpiStatusDto;
 }
 
 /** 갈피가 기억하는 것 — 보이는 장의 문장만 (스펙 3.3·3.6) */
