@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GALPI_SYSTEM_PROMPT } from './system-prompt';
 import { MOVE_INSTRUCTIONS } from './move-instruction';
 import { buildReplyMessages, type ReplyPromptInput, type TurnDirection } from './reply-prompt';
+import { REPORT_SYSTEM_PROMPT } from '../report/report.prompt';
 
 const emptyPages = (): Record<WikiPageKey, string[]> => ({
   now: [],
@@ -145,5 +146,28 @@ describe('사용자별 프롬프트', () => {
     const context = buildReplyMessages(input({ flags: { sensitiveJustNow: true, skipped: true } }))[1].content;
     expect(context).toContain('이번에는 질문하지 않는다');
     expect(context).toContain('이유를 묻지 말고');
+  });
+});
+
+describe('실제 GPT-6 Luna 평가로 다듬은 지시 (12-13)', () => {
+  it('따라 묻기·옮기기는 앞에서 물었는데 답이 없던 질문을 다시 묻지 않는다', () => {
+    for (const move of ['follow', 'shift'] as const) expect(MOVE_INSTRUCTIONS[move]).toContain('이미 물었는데 답하지 않은 질문은 다시 묻지 않는다');
+  });
+
+  it('선택지 수는 choice 를 비워 두지 않는다', () => {
+    expect(MOVE_INSTRUCTIONS.choice).toContain('choice 를 비워 두지 않는다');
+  });
+
+  it('반응만·맺기는 물음표로 끝내지 않는다', () => {
+    for (const move of ['react', 'close'] as const) expect(MOVE_INSTRUCTIONS[move]).toContain('물음표를 쓰지 않는다');
+  });
+
+  it('조건 정보 허락을 물으면 quickReply 를 빠뜨리지 않는다', () => {
+    expect(GALPI_SYSTEM_PROMPT).toContain('허락을 묻는 말을 하면 quickReply 를 반드시 채운다');
+  });
+
+  it('리포트는 "당신"이라고 부르지 않고, 비어 있는 장은 말하지 않는다', () => {
+    expect(REPORT_SYSTEM_PROMPT).toContain('"당신"이라고 부르지 않는다');
+    expect(REPORT_SYSTEM_PROMPT).toContain('비어 있는 장은 언급하지 않는다');
   });
 });
