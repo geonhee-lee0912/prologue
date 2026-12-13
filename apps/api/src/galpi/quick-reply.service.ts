@@ -79,16 +79,14 @@ export class QuickReplyService {
    * 받지 못하면(오늘 횟수가 다 참 등) 차지를 되돌려 다시 고를 수 있게 한다
    */
   private async answerChoice(userId: string, messageId: string, key: string, label: string, now: Date): Promise<GalpiTurnResultDto> {
-    await this.claim(userId, messageId, key);
-    if (key === 'own') return { messages: [] };
-    try {
-      const saved = await this.conversation.acceptChoice(userId, label, now);
-      const ctx = await loadRenderContext(this.prisma, userId);
-      return { messages: [toMessageDto(saved, ctx)], status: await this.conversation.status(userId, now) };
-    } catch (error) {
-      await this.prisma.galpiMessage.updateMany({ where: { id: messageId, userId, answeredKey: key }, data: { answeredKey: null } });
-      throw error;
+    if (key === 'own') {
+      await this.claim(userId, messageId, key);
+      return { messages: [] };
     }
+    // 차지와 말 저장은 한 트랜잭션 — 저장 전에 실패하면 차지도 되돌아가고, 저장된 뒤 화면용 조회가 실패해도 차지는 남는다
+    const saved = await this.conversation.acceptChoice(userId, label, now, { messageId, key });
+    const ctx = await loadRenderContext(this.prisma, userId);
+    return { messages: [toMessageDto(saved, ctx)], status: await this.conversation.status(userId, now) };
   }
 
   /** 구독 이야기 — 나중에(7일)·한동안 묻지 마(30일) 동안 다시 꺼내지 않는다. 화면은 앱의 구독 카드가 맡는다 (12장) */

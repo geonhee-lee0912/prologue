@@ -251,6 +251,25 @@ describe('선택지와 구독 이야기 버튼 (에이전트 설계 8·12장)', 
     await expect(service.answer('u1', id, 'c2', NOW)).rejects.toMatchObject({ code: ErrorCode.QUICK_REPLY_INVALID });
   });
 
+  it('답을 저장한 뒤 화면용 조회가 실패해도 차지를 되돌리지 않는다 — 다시 눌러도 답이 두 번 남지 않는다 (PR 14 Codex 5차 P2)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask(choice);
+    const read = db.user.findUnique.bind(db.user);
+    let fail = true;
+    db.user.findUnique = (async (args: Parameters<typeof read>[0]) => {
+      // 화면용 이름 조회(loadRenderContext)만 한 번 실패시킨다
+      if (fail && (args as { select?: { profile?: unknown } }).select?.profile) {
+        fail = false;
+        throw new Error('db hiccup');
+      }
+      return read(args);
+    }) as typeof db.user.findUnique;
+    await expect(service.answer('u1', id, 'c1', NOW)).rejects.toThrow('db hiccup');
+    await expect(service.answer('u1', id, 'c1', NOW)).rejects.toMatchObject({ code: ErrorCode.QUICK_REPLY_INVALID });
+    expect(db.galpiMessages.filter((m) => m.sender === 'user' && m.content === '산책이요')).toHaveLength(1);
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('c1');
+  });
+
   it('없는 key 는 거절한다', async () => {
     const { service, ask } = await setup();
     const id = await ask(choice);

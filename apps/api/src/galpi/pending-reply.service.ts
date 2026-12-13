@@ -243,6 +243,7 @@ export class PendingReplyService {
           sensitiveJustNow: sensitive,
           crisis: llmCrisis !== 'none',
           skipped,
+          replyAsked: parsed.bubbles.some((b) => /[?？]/.test(b.text)),
           now,
         })
       ) {

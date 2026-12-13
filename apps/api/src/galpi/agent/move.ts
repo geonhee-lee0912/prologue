@@ -76,13 +76,15 @@ export function chooseMove(input: MoveInput): Move {
   if (input.skipped) return 'shift';
 
   if (input.phase === 'first_day') {
-    if (input.firstDayCloseDue) return 'close';
+    // 맺기는 짧은 답에서만 — 긴 말은 이야기를 꺼낸 것이라 자르지 않는다 (설계 2장)
+    if (input.firstDayCloseDue && shortAnswer) return 'close';
     if (input.followUpCount >= agent.firstDayMaxFollowUps && shortAnswer) return choiceOrShift;
     return 'follow';
   }
 
   if (signals?.closingWords || input.galpiQuestionStreak >= agent.questionStreakForReact || input.lateNight) return 'react';
-  if (signals?.topicDone) return 'close';
+  // 신호는 직전 턴에 읽은 것이라 한 턴 늦다 — 이번에 긴 말을 꺼냈으면 맺지 않는다 (실제 GPT-6 Luna 평가 12-13)
+  if (signals?.topicDone && shortAnswer) return 'close';
   const canFollow = input.followUpCount < agent.maxFollowUps;
   if (canFollow && (signals?.newFact || !shortAnswer)) return 'follow';
   if (input.shortAnswerStreak >= 2) return choiceOrShift;

@@ -28,6 +28,8 @@ interface Incoming {
   crisis: CrisisKind;
   clientId: string | null;
   choiceAnswer: boolean;
+  /** 선택지 버튼의 차지 — 말 저장과 같은 트랜잭션에서 한다. 저장이 실패하면 함께 되돌아가고, 저장된 뒤에는 되돌리지 않는다 */
+  claim?: { messageId: string; key: string };
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -128,14 +130,14 @@ export class ConversationService {
    * 선택지로 고른 답 — 사용자 말로 저장하고 바로 답하게 예약한다 (에이전트 설계 8장).
    * 고를 것은 서버가 검사해 붙였으므로 위기 검사는 하지 않는다. 판정·횟수는 send 와 같다
    */
-  async acceptChoice(userId: string, label: string, now = new Date()): Promise<GalpiMessage> {
+  async acceptChoice(userId: string, label: string, now = new Date(), claim?: { messageId: string; key: string }): Promise<GalpiMessage> {
     await this.access.assertCanTalk(userId);
     const state = await this.started(userId);
     const scrubbed = scrubForStorage(label);
     const received = await this.receive(
       userId,
       state,
-      { content: scrubbed.text, chars: [...label].length, skipped: false, categories: scrubbed.categories, crisis: 'none', clientId: null, choiceAnswer: true },
+      { content: scrubbed.text, chars: [...label].length, skipped: false, categories: scrubbed.categories, crisis: 'none', clientId: null, choiceAnswer: true, claim },
       now,
       Math.random,
     );
@@ -171,6 +173,14 @@ export class ConversationService {
     let updated: GalpiState;
     try {
       ({ messages, updated } = await this.prisma.$transaction(async (tx) => {
+        if (msg.claim) {
+          // 먼저 차지한 요청만 답한다 — 더블 탭·재시도. 저장과 함께 커밋되므로 저장된 답이 두 번 남지 않는다 (PR 14 Codex 5차)
+          const claimed = await tx.galpiMessage.updateMany({
+            where: { id: msg.claim.messageId, userId, answeredKey: null },
+            data: { answeredKey: msg.claim.key },
+          });
+          if (claimed.count === 0) throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', HttpStatus.CONFLICT);
+        }
         // 행을 잠그고 최신 상태를 읽는다 — 실제 DB 에서는 겹친 요청·답 저장이 여기서 차례를 기다린다.
         // 묶음의 첫 말인지·날이 바뀌었는지는 트랜잭션 밖에서 읽은 state 로 정하지 않는다 (PR 14 Codex 3차)
         const short = !msg.choiceAnswer && msg.chars <= POLICY.galpi.agent.shortAnswerChars;
