@@ -162,6 +162,17 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     for (let i = 0; i < count; i += 1) expect(prompt).toContain(`말-${i}-끝`);
   });
 
+  it('늦게 저장된 말은 이미 답한 구간 뒤에 놓여 다음 답에 든다 (PR 14 Codex 4차 P2)', async () => {
+    const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.'), reply('그것도 궁금해요.')]);
+    await conversation.send('u1', { text: '나중에 보낸 말', clientId: cid() }, later(2));
+    expect(await pending.runDue(answeredAt(2))).toBe(1);
+    // 먼저 시작했지만 지연돼 답이 끝난 뒤에야 저장된 요청 — 요청 시각(later(1))으로 적으면 답한 구간 안에 묻힌다
+    await conversation.send('u1', { text: '먼저 보낸 말', clientId: cid() }, later(1));
+    expect(await pending.runDue(later(3))).toBe(1);
+    expect(llm.calls).toHaveLength(2);
+    expect(llm.calls[1].messages.map((m) => m.content).join('\n')).toContain('먼저 보낸 말');
+  });
+
   it('연달아 보낸 두 말에 답은 한 번이다', async () => {
     const { conversation, pending, llm } = await pastFirstDay([reply('그랬구나.')]);
     await conversation.send('u1', { text: '오늘', clientId: cid() }, later(1));
@@ -460,7 +471,7 @@ describe('무료 하루 횟수와 구독 이야기 (에이전트 설계 9·12장
     const after = await conversation.history('u1', { after: sent.messages[0].id });
     expect(after.messages.map((m) => m.text)).toEqual(['오늘 이야기 고마워요.', GALPI_COPY.dailyLimitClose, GALPI_COPY.limitPitch]);
     expect(db.galpiMessages.at(-1)?.quickReply).toEqual({ type: 'membership_pitch' });
-    expect(db.galpiStates[0].pitchLastAt).toEqual(answeredAt(1));
+    near(db.galpiStates[0].pitchLastAt, answeredAt(1));
   });
 
   it('다 찼어도 이야기 중이면 맺지 않고 따라 묻는다', async () => {
@@ -478,7 +489,7 @@ describe('무료 하루 횟수와 구독 이야기 (에이전트 설계 9·12장
     await conversation.send('u1', { text: '안녕', clientId: cid() }, later(1));
     await pending.runDue(answeredAt(1));
     expect(db.galpiMessages.filter((m) => m.content === GALPI_COPY.dailyLimitAnnounce)).toHaveLength(1);
-    expect(db.galpiStates[0].limitAnnouncedAt).toEqual(answeredAt(1));
+    near(db.galpiStates[0].limitAnnouncedAt, answeredAt(1));
     await conversation.send('u1', { text: '또 왔어요', clientId: cid() }, later(2));
     await pending.runDue(answeredAt(2));
     expect(db.galpiMessages.filter((m) => m.content === GALPI_COPY.dailyLimitAnnounce)).toHaveLength(1);
@@ -494,7 +505,7 @@ describe('무료 하루 횟수와 구독 이야기 (에이전트 설계 9·12장
     await pending.runDue(answeredAt(1));
     expect(contextOf(llm)).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.pitch}`);
     expect(db.galpiMessages.at(-1)?.quickReply).toEqual({ type: 'membership_pitch' });
-    expect(db.galpiStates[0].pitchLastAt).toEqual(answeredAt(1));
+    near(db.galpiStates[0].pitchLastAt, answeredAt(1));
   });
 
   it('모이는 기간에는 구독 이야기 버튼이 붙지 않는다', async () => {
@@ -590,7 +601,7 @@ describe('말 주고받기', () => {
     const { db, service } = await started([casual, casual]);
     const first = await service.send('u1', { text: 'ㅇㅇ 오늘 피곤했어' }, later(1));
     expect(first.messages[2]).toMatchObject({ text: GALPI_COPY.speechOffer, quickReply: { type: 'speech_level', answeredKey: null } });
-    expect(db.galpiStates[0].casualOfferedAt).toEqual(answeredAt(1));
+    near(db.galpiStates[0].casualOfferedAt, answeredAt(1));
     const second = await service.send('u1', { text: '진짜 피곤해' }, later(2));
     expect(second.messages).toHaveLength(2);
   });
@@ -823,7 +834,7 @@ describe('같은 요청이 겹칠 때 (리뷰 2)', () => {
     const { db, service } = await started([casual, casual]);
     await Promise.all([service.send('u1', { text: 'ㅇㅇ 피곤해' }, later(1)), service.send('u1', { text: 'ㅇㅇ 진짜' }, later(1))]);
     expect(db.galpiMessages.filter((m) => m.content === GALPI_COPY.speechOffer)).toHaveLength(1);
-    expect(db.galpiStates[0].casualOfferedAt).toEqual(answeredAt(1));
+    near(db.galpiStates[0].casualOfferedAt, answeredAt(1));
   });
 });
 

@@ -134,12 +134,22 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
     expect(db.galpiStates[0]).toMatchObject({ dayBatches: 1, userTurns: 2, replyDueAt: new Date(later(1).getTime() + 4_000) });
   });
 
+  it('기다리는 답이 있어도 선택지 답은 바로 답하게 당기고 선택지 답으로 표시한다 (PR 14 Codex 4차 P2)', async () => {
+    const { db, service } = await started();
+    await service.send('u1', { text: '음 글쎄요', clientId: cid() }, later(1));
+    expect(db.galpiStates[0]).toMatchObject({ replyTier: 'normal', replyChoiceAnswer: false });
+    const at = new Date(later(1).getTime() + 1_000);
+    await service.acceptChoice('u1', '산책이요', at);
+    expect(db.galpiStates[0]).toMatchObject({ replyDueAt: at, replyTier: 'now', replyChoiceAnswer: true, dayBatches: 1 });
+  });
+
   it('마지막으로 말한 시각은 뒤로 가지 않는다 — 겹친 요청 중 먼저 시작한 쪽이 늦게 끝나도 (PR 14 Codex P1)', async () => {
     const { db, service } = await started();
     await service.send('u1', { text: '나중 말', clientId: cid() }, later(2));
     // 먼저 시작했지만 늦게 끝난 요청 — 답 묶음의 끝(lastUserMessageAt)을 앞당기면 나중 말이 답에서 빠진다
     await service.send('u1', { text: '먼저 말', clientId: cid() }, later(1));
-    expect(db.galpiStates[0].lastUserMessageAt).toEqual(later(2));
+    // 늦게 저장된 말은 저장 순서대로 나중 말 바로 뒤에 놓인다 (PR 14 Codex 4차) — 시각은 앞으로만 간다
+    expect(db.galpiStates[0].lastUserMessageAt).toEqual(new Date(later(2).getTime() + 1));
   });
 
   it('저장 뒤 상태 갱신·답 예약이 실패하면 말도 남지 않는다 — 같은 clientId 로 다시 보내면 처음처럼 받고 답을 예약한다 (PR 14 Codex P2)', async () => {

@@ -171,20 +171,7 @@ export class ConversationService {
     let updated: GalpiState;
     try {
       ({ messages, updated } = await this.prisma.$transaction(async (tx) => {
-        const saved = await tx.galpiMessage.create({
-          data: {
-            userId,
-            sender: 'user',
-            kind: 'text',
-            content: msg.content,
-            skipped: msg.skipped,
-            sensitiveCategories: msg.categories,
-            clientId: msg.clientId,
-            createdAt: now,
-          },
-        });
-
-        // 행을 잠그고 최신 상태를 읽는다 — 실제 DB 에서는 겹친 요청이 여기서 차례를 기다린다.
+        // 행을 잠그고 최신 상태를 읽는다 — 실제 DB 에서는 겹친 요청·답 저장이 여기서 차례를 기다린다.
         // 묶음의 첫 말인지·날이 바뀌었는지는 트랜잭션 밖에서 읽은 state 로 정하지 않는다 (PR 14 Codex 3차)
         const short = !msg.choiceAnswer && msg.chars <= POLICY.galpi.agent.shortAnswerChars;
         const locked = await tx.galpiState.update({
@@ -196,7 +183,22 @@ export class ConversationService {
             threadAt: now,
           },
         });
-        await advanceLastUserMessageAt(tx, userId, now);
+        // 저장 시각은 저장 순서를 따른다 — 요청이 지연돼 뒤늦게 저장돼도 이미 저장된 말(답한 구간 포함)보다 뒤에 놓여 다음 답에 든다 (PR 14 Codex 4차)
+        const newest = await tx.galpiMessage.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
+        const at = new Date(Math.max(now.getTime(), (newest?.createdAt.getTime() ?? 0) + 1, (locked.answeredThrough?.getTime() ?? 0) + 1));
+        const saved = await tx.galpiMessage.create({
+          data: {
+            userId,
+            sender: 'user',
+            kind: 'text',
+            content: msg.content,
+            skipped: msg.skipped,
+            sensitiveCategories: msg.categories,
+            clientId: msg.clientId,
+            createdAt: at,
+          },
+        });
+        await advanceLastUserMessageAt(tx, userId, at);
         const fresh = today(locked, now);
         if (locked.dayKey !== fresh.dayKey) {
           // 날이 바뀌었다 — 하루 횟수를 한 번만 새로 시작한다(겹친 요청 중 옛 날짜에 맞는 하나만 바꾼다)
@@ -208,10 +210,10 @@ export class ConversationService {
         if (msg.crisis !== 'none') {
           // 위기면 텀 없이 안전 안내 — 기다리던 답도 거둔다
           firstOfBatch = locked.replyDueAt === null;
-          messages.push(await saveGalpiLine(tx, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(now.getTime() + 1)));
+          messages.push(await saveGalpiLine(tx, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(at.getTime() + 1)));
           await tx.galpiState.update({
             where: { userId },
-            data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false, answeredThrough: now },
+            data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false, answeredThrough: at },
           });
         } else {
           const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: fresh.dayBatches + 1, now }, random);
@@ -221,6 +223,15 @@ export class ConversationService {
             data: { replyDueAt: new Date(now.getTime() + delay.ms), replyTier: delay.tier, replyChoiceAnswer: msg.choiceAnswer },
           });
           firstOfBatch = claimed.count === 1;
+          if (!firstOfBatch && msg.choiceAnswer && locked.replyDueAt) {
+            // 기다리는 답이 있어도 선택지 답은 바로 — 더 이른 쪽으로 당기고 선택지 답이 섞였다고 표시한다 (설계 7.1, PR 14 Codex 4차).
+            // 마침 답을 쓰는 중(임대)이었으면 그 답은 저장 전 임대 확인에서 버려지고, 선택지 답까지 넣어 다시 쓴다
+            const due = new Date(now.getTime() + delay.ms);
+            await tx.galpiState.updateMany({
+              where: { userId, replyDueAt: locked.replyDueAt },
+              data: { ...(due < locked.replyDueAt ? { replyDueAt: due, replyTier: delay.tier } : {}), replyChoiceAnswer: true },
+            });
+          }
         }
         // 묶음의 첫 말만 오늘 주고받은 수로 센다
         const updated = await tx.galpiState.update({
