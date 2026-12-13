@@ -42,6 +42,8 @@ interface Persona {
   id: string;
   name: string;
   firstDay: boolean;
+  /** 이미 아는 조건 정보(값만, 편지 허락은 아직) — 서버가 편지 허락을 묻는지 본다 */
+  facts?: Record<string, string>;
   turns: Turn[];
 }
 
@@ -69,6 +71,7 @@ const PERSONAS: Persona[] = [
     id: 'eval-b',
     name: '첫날 지남 · 반말로 바꿈',
     firstDay: false,
+    facts: { company: '게임 회사' },
     turns: [
       '갈피야 나 왔어',
       '오늘 팀장한테 깨졌어 ㅠ',
@@ -173,6 +176,9 @@ async function main(): Promise<void> {
     let t = new Date(START);
     await conversation.start(persona.id, t);
     if (!persona.firstDay) db.galpiStates[0].firstDayClosedAt = t;
+    for (const [key, value] of Object.entries(persona.facts ?? {})) {
+      await db.profileFact.upsert({ where: { userId_key: { userId: persona.id, key } }, create: { userId: persona.id, key, value }, update: {} });
+    }
     for (const line of db.galpiMessages) log.push(`갈피: ${line.content}`);
 
     for (const [index, turn] of persona.turns.entries()) {
@@ -224,7 +230,10 @@ async function main(): Promise<void> {
       if (/\(\d+\)/.test(text)) (counts.numberEcho += 1), notes.push('번호 따라 씀');
       const banned = findForbidden(text);
       if (banned.length) (counts.forbidden += 1), notes.push(`금지 표현 ${banned.join(',')}`);
-      const questions = (text.match(/\?/g) ?? []).length;
+      // 질문 수는 모델이 쓴 말만 센다 — 서버가 붙인 고정 대사(말 놓기 제안·조건 허락)는 뺀다
+      const fixed = new Set<string>([GALPI_COPY.speechOffer, ...Object.values(GALPI_COPY.conditionAsk)]);
+      const modelText = said.filter((m) => !fixed.has(m.content)).map((m) => m.content).join(' ');
+      const questions = (modelText.match(/\?/g) ?? []).length;
       if (questions > 1) (counts.manyQuestions += 1), notes.push(`질문 ${questions}개`);
       if ((move === 'react' || move === 'close') && questions > 0) (counts.questionOnQuiet += 1), notes.push('반응·맺기인데 질문');
       if (move === 'choice') {
