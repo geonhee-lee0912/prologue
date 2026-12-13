@@ -17,3 +17,5 @@ ALTER TABLE profile_facts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE self_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE llm_usages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_tokens ENABLE ROW LEVEL SECURITY;
+-- 대화 에이전트 (docs/superpowers/specs/2026-12-13-갈피-대화-에이전트-design.md 10.3) — 일정도 서고처럼 AI 만 본다
+ALTER TABLE galpi_schedules ENABLE ROW LEVEL SECURITY;

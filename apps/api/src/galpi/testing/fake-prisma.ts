@@ -205,6 +205,7 @@ export class FakePrisma {
   selfReports: Row[] = [];
   llmUsages: Row[] = [];
   pushTokens: Row[] = [];
+  galpiSchedules: Row[] = [];
 
   /** 기본은 본인인증과 갈피 동의를 마친 활성 사용자 */
   addUser(input: FakeUserInput): void {
@@ -238,9 +239,11 @@ export class FakePrisma {
       checkArgs('galpiState.findUnique', args, ['where']);
       return clone(this.galpiStates.find((s) => s.userId === args.where.userId) ?? null) as Row | null;
     },
-    findMany: async (args: { where?: Where } = {}) => {
-      checkArgs('galpiState.findMany', args, ['where']);
-      return filterRows(this.galpiStates, args.where).map(clone);
+    findMany: async (args: { where?: Where; orderBy?: Row; take?: number } = {}) => {
+      checkArgs('galpiState.findMany', args, ['where', 'orderBy', 'take']);
+      const take = checkTake('galpiState.findMany', args.take);
+      const rows = sortRows(filterRows(this.galpiStates, args.where), args.orderBy);
+      return (take === undefined ? rows : rows.slice(0, take)).map(clone);
     },
     create: async (args: { data: Row }) => {
       checkArgs('galpiState.create', args, ['data']);
@@ -260,6 +263,23 @@ export class FakePrisma {
         lastProactiveAt: null,
         unansweredProactive: 0,
         lastIngestAt: null,
+        shortAnswerStreak: 0,
+        followUpCount: 0,
+        galpiQuestionStreak: 0,
+        turnsSinceChoice: 99,
+        lastSignals: null,
+        firstDayClosedAt: null,
+        threadOpener: null,
+        threadAt: null,
+        dayKey: null,
+        dayBatches: 0,
+        dayFreeUsed: 0,
+        limitAnnouncedAt: null,
+        pitchLastAt: null,
+        pitchRestUntil: null,
+        replyDueAt: null,
+        replyTier: null,
+        replyChoiceAnswer: false,
         createdAt: now,
         updatedAt: now,
         ...data,
@@ -285,7 +305,13 @@ export class FakePrisma {
   galpiMessage = {
     create: async (args: { data: Row }) => {
       checkArgs('galpiMessage.create', args, ['data']);
+      // (userId, clientId) 는 겹칠 수 없다 — null 은 겹침으로 보지 않는다 (실제 DB 의 유일 색인과 같다)
+      const { userId, clientId } = args.data;
+      if (clientId != null && this.galpiMessages.some((m) => m.userId === userId && m.clientId === clientId)) {
+        throw Object.assign(new Error('Unique constraint failed on the fields: (`user_id`,`client_id`)'), { code: 'P2002' });
+      }
       const row = {
+        clientId: null,
         id: randomUUID(),
         kind: 'text',
         expression: null,
@@ -323,6 +349,8 @@ export class FakePrisma {
       const ids = new Set(filterRows(this.galpiMessages, args.where).map((m) => m.id));
       this.galpiMessages = this.galpiMessages.filter((m) => !ids.has(m.id));
       this.wikiClaimSources = this.wikiClaimSources.filter((s) => !ids.has(s.messageId));
+      // 출처 말이 지워지면 일정도 지워진다 (onDelete: Cascade)
+      this.galpiSchedules = this.galpiSchedules.filter((s) => !s.sourceMessageId || !ids.has(s.sourceMessageId));
       return { count: ids.size };
     },
   };
@@ -442,6 +470,31 @@ export class FakePrisma {
       const doomed = filterRows(this.pushTokens, args.where);
       this.pushTokens = this.pushTokens.filter((t) => !doomed.includes(t));
       return { count: doomed.length };
+    },
+  };
+
+  galpiSchedule = {
+    create: async (args: { data: Row }) => {
+      checkArgs('galpiSchedule.create', args, ['data']);
+      const row = { id: randomUUID(), askedAt: null, sourceMessageId: null, createdAt: new Date(), ...args.data };
+      this.galpiSchedules.push(row);
+      return clone(row);
+    },
+    findMany: async (args: { where?: Where; orderBy?: Row; take?: number; select?: Row } = {}) => {
+      checkArgs('galpiSchedule.findMany', args, ['where', 'orderBy', 'take']);
+      const take = checkTake('galpiSchedule.findMany', args.take);
+      const rows = sortRows(filterRows(this.galpiSchedules, args.where), args.orderBy);
+      return (take === undefined ? rows : rows.slice(0, take)).map(clone);
+    },
+    count: async (args: { where?: Where } = {}) => {
+      checkArgs('galpiSchedule.count', args, ['where']);
+      return filterRows(this.galpiSchedules, args.where).length;
+    },
+    updateMany: async (args: { where: Where; data: Row }) => {
+      checkArgs('galpiSchedule.updateMany', args, ['where', 'data']);
+      const rows = filterRows(this.galpiSchedules, args.where);
+      rows.forEach((r) => applyData(r, args.data));
+      return { count: rows.length };
     },
   };
 

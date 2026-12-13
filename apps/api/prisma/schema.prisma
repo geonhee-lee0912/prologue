@@ -94,6 +94,7 @@ model User {
   // 갈피 AI 엔진 (10절)
   galpiState                  GalpiState?
   galpiMessages               GalpiMessage[]
+  galpiSchedules              GalpiSchedule[]
   wikiClaims                  WikiClaim[]
   profileFacts                ProfileFact[]
   selfReports                 SelfReport[]
@@ -622,6 +623,12 @@ enum GalpiSpeechLevel {
   casual // 말을 놓은 뒤
 }
 
+// 지금 열린 대화를 누가 열었나 — 무료 하루 횟수를 셀지 정한다 (에이전트 설계 9장)
+enum GalpiThreadOpener {
+  galpi
+  user
+}
+
 model GalpiState {
   userId              String           @id @map("user_id") @db.Uuid
   user                User             @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -640,10 +647,41 @@ model GalpiState {
   unansweredProactive Int              @default(0) @map("unanswered_proactive")
   // 서고에 정리한 마지막 메시지의 시각
   lastIngestAt        DateTime?        @map("last_ingest_at")
-  createdAt           DateTime         @default(now()) @map("created_at")
-  updatedAt           DateTime         @updatedAt @map("updated_at")
+
+  // ── 대화 에이전트 (docs/superpowers/specs/2026-12-13-갈피-대화-에이전트-design.md) ──
+  // 수 고르기 (4·5장): 짧은 답 연속 수, 같은 화제 따라 묻기 연속 수, 갈피가 연달아 물은 수, 마지막 선택지 뒤 턴 수
+  shortAnswerStreak   Int                @default(0) @map("short_answer_streak")
+  followUpCount       Int                @default(0) @map("follow_up_count")
+  galpiQuestionStreak Int                @default(0) @map("galpi_question_streak")
+  turnsSinceChoice    Int                @default(99) @map("turns_since_choice")
+  // 직전 턴에 모델이 읽은 신호 — 다음 턴의 수에 쓴다 (5장). 글이 아니라 참·거짓 칸만
+  lastSignals         Json?              @map("last_signals")
+  // 첫날 맛보기 한 줄로 맺은 때 (6장)
+  firstDayClosedAt    DateTime?          @map("first_day_closed_at")
+  // 지금 열린 대화 (9장) — 맺거나 긴 공백이면 닫힌다
+  threadOpener        GalpiThreadOpener? @map("thread_opener")
+  threadAt            DateTime?          @map("thread_at")
+  // 한국 날짜 하루의 묶음 수(텀 7.1)와 무료로 센 수(9장)
+  dayKey              String?            @map("day_key")
+  dayBatches          Int                @default(0) @map("day_batches")
+  dayFreeUsed         Int                @default(0) @map("day_free_used")
+  // 횟수가 시작된다고 알린 때 (9장, 한 번)
+  limitAnnouncedAt    DateTime?          @map("limit_announced_at")
+  // 구독 이야기 (12장)
+  pitchLastAt         DateTime?          @map("pitch_last_at")
+  pitchRestUntil      DateTime?          @map("pitch_rest_until")
+  // 기다리는 답 (7.4) — 답을 만들 때. 차지한 서버는 임대 기한으로 바꾼다
+  replyDueAt          DateTime?          @map("reply_due_at")
+  // 'now' | 'short' | 'normal' | 'long'
+  replyTier           String?            @map("reply_tier")
+  // 이번 묶음이 선택지로 고른 답이다 — 짧은 답으로 세지 않는다
+  replyChoiceAnswer   Boolean            @default(false) @map("reply_choice_answer")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([lastUserMessageAt])
+  @@index([replyDueAt])
   @@map("galpi_states")
 }
 
@@ -678,12 +716,37 @@ model GalpiMessage {
   safety              Boolean          @default(false)
   // 가린 민감정보 범주만. 내용이 아니다
   sensitiveCategories String[]         @default([]) @map("sensitive_categories")
+  // 앱이 말마다 만든 고유 값 — 재시도로 같은 말이 두 번 와도 한 번만 저장한다 (에이전트 설계 7.4)
+  clientId            String?          @map("client_id")
   createdAt           DateTime         @default(now()) @map("created_at")
 
   claimSources WikiClaimSource[]
+  schedules    GalpiSchedule[]
 
+  @@unique([userId, clientId])
   @@index([userId, createdAt])
   @@map("galpi_messages")
+}
+
+// 대화에 나온 사용자의 일정 — 날짜가 지나면 한 번 묻는다 (에이전트 설계 10.3).
+// 서고처럼 사용자의 것이다: 출처 말을 갈피 빼기로 지우거나 탈퇴하면 함께 지워진다. 다른 사용자·편지에 쓰지 않는다
+model GalpiSchedule {
+  id              String        @id @default(cuid())
+  userId          String        @map("user_id") @db.Uuid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 무엇 — 저장 전에 민감정보 검사를 거친다. 민감한 일정은 저장하지 않는다
+  what            String        @db.Text
+  // 언제 — 날짜가 모호하면 범위(다음 주쯤 → 그 주)
+  dueFrom         DateTime      @map("due_from") @db.Date
+  dueTo           DateTime      @map("due_to") @db.Date
+  // 물은 때 — 답이 없어도 다시 묻지 않는다
+  askedAt         DateTime?     @map("asked_at")
+  sourceMessageId String?       @map("source_message_id")
+  sourceMessage   GalpiMessage? @relation(fields: [sourceMessageId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@index([userId, dueTo])
+  @@map("galpi_schedules")
 }
 
 enum WikiPage {
