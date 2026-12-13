@@ -34,16 +34,23 @@ export async function loadReplyInput(
   displayName: string | null,
   flags: ReplyPromptInput['flags'],
   batch?: { from: Date | null; until: Date },
-): Promise<{ input: ReplyPromptInput; snapshot: WikiSnapshot }> {
+): Promise<{ input: ReplyPromptInput; snapshot: WikiSnapshot; numbered: string[] }> {
   const snapshot = await deps.wiki.snapshot(userId);
-  const recent = batch ? await batchHistory(deps.prisma, userId, batch) : await lastLines(deps.prisma, userId, POLICY.galpi.historyWindow);
-  const history: HistoryLine[] = recent.map((m) => ({
+  const { context, unanswered } = batch
+    ? await batchHistory(deps.prisma, userId, batch)
+    : { context: await lastLines(deps.prisma, userId, POLICY.galpi.historyWindow), unanswered: [] };
+  // 답할 사용자 말이 여럿이면 번호를 붙인다 — 일정이 어느 말에서 나왔는지 받아, 그 말을 지우면 일정도 지워지게 한다
+  const toNumber = unanswered.filter((m) => m.sender === 'user');
+  const numbered = toNumber.length > 1 ? toNumber.map((m) => m.id) : [];
+  const history: HistoryLine[] = [...context, ...unanswered].map((m) => ({
     sender: m.sender === 'galpi' ? 'galpi' : 'user',
     text: m.sender === 'user' ? pseudonymize(m.content, { name: displayName }) : m.content,
+    ...(numbered.includes(m.id) ? { index: numbered.indexOf(m.id) + 1 } : {}),
   }));
   const claimCounts = Object.fromEntries(WIKI_PAGES.map((p) => [p, snapshot.pages[p].length])) as Record<WikiPageKey, number>;
   return {
     snapshot,
+    numbered,
     input: {
       speechLevel: state.speechLevel,
       known: state.knownAt !== null,
@@ -73,15 +80,19 @@ async function lastLines(prisma: Pick<PrismaService, 'galpiMessage'>, userId: st
  * 답할 묶음의 대화 — 아직 답하지 않은 말(from 뒤 ~ until)은 모두 넣고, 남는 자리만큼 그 앞의 답한 대화를 붙인다.
  * 최근 대화 한도로 묶음 앞쪽을 자르면 그 말은 답한 것으로 처리돼 다음 답에도 오지 않는다. until 뒤에 온 말은 다음 묶음이 답한다
  */
-async function batchHistory(prisma: Pick<PrismaService, 'galpiMessage'>, userId: string, batch: { from: Date | null; until: Date }): Promise<GalpiMessage[]> {
+async function batchHistory(
+  prisma: Pick<PrismaService, 'galpiMessage'>,
+  userId: string,
+  batch: { from: Date | null; until: Date },
+): Promise<{ context: GalpiMessage[]; unanswered: GalpiMessage[] }> {
   const unanswered = await prisma.galpiMessage.findMany({
     where: { userId, kind: 'text', createdAt: { ...(batch.from ? { gt: batch.from } : {}), lte: batch.until } },
     orderBy: { createdAt: 'asc' },
   });
   // 갈피가 아직 한 번도 답하지 않았으면 모든 말이 이번 묶음이다
-  if (!batch.from) return unanswered;
+  if (!batch.from) return { context: [], unanswered };
   const context = await lastLines(prisma, userId, POLICY.galpi.historyWindow - unanswered.length, batch.from);
-  return [...context, ...unanswered];
+  return { context, unanswered };
 }
 
 /** 위기 신호의 세기 — 큰 쪽이 더 센 신호다 */

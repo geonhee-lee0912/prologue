@@ -378,6 +378,33 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     expect(db.galpiSchedules).toHaveLength(1);
   });
 
+  it('묶음의 말이 여럿이면 번호를 붙여 보이고, 모델이 알린 번호의 말을 일정 출처로 잇는다 (PR 14 Codex 3차 P2)', async () => {
+    const schedules = [{ what: '면접', from: '2026-10-13', to: '2026-10-13', msg: 1 }];
+    const { conversation, pending, db, llm } = await pastFirstDay([signalled('잘 될 거예요.', { schedules })]);
+    const first = await conversation.send('u1', { text: '화요일에 면접 있어요', clientId: cid() }, later(1));
+    await conversation.send('u1', { text: '오늘 비 오네요', clientId: cid() }, new Date(later(1).getTime() + 1_000));
+    await pending.runDue(answeredAt(1));
+    const prompt = llm.calls[0].messages.map((m) => m.content).join('\n');
+    expect(prompt).toContain('(1) 화요일에 면접 있어요');
+    expect(prompt).toContain('(2) 오늘 비 오네요');
+    // 서고에서 출처 말을 지우면 일정도 함께 지워져야 한다 — 마지막 말에 이으면 남는다
+    expect(db.galpiSchedules[0]).toMatchObject({ what: '면접', sourceMessageId: first.messages[0].id });
+  });
+
+  it('번호가 묶음 밖이면 마지막 말을 출처로 잇고, 말이 하나면 번호를 붙이지 않는다', async () => {
+    const schedules = [{ what: '면접', from: '2026-10-13', to: '2026-10-13', msg: 5 }];
+    const { conversation, pending, db, llm } = await pastFirstDay([signalled('잘 될 거예요.', { schedules }), reply('그렇구나.')]);
+    await conversation.send('u1', { text: '화요일에', clientId: cid() }, later(1));
+    const last = await conversation.send('u1', { text: '면접 있어요', clientId: cid() }, new Date(later(1).getTime() + 1_000));
+    await pending.runDue(answeredAt(1));
+    expect(db.galpiSchedules[0]).toMatchObject({ sourceMessageId: last.messages[0].id });
+    await conversation.send('u1', { text: '혼자 왔어요', clientId: cid() }, later(5));
+    await pending.runDue(answeredAt(5));
+    const prompt = llm.calls[1].messages.map((m) => m.content).join('\n');
+    expect(prompt).toContain('혼자 왔어요');
+    expect(prompt).not.toContain('(1) 혼자 왔어요');
+  });
+
   it('LLM 이 실패하면 대체 문장으로 답하고 대기를 지운다', async () => {
     const failing: LlmProvider = { complete: () => Promise.reject(new Error('llm down')) };
     const { conversation, pending, db } = await pastFirstDay([], { llm: failing });

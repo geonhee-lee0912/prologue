@@ -16,10 +16,10 @@ function toDay(key: string): Date | null {
  * 모델이 읽은 일정 중 남길 것 (에이전트 설계 10.3).
  * from ≤ to, 오늘(한국 날짜)까지 걸쳐 있고 1년 안, 할 일은 1~60자. 민감한 일정은 버리고 연락처 등은 가린 글로 남긴다
  */
-export function validSchedules(read: ReadSchedule[], now: Date): { what: string; dueFrom: Date; dueTo: Date }[] {
+export function validSchedules(read: ReadSchedule[], now: Date): { what: string; dueFrom: Date; dueTo: Date; msg?: number }[] {
   const today = toDay(kstDateKey(now)) as Date;
   const last = new Date(today.getTime() + POLICY.galpi.agent.scheduleMaxDaysAhead * DAY_MS);
-  const kept: { what: string; dueFrom: Date; dueTo: Date }[] = [];
+  const kept: { what: string; dueFrom: Date; dueTo: Date; msg?: number }[] = [];
   for (const item of read) {
     const dueFrom = toDay(item.from);
     const dueTo = toDay(item.to);
@@ -28,7 +28,7 @@ export function validSchedules(read: ReadSchedule[], now: Date): { what: string;
     if (!what || [...what].length > WHAT_MAX_CHARS) continue;
     const scrubbed = scrubForStorage(what);
     if (scrubbed.categories.length > 0) continue;
-    kept.push({ what: scrubbed.text, dueFrom, dueTo });
+    kept.push({ what: scrubbed.text, dueFrom, dueTo, ...(item.msg ? { msg: item.msg } : {}) });
   }
   return kept;
 }

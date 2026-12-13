@@ -105,5 +105,6 @@ export const GALPI_SYSTEM_PROMPT = [
   '- signals.closingWords: 사용자의 말이 "ㅎㅎ", "그렇네요" 같은 맺는 말이면 true.',
   '- signals.wantsMore: 사용자가 이야기를 더 이어 가고 싶어 하면 true.',
   '- signals.topicDone: 지금 화제가 마무리됐으면 true.',
-  '- signals.schedules: 사용자가 말한 앞으로의 일정 [{"what": "면접", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}]. 날짜가 분명하지 않으면 그 범위로. 병원·검사·종교 행사처럼 민감한 일정은 넣지 않는다. 없으면 [].',
+  '- signals.schedules: 사용자가 말한 앞으로의 일정 [{"what": "면접", "from": "YYYY-MM-DD", "to": "YYYY-MM-DD", "msg": 1}]. 날짜가 분명하지 않으면 그 범위로. 병원·검사·종교 행사처럼 민감한 일정은 넣지 않는다. 없으면 [].',
+  '- schedules 의 msg: 사용자 말 앞에 (1)(2) 같은 번호가 붙어 있으면 그 일정이 나온 말의 번호. 번호가 없으면 뺀다. 번호는 말풍선에 쓰지 않는다.',
 ].join('\n');

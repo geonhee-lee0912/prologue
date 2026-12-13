@@ -12,6 +12,8 @@ export interface ReadSchedule {
   what: string;
   from: string;
   to: string;
+  /** 일정이 나온 말의 번호 — 묶음의 말이 여럿일 때 프롬프트에 붙인 (1)(2)… */
+  msg?: number;
 }
 
 /** 모델이 읽은 신호 — 다음 턴의 수에 쓴다 (에이전트 설계 5장) */
@@ -123,7 +125,7 @@ function toSchedules(value: unknown): ReadSchedule[] {
       return typeof what === 'string' && typeof from === 'string' && typeof to === 'string' && DATE_KEY.test(from) && DATE_KEY.test(to);
     })
     .slice(0, MAX_SCHEDULES)
-    .map(({ what, from, to }) => ({ what, from, to }));
+    .map(({ what, from, to, msg }) => (Number.isInteger(msg) && (msg as number) >= 1 ? { what, from, to, msg } : { what, from, to }));
 }
 
 function toSignals(value: unknown): ReplySignals {

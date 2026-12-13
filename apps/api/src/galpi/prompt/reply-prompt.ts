@@ -16,6 +16,8 @@ export const ASKABLE_CONDITION_LABEL = '편지 허락을 물을 수 있는 조�
 export interface HistoryLine {
   sender: 'galpi' | 'user';
   text: string;
+  /** 답할 묶음의 말이 여럿일 때 붙이는 번호 — 일정이 어느 말에서 나왔는지 받는다 */
+  index?: number;
 }
 
 /** 서버가 정한 이번 턴 (에이전트 설계 4·7장) */
@@ -54,7 +56,10 @@ export function buildReplyMessages(input: ReplyPromptInput): LlmMessage[] {
   return [
     { role: 'system', content: GALPI_SYSTEM_PROMPT },
     { role: 'system', content: buildContext(input) },
-    ...input.history.map((line): LlmMessage => ({ role: line.sender === 'galpi' ? 'assistant' : 'user', content: line.text })),
+    ...input.history.map((line): LlmMessage => ({
+      role: line.sender === 'galpi' ? 'assistant' : 'user',
+      content: line.index ? `(${line.index}) ${line.text}` : line.text,
+    })),
   ];
 }
 

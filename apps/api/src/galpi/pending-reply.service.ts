@@ -183,7 +183,7 @@ export class PendingReplyService {
 
     const ctx = await loadRenderContext(this.prisma, userId);
     const flags = { sensitiveJustNow: sensitive, skipped };
-    const { input, snapshot } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, { from, until: batchUntil });
+    const { input, snapshot, numbered } = await loadReplyInput({ prisma: this.prisma, wiki: this.wiki }, userId, state, ctx.displayName, flags, { from, until: batchUntil });
     const { reply, crisis } = await completeReply(this.llm, { userId, purpose: 'reply', messages: buildReplyMessages({ ...input, turn }) });
     const parsed = reply ?? fallbackReply(crisis);
     const llmCrisis = parsed.signals.crisis;
@@ -196,7 +196,12 @@ export class PendingReplyService {
       state.knownAt !== null &&
       now.getTime() - state.knownAt.getTime() >= POLICY.galpi.casualOfferDelayMinutes * MINUTE;
     const schedules = reply ? validSchedules(parsed.signals.schedules, now) : [];
-    const source = batch.at(-1);
+    // 일정의 출처 — 모델이 알린 번호의 말, 없거나 묶음 밖이면 마지막 말
+    const lastId = batch.at(-1)?.id;
+    const sourced = schedules.flatMap((s) => {
+      const sourceMessageId = (s.msg ? numbered[s.msg - 1] : undefined) ?? lastId;
+      return sourceMessageId ? [{ ...s, sourceMessageId }] : [];
+    });
 
     const saved: GalpiMessage[] = [];
     const committed = await this.prisma.$transaction(async (tx) => {
@@ -246,7 +251,7 @@ export class PendingReplyService {
         if (offered.count > 0) await say({ content: GALPI_COPY.speechOffer, quickReply: { type: 'speech_level' } });
       }
 
-      if (source && schedules.length > 0) await this.saveSchedules(tx, userId, source.id, schedules, now);
+      if (sourced.length > 0) await this.saveSchedules(tx, userId, sourced, now);
 
       const data: Prisma.GalpiStateUpdateInput = {
         lastSignals: storedSignals(parsed.signals),
@@ -297,8 +302,7 @@ export class PendingReplyService {
   private async saveSchedules(
     tx: Pick<PrismaService, 'galpiSchedule'>,
     userId: string,
-    sourceMessageId: string,
-    schedules: { what: string; dueFrom: Date; dueTo: Date }[],
+    schedules: { what: string; dueFrom: Date; dueTo: Date; sourceMessageId: string }[],
     now: Date,
   ): Promise<void> {
     const todayDate = new Date(`${kstDateKey(now)}T00:00:00Z`);
@@ -307,7 +311,7 @@ export class PendingReplyService {
       if (active >= POLICY.galpi.agent.scheduleMaxActive) return;
       const same = await tx.galpiSchedule.findMany({ where: { userId, what: s.what, dueTo: s.dueTo }, take: 1 });
       if (same.length > 0) continue;
-      await tx.galpiSchedule.create({ data: { userId, what: s.what, dueFrom: s.dueFrom, dueTo: s.dueTo, sourceMessageId } });
+      await tx.galpiSchedule.create({ data: { userId, what: s.what, dueFrom: s.dueFrom, dueTo: s.dueTo, sourceMessageId: s.sourceMessageId } });
       active += 1;
     }
   }

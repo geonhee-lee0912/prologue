@@ -39,6 +39,12 @@ describe('갈피 답 해석 (리뷰 1)', () => {
     expect(r?.signals.schedules).toEqual([ok('a'), ok('b'), ok('c')]);
   });
 
+  it('일정의 출처 번호(msg)는 1 이상의 정수만 받고, 아니면 번호 없이 남긴다', () => {
+    const ok = { what: '면접', from: '2026-12-21', to: '2026-12-21' };
+    const r = parseReply(reply({ messages: [{ text: '좋다' }], signals: { schedules: [{ ...ok, msg: 2 }, { ...ok, msg: 0 }, { ...ok, msg: '1' }] } }));
+    expect(r?.signals.schedules).toStrictEqual([{ ...ok, msg: 2 }, ok, ok]);
+  });
+
   it('선택지는 문자열 배열만 받는다 (에이전트 설계 8장)', () => {
     expect(parseReply(reply({ messages: [{ text: '어느 쪽?' }], choice: ['a', 1, 'b'] }))?.choice).toEqual(['a', 'b']);
     expect(parseReply(reply({ messages: [{ text: '어느 쪽?' }], choice: 'a' }))?.choice).toBeNull();
