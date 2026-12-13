@@ -107,12 +107,24 @@ describe('무시 반복 — 90일 안 두 번이면 30일 동안 주 편지 한 
     expect(ignoreCapCut([first, second], new Date(lapsed))).toEqual({ cut: 1, until: lapsed + 30 * 86_400_000 });
     expect(ignoreCapCut([first, second], new Date(lapsed + 30 * 86_400_000))).toBeNull();
   });
-  it('줄어든 동안에는 무료 주 2통이 1통이 된다', () => {
+  it('무료는 주 1통이고, 줄어든 동안에는 직전 14일 안에 받은 편지가 있으면 0통이다 (에이전트 설계 2장)', () => {
     const now = new Date(2026, 10, 12, 12); // 목요일
     const rooms = [ignoredAt('a', 0), ignoredAt('b', 5 * day)];
+    const tenDaysAgo = { ...letter, sentAt: new Date(2026, 10, 2, 12).toISOString() };
+    const fifteenDaysAgo = { ...letter, sentAt: new Date(2026, 9, 28, 12).toISOString() };
     const sentMonday = { ...letter, sentAt: new Date(2026, 10, 9, 12).toISOString() };
-    expect(remainingIntroductions([sentMonday], now, false)).toBe(1);
-    expect(remainingIntroductions([sentMonday], now, false, rooms)).toBe(0);
+    expect(remainingIntroductions([tenDaysAgo], now, false)).toBe(1);
+    expect(remainingIntroductions([sentMonday], now, false)).toBe(0);
+    expect(remainingIntroductions([tenDaysAgo], now, false, rooms)).toBe(0);
+    expect(remainingIntroductions([fifteenDaysAgo], now, false, rooms)).toBe(1);
+  });
+  it('구독은 줄어든 동안 주 3통이 2통이 된다', () => {
+    const now = new Date(2026, 10, 12, 12); // 목요일
+    const rooms = [ignoredAt('a', 0), ignoredAt('b', 5 * day)];
+    const sent = (date: number) => ({ ...letter, sentAt: new Date(2026, 10, date, 12).toISOString() });
+    expect(remainingIntroductions([sent(9)], now, true, rooms)).toBe(1);
+    expect(remainingIntroductions([sent(9), sent(10)], now, true, rooms)).toBe(0);
+    expect(remainingIntroductions([sent(9), sent(10)], now, true)).toBe(1);
   });
   it('90일보다 멀리 떨어진 두 번은 반복으로 보지 않는다', () => {
     expect(ignoreCapCut([ignoredAt('a', 0), ignoredAt('b', 100 * day)], after(101 * day))).toBeNull();
