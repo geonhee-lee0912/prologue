@@ -71,6 +71,29 @@ describe('메시지 DTO', () => {
     expect(readQuickReply({ type: 'speech_level' })).toEqual({ type: 'speech_level' });
   });
 
+  it('선택지와 구독 이야기 버튼을 읽는다', () => {
+    const options = [{ key: 'c1', label: '산책' }, { key: 'c2', label: '영화' }];
+    expect(readQuickReply({ type: 'choice', options })).toEqual({ type: 'choice', options });
+    expect(readQuickReply({ type: 'membership_pitch' })).toEqual({ type: 'membership_pitch' });
+  });
+
+  it('저장된 선택지 모양이 틀리면 버튼으로 읽지 않는다', () => {
+    expect(readQuickReply({ type: 'choice' })).toBeNull();
+    expect(readQuickReply({ type: 'choice', options: [] })).toBeNull();
+    expect(readQuickReply({ type: 'choice', options: [{ key: 'c1', label: '산책' }] })).toBeNull();
+    expect(readQuickReply({ type: 'choice', options: [{ key: 'c1', label: '산책' }, { key: 'own', label: '직접' }] })).toBeNull();
+    expect(readQuickReply({ type: 'choice', options: [{ key: 'c1', label: '산책' }, { key: 'c2', label: 3 }] })).toBeNull();
+    expect(readQuickReply({ type: 'choice', options: [{ key: 'c1', label: '산책' }, { key: 'c2', label: '' }] })).toBeNull();
+  });
+
+  it('선택지 버튼은 "직접 말할래요"를 마지막에 붙여 보인다', () => {
+    const dto = toMessageDto(row({ quickReply: { type: 'choice', options: [{ key: 'c1', label: '산책' }, { key: 'c2', label: '영화' }] } }), {
+      displayName: '지은',
+      casualSince: null,
+    });
+    expect(dto.quickReply?.options.map((o) => o.key)).toEqual(['c1', 'c2', 'own']);
+  });
+
   it('버튼의 종류와 칸이 서로 맞아야 읽는다', () => {
     expect(readQuickReply({ type: 'practical', fact: 'smoking' })).toEqual({ type: 'practical', fact: 'smoking' });
     expect(readQuickReply({ type: 'condition_permission', fact: 'company' })).toEqual({ type: 'condition_permission', fact: 'company' });

@@ -1,15 +1,18 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { ErrorCode, GALPI_COPY, type GalpiTurnResultDto, type QuickReplySpec, quickReplyOptions } from '@prologue/shared';
+import { ErrorCode, GALPI_COPY, type GalpiTurnResultDto, POLICY, type QuickReplySpec, quickReplyOptions } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
+import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
 import { loadRenderContext, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
 
 type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact'>;
 
+const DAY_MS = 86_400_000;
+
 /**
- * 갈피가 건넨 버튼에 답하기 — 조건 허락, 실용 정보, 말 놓기 (AI 엔진 문서 5.2·5.3)
+ * 갈피가 건넨 버튼에 답하기 — 조건 허락, 실용 정보, 말 놓기 (AI 엔진 문서 5.2·5.3), 선택지·구독 이야기 (에이전트 설계 8·12장)
  * LLM 을 부르지 않는다. 버튼 하나에는 한 번만 답한다 (리뷰 2)
  */
 @Injectable()
@@ -20,6 +23,7 @@ export class QuickReplyService {
     private readonly prisma: PrismaService,
     private readonly access: GalpiAccessService,
     private readonly known: KnownService,
+    private readonly conversation: ConversationService,
   ) {}
 
   /** 결과의 messages 는 [내 답, 갈피 답] */
@@ -31,6 +35,8 @@ export class QuickReplyService {
     if (!spec || !option) {
       throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이 버튼에는 답할 수 없어요.', HttpStatus.BAD_REQUEST);
     }
+    if (spec.type === 'choice') return this.answerChoice(userId, messageId, key, option.label, now);
+    if (spec.type === 'membership_pitch') return this.answerPitch(userId, messageId, key, now);
 
     const saved = await this.prisma.$transaction(async (tx) => {
       // 먼저 차지한 요청만 답한다 — 더블 탭·재시도·동시 요청
@@ -57,6 +63,37 @@ export class QuickReplyService {
     }
     const ctx = await loadRenderContext(this.prisma, userId);
     return { messages: saved.map((m) => toMessageDto(m, ctx)) };
+  }
+
+  /** 먼저 차지한 요청만 답한다 — 더블 탭·재시도·동시 요청 */
+  private async claim(userId: string, messageId: string, key: string): Promise<void> {
+    const claimed = await this.prisma.galpiMessage.updateMany({ where: { id: messageId, userId, answeredKey: null }, data: { answeredKey: key } });
+    if (claimed.count === 0) throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', HttpStatus.CONFLICT);
+  }
+
+  /**
+   * 선택지 — 고른 답은 사용자 말로 저장하고 바로 답하게 예약한다. "직접 말할래요"는 차지만 하고 앱이 입력창을 연다.
+   * 받지 못하면(오늘 횟수가 다 참 등) 차지를 되돌려 다시 고를 수 있게 한다
+   */
+  private async answerChoice(userId: string, messageId: string, key: string, label: string, now: Date): Promise<GalpiTurnResultDto> {
+    await this.claim(userId, messageId, key);
+    if (key === 'own') return { messages: [] };
+    try {
+      const saved = await this.conversation.acceptChoice(userId, label, now);
+      const ctx = await loadRenderContext(this.prisma, userId);
+      return { messages: [toMessageDto(saved, ctx)], status: await this.conversation.status(userId, now) };
+    } catch (error) {
+      await this.prisma.galpiMessage.updateMany({ where: { id: messageId, userId, answeredKey: key }, data: { answeredKey: null } });
+      throw error;
+    }
+  }
+
+  /** 구독 이야기 — 나중에(7일)·한동안 묻지 마(30일) 동안 다시 꺼내지 않는다. 화면은 앱의 구독 카드가 맡는다 (12장) */
+  private async answerPitch(userId: string, messageId: string, key: string, now: Date): Promise<GalpiTurnResultDto> {
+    await this.claim(userId, messageId, key);
+    const days = key === 'mute' ? POLICY.membership.pitchRestDays.mute : POLICY.membership.pitchRestDays.later;
+    await this.prisma.galpiState.update({ where: { userId }, data: { pitchRestUntil: new Date(now.getTime() + days * DAY_MS) } });
+    return { messages: [] };
   }
 }
 

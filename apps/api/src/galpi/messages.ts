@@ -6,6 +6,8 @@ import {
   isConditionFact,
   isPracticalFact,
   MASKED_TEXT_DISPLAY,
+  POLICY,
+  type QuickReplyOption,
   type QuickReplySpec,
   quickReplyOptions,
   renderName,
@@ -29,11 +31,30 @@ export function stripUnstorableChars(text: string): string {
   return text.replace(UNSTORABLE_CHARS, '');
 }
 
-/** 저장된 버튼 { type, fact? } 를 읽는다. 모양이 틀리면 null */
+const CHOICE_KEY = /^c[1-4]$/;
+
+/** 저장된 선택지 — c1..c4 와 빈 글이 아닌 이름이 2~4개일 때만 */
+function readChoiceOptions(value: unknown): QuickReplyOption[] | null {
+  if (!Array.isArray(value)) return null;
+  const { min, max } = POLICY.galpi.agent.choice;
+  if (value.length < min || value.length > max) return null;
+  const options = value.map((item) => {
+    if (!item || typeof item !== 'object') return null;
+    const { key, label } = item as Record<string, unknown>;
+    return typeof key === 'string' && CHOICE_KEY.test(key) && typeof label === 'string' && label.length > 0 ? { key, label } : null;
+  });
+  return options.every((o) => o !== null) ? (options as QuickReplyOption[]) : null;
+}
+
+/** 저장된 버튼 { type, fact?, options? } 를 읽는다. 모양이 틀리면 null */
 export function readQuickReply(value: unknown): QuickReplySpec | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { type, fact } = value as Record<string, unknown>;
-  if (type === 'speech_level') return { type };
+  const { type, fact, options } = value as Record<string, unknown>;
+  if (type === 'speech_level' || type === 'membership_pitch') return { type };
+  if (type === 'choice') {
+    const read = readChoiceOptions(options);
+    return read ? { type, options: read } : null;
+  }
   if (typeof fact !== 'string') return null;
   if (type === 'condition_permission' && isConditionFact(fact)) return { type, fact };
   if (type === 'practical' && isPracticalFact(fact)) return { type, fact };

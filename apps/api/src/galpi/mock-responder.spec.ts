@@ -100,7 +100,7 @@ describe('로컬 mock 응답', () => {
     const conversation = new ConversationService(prisma, access, ingest, facts);
     const push = { send: vi.fn() };
     const pending = new PendingReplyService(prisma, llm, access, wiki, new GalpiNotifier(prisma, push), facts);
-    const quickReply = new QuickReplyService(prisma, access, known);
+    const quickReply = new QuickReplyService(prisma, access, known, conversation);
     let clock = Date.UTC(2026, 9, 11, 3, 0);
     const tick = () => new Date((clock += 60_000));
 
