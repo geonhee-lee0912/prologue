@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
 import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
-import { loadRenderContext, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
+import { advanceLastUserMessageAt, loadRenderContext, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
 
 type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact'>;
 
@@ -52,7 +52,8 @@ export class QuickReplyService {
       const echo = await tx.galpiMessage.create({
         data: { userId, sender: 'user', kind: 'text', content: option.label, createdAt: now },
       });
-      await tx.galpiState.update({ where: { userId }, data: { lastUserMessageAt: now, unansweredProactive: 0 } });
+      await tx.galpiState.update({ where: { userId }, data: { unansweredProactive: 0 } });
+      await advanceLastUserMessageAt(tx, userId, now);
       // 버튼 답에는 바로 답했다 — 기다리는 답이 없으면 다음 묶음에 넣지 않는다(있으면 그 묶음과 함께 간다)
       await tx.galpiState.updateMany({ where: { userId, replyDueAt: null }, data: { answeredThrough: now } });
       const reply = await saveGalpiLine(tx, userId, { content: ack }, new Date(now.getTime() + 1));

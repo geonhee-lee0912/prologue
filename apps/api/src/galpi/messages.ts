@@ -139,3 +139,12 @@ export function saveGalpiLine(prisma: Pick<PrismaService, 'galpiMessage'>, userI
     },
   });
 }
+
+/**
+ * 사용자가 마지막으로 말한 시각을 앞으로만 옮긴다 — 겹친 요청 중 먼저 시작한 쪽이 늦게 끝나도 되돌리지 않는다.
+ * 답 묶음의 끝(batchUntil)과 해제 조건이 이 값이라, 뒤로 가면 더 나중 말이 답에서 빠진다
+ */
+export async function advanceLastUserMessageAt(prisma: Pick<PrismaService, 'galpiState'>, userId: string, at: Date): Promise<void> {
+  const moved = await prisma.galpiState.updateMany({ where: { userId, lastUserMessageAt: { lt: at } }, data: { lastUserMessageAt: at } });
+  if (moved.count === 0) await prisma.galpiState.updateMany({ where: { userId, lastUserMessageAt: null }, data: { lastUserMessageAt: at } });
+}

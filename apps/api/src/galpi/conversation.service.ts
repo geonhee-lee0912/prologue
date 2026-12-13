@@ -9,7 +9,7 @@ import { isSharing, readStoredSignals } from './agent/move';
 import { OUTSIDE_FACTS, type OutsideFacts, type OutsideFactsSource } from './agent/outside-facts';
 import { decideTalk, GALPI_GATE, type GateInput, type GateOverrides, gateConfig, inputState } from './agent/talk-gate';
 import { openThread, today } from './agent/thread';
-import { loadRenderContext, saveGalpiLine, stripUnstorableChars, toMessageDto } from './messages';
+import { advanceLastUserMessageAt, loadRenderContext, saveGalpiLine, stripUnstorableChars, toMessageDto } from './messages';
 import { type CrisisKind, detectCrisis, safetyMessage } from './safety/crisis';
 import { truncateCodePoints } from './text';
 import { IngestService } from './wiki/ingest.service';
@@ -166,20 +166,63 @@ export class ConversationService {
       throw new AppException(ErrorCode.GALPI_DAILY_LIMIT, '오늘 나눌 수 있는 이야기는 여기까지예요.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    let saved: GalpiMessage;
+    // 말 저장·횟수·답 예약은 함께 남거나 함께 사라진다 — 말만 남고 예약이 빠지면 같은 clientId 재시도가 저장된 말만 돌려줘 답이 영영 오지 않는다
+    let messages: GalpiMessage[];
+    let updated: GalpiState;
     try {
-      saved = await this.prisma.galpiMessage.create({
-        data: {
-          userId,
-          sender: 'user',
-          kind: 'text',
-          content: msg.content,
-          skipped: msg.skipped,
-          sensitiveCategories: msg.categories,
-          clientId: msg.clientId,
-          createdAt: now,
-        },
-      });
+      ({ messages, updated } = await this.prisma.$transaction(async (tx) => {
+        const saved = await tx.galpiMessage.create({
+          data: {
+            userId,
+            sender: 'user',
+            kind: 'text',
+            content: msg.content,
+            skipped: msg.skipped,
+            sensitiveCategories: msg.categories,
+            clientId: msg.clientId,
+            createdAt: now,
+          },
+        });
+
+        // 묶음의 첫 말(기다리는 답이 없을 때)만 오늘 주고받은 수로 센다
+        const firstOfBatch = state.replyDueAt === null;
+        const batch = firstOfBatch ? 1 : 0;
+        const free = firstOfBatch && decision.counts ? 1 : 0;
+        const dayData: Prisma.GalpiStateUpdateInput =
+          state.dayKey === day.dayKey
+            ? { dayBatches: { increment: batch }, dayFreeUsed: { increment: free } }
+            : { dayKey: day.dayKey, dayBatches: batch, dayFreeUsed: free };
+        const short = !msg.choiceAnswer && msg.chars <= POLICY.galpi.agent.shortAnswerChars;
+        const updated = await tx.galpiState.update({
+          where: { userId },
+          data: {
+            unansweredProactive: 0,
+            ...(msg.skipped ? {} : { userTurns: { increment: 1 }, turnsSinceIngest: { increment: 1 }, shortAnswerStreak: short ? { increment: 1 } : 0 }),
+            ...dayData,
+            ...(thread === null ? { threadOpener: 'user' as const } : {}),
+            threadAt: now,
+          },
+        });
+        await advanceLastUserMessageAt(tx, userId, now);
+
+        const messages = [saved];
+        if (msg.crisis !== 'none') {
+          // 위기면 텀 없이 안전 안내 — 기다리던 답도 거둔다
+          messages.push(await saveGalpiLine(tx, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(now.getTime() + 1)));
+          await tx.galpiState.update({
+            where: { userId },
+            data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false, answeredThrough: now },
+          });
+        } else {
+          const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: updated.dayBatches, now }, random);
+          // 이미 기다리는 답이 있으면 같은 묶음에 모인다
+          await tx.galpiState.updateMany({
+            where: { userId, replyDueAt: null },
+            data: { replyDueAt: new Date(now.getTime() + delay.ms), replyTier: delay.tier, replyChoiceAnswer: msg.choiceAnswer },
+          });
+        }
+        return { messages, updated };
+      }));
     } catch (error) {
       // 같은 clientId 가 동시에 왔다 — 먼저 저장된 쪽이 남는다
       if (msg.clientId && isUniqueViolation(error)) {
@@ -187,44 +230,6 @@ export class ConversationService {
         if (first) return { replay: first };
       }
       throw error;
-    }
-
-    // 묶음의 첫 말(기다리는 답이 없을 때)만 오늘 주고받은 수로 센다
-    const firstOfBatch = state.replyDueAt === null;
-    const batch = firstOfBatch ? 1 : 0;
-    const free = firstOfBatch && decision.counts ? 1 : 0;
-    const dayData: Prisma.GalpiStateUpdateInput =
-      state.dayKey === day.dayKey
-        ? { dayBatches: { increment: batch }, dayFreeUsed: { increment: free } }
-        : { dayKey: day.dayKey, dayBatches: batch, dayFreeUsed: free };
-    const short = !msg.choiceAnswer && msg.chars <= POLICY.galpi.agent.shortAnswerChars;
-    const updated = await this.prisma.galpiState.update({
-      where: { userId },
-      data: {
-        lastUserMessageAt: now,
-        unansweredProactive: 0,
-        ...(msg.skipped ? {} : { userTurns: { increment: 1 }, turnsSinceIngest: { increment: 1 }, shortAnswerStreak: short ? { increment: 1 } : 0 }),
-        ...dayData,
-        ...(thread === null ? { threadOpener: 'user' as const } : {}),
-        threadAt: now,
-      },
-    });
-
-    const messages = [saved];
-    if (msg.crisis !== 'none') {
-      // 위기면 텀 없이 안전 안내 — 기다리던 답도 거둔다
-      messages.push(await saveGalpiLine(this.prisma, userId, { content: safetyMessage(msg.crisis), safety: true }, new Date(now.getTime() + 1)));
-      await this.prisma.galpiState.update({
-        where: { userId },
-        data: { replyDueAt: null, replyTier: null, replyChoiceAnswer: false, answeredThrough: now },
-      });
-    } else {
-      const delay = replyDelay({ choiceAnswer: msg.choiceAnswer, sharing, dayBatches: updated.dayBatches, now }, random);
-      // 이미 기다리는 답이 있으면 같은 묶음에 모인다
-      await this.prisma.galpiState.updateMany({
-        where: { userId, replyDueAt: null },
-        data: { replyDueAt: new Date(now.getTime() + delay.ms), replyTier: delay.tier, replyChoiceAnswer: msg.choiceAnswer },
-      });
     }
 
     if (!updated.knownAt && updated.turnsSinceIngest >= POLICY.galpi.ingest.userTurnsPerChunk) {

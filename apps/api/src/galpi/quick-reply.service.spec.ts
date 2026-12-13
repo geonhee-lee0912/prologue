@@ -97,6 +97,15 @@ describe('버튼 답 (스펙 5.2·5.3)', () => {
     expect(db.galpiStates[0]).toMatchObject({ userTurns: 5, unansweredProactive: 0, lastUserMessageAt: NOW });
   });
 
+  it('겹친 요청에서 버튼 답이 늦게 끝나도 마지막으로 말한 시각을 되돌리지 않는다 (PR 14 Codex P1)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'practical', fact: 'smoking' });
+    const newer = new Date(NOW.getTime() + 1_000);
+    db.galpiStates[0].lastUserMessageAt = newer;
+    await service.answer('u1', id, 'no', NOW);
+    expect(db.galpiStates[0].lastUserMessageAt).toEqual(newer);
+  });
+
   it('없는 선택지, 버튼 없는 말, 다른 사람의 말에는 답할 수 없다', async () => {
     const { db, service, ask } = await setup();
     const id = await ask({ type: 'practical', fact: 'smoking' });

@@ -53,6 +53,23 @@ afterEach(() => {
 
 const warned = () => warn.mock.calls.map((call) => String(call[0])).join('\n');
 
+/**
+ * FakePrisma 의 $transaction 은 되돌리지 않는다. 진짜 DB 처럼 — 안에서는 복사본에 쓰고, 끝까지 가면 반영하고, 던지면 버린다.
+ * 콜백에 넘긴 tx 가 아닌 바깥 클라이언트로 쓴 것은 트랜잭션에 묶이지 않는다. 호출이 하나일 때만 쓴다(행 잠금은 흉내 내지 않는다)
+ * (quick-reply.service.spec.ts 의 같은 이름 도우미와 같다)
+ */
+function realTransactions(db: FakePrisma, patch: (tx: FakePrisma) => void): void {
+  db.$transaction = async (fn) => {
+    const tx = new FakePrisma();
+    const copy = tx as unknown as Record<string, unknown>;
+    for (const [key, rows] of Object.entries(db)) if (Array.isArray(rows)) copy[key] = structuredClone(rows);
+    patch(tx);
+    const result = await fn(tx);
+    for (const [key, rows] of Object.entries(copy)) if (Array.isArray(rows)) (db as unknown as Record<string, unknown>)[key] = rows;
+    return result;
+  };
+}
+
 describe('받기와 예약 (에이전트 설계 13.2)', () => {
   it('말을 저장하고 바로 돌려주며 답을 예약한다', async () => {
     const { db, service } = await started();
@@ -88,6 +105,35 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
     ]);
     expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(1);
     expect(a.messages[0].id).toBe(b.messages[0].id);
+  });
+
+  it('마지막으로 말한 시각은 뒤로 가지 않는다 — 겹친 요청 중 먼저 시작한 쪽이 늦게 끝나도 (PR 14 Codex P1)', async () => {
+    const { db, service } = await started();
+    await service.send('u1', { text: '나중 말', clientId: cid() }, later(2));
+    // 먼저 시작했지만 늦게 끝난 요청 — 답 묶음의 끝(lastUserMessageAt)을 앞당기면 나중 말이 답에서 빠진다
+    await service.send('u1', { text: '먼저 말', clientId: cid() }, later(1));
+    expect(db.galpiStates[0].lastUserMessageAt).toEqual(later(2));
+  });
+
+  it('저장 뒤 상태 갱신·답 예약이 실패하면 말도 남지 않는다 — 같은 clientId 로 다시 보내면 처음처럼 받고 답을 예약한다 (PR 14 Codex P2)', async () => {
+    const { db, service } = await started();
+    let fail = true;
+    const failOnce = (target: FakePrisma) => {
+      const original = target.galpiState.updateMany.bind(target.galpiState);
+      target.galpiState.updateMany = async (args) => {
+        if (fail) {
+          fail = false;
+          throw new Error('db hiccup');
+        }
+        return original(args);
+      };
+    };
+    failOnce(db);
+    realTransactions(db, failOnce);
+    await expect(service.send('u1', { text: '안녕', clientId: 'same' }, later(1))).rejects.toThrow('db hiccup');
+    await service.send('u1', { text: '안녕', clientId: 'same' }, later(2));
+    expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(1);
+    expect(db.galpiStates[0]).toMatchObject({ userTurns: 1, dayBatches: 1, replyDueAt: new Date(later(2).getTime() + 4_000) });
   });
 
   it('위기 신호는 텀 없이 안전 안내를 돌려주고 기다리던 답을 지운다', async () => {
