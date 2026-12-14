@@ -20,6 +20,8 @@ export function savedProfilePreview(firstHome = false): SignupProfile {
     mbti: 'INFP', relationshipPace: '만나는 사람에 따라 달라요',
     smoking: '비흡연', drinking: '가끔 마시는 편이에요', marriage: '미혼',
     details: { educationLevel: { value: '대학교', visible: true } },
+    // 가입을 마친 사람답게 소개 기준도 채운다. 성별은 지금 예시 상대(남성 사진)와 맞춘다 — 여성 예시 사진이 생기면 바꾼다
+    meetingAreas: ['서울 마포구'], longDistance: '상황에 따라 달라요', targetGender: '남성', anyAge: true,
   };
 }
 

@@ -18,23 +18,26 @@ const PAGES = [
   },
   {
     title: '소개팅을 주선하는\nAI 친구, 갈피예요',
-    body: '어떤 사람과 있을 때 편한지,\n친구에게 말하듯 갈피에게 들려주세요.\n그 이야기를 바탕으로\n잘 맞을 만한 사람을 소개해요.',
+    body: '어떤 사람과 있을 때 편한지,\n친구에게 말하듯 들려주세요.',
     image: require('../../../../docs/previews/onboarding/intro-2.png'),
     imageLabel: '고개를 기울여 이야기를 듣는 갈피',
   },
   {
-    title: '갈피가 나와 잘 맞을 만한 사람을\n편지로 소개해요',
-    body: '편지에는 상대의 프로필과\n갈피가 두 사람을 소개하고 싶은 이유가 담겨요.\n서로 이야기해 보고 싶으면 대화가 시작돼요.',
+    title: '서로 원할 때만\n대화가 시작돼요',
+    body: '편지에는 상대의 프로필과,\n갈피가 두 분을 이어 주고 싶은 이유가 담겨요.',
     image: require('../../assets/onboarding/first-hello.png'),
     imageLabel: '코랄색 니트를 입은 사람이 손을 들자 맞은편 사람이 미소로 인사하는 모습',
   },
   {
     title: '만나고 나면, 어땠는지\n갈피에게 들려주세요',
-    body: '편했던 순간도, 아쉬웠던 점도\n갈피에게만 이야기할 수 있어요.\n다음 소개에는 내가\n반영하고 싶은 점만 담아요.',
+    body: '편했던 순간도, 아쉬웠던 점도\n갈피에게만 이야기할 수 있어요.\n상대에게는 전해지지 않고,\n다음 소개에만 반영돼요.',
     image: require('../../assets/onboarding/after-the-meeting.png'),
     imageLabel: '코랄색 소매를 입은 사람이 머그잔 옆에서 휴대폰에 이야기를 적는 모습',
   },
 ] as const;
+
+/** 아직 보지 않은 장의 점 — 테두리 없이 채운 연회색 (운영자 선택 A, 2026-12-06) */
+const INDICATOR_IDLE = '#DADADA';
 
 export default function A02Intro() {
   const router = useRouter();
@@ -46,7 +49,7 @@ export default function A02Intro() {
   const [width, setWidth] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
   const last = page === PAGES.length - 1;
-  const imageSize = height < 700 ? 120 : 152;
+  const imageSize = height < 700 ? 160 : 200;
 
   useEffect(() => {
     let active = true;
@@ -154,25 +157,26 @@ export default function A02Intro() {
               <Image source={item.image} accessibilityLabel={item.imageLabel} contentFit="contain" style={{ width: imageSize, height: imageSize }} />
               <Text accessibilityRole="header" style={[styles.title, { color: t.ink }]}>{item.title}</Text>
               <Text style={[styles.body, { color: t.sub }]}>{item.body}</Text>
-              <View
-                accessible
-                accessibilityRole="progressbar"
-                accessibilityLabel="서비스 소개"
-                aria-valuemin={1}
-                aria-valuemax={PAGES.length}
-                aria-valuenow={index + 1}
-                aria-valuetext={`전체 ${PAGES.length}장 중 ${index + 1}번째`}
-                style={styles.indicator}
-              >
-                {PAGES.map((step, stepIndex) => (
-                  <View key={step.title} style={[styles.dot, stepIndex === index
-                    ? { width: 20, backgroundColor: t.ink, borderColor: t.ink }
-                    : { borderColor: t.sub }]} />
-                ))}
-              </View>
             </ScrollView>
           ))}
         </ScrollView>
+
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel="서비스 소개"
+          aria-valuemin={1}
+          aria-valuemax={PAGES.length}
+          aria-valuenow={page + 1}
+          aria-valuetext={`전체 ${PAGES.length}장 중 ${page + 1}번째`}
+          style={styles.indicator}
+        >
+          {PAGES.map((step, stepIndex) => (
+            <View key={step.title} style={[styles.dot, stepIndex === page
+              ? { width: 16, backgroundColor: t.ink }
+              : { backgroundColor: INDICATOR_IDLE }]} />
+          ))}
+        </View>
 
         <View style={styles.footer}>
           <View style={styles.buttonRow}><Button label={last ? '시작하기' : '다음'} onPress={last ? start : next} /></View>
@@ -202,8 +206,8 @@ const styles = StyleSheet.create({
   title: { ...TYPE.hero, marginTop: SPACE.l, marginBottom: SPACE.m, textAlign: 'center', letterSpacing: -1 },
   body: { ...TYPE.body, textAlign: 'center', maxWidth: 350 },
   footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
-  indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginTop: SPACE.l },
-  dot: { width: 8, height: 8, borderRadius: 4, borderWidth: 1 },
+  indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginBottom: SPACE.l },
+  dot: { width: 6, height: 6, borderRadius: 3 },
   buttonRow: { flexDirection: 'row' },
   skipSlot: { height: 44 },
   skip: { flex: 1, alignItems: 'center', justifyContent: 'center' },

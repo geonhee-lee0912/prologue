@@ -2,7 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import type { NoticePreference } from '../domain/announcement-display';
 
-const key = 'prologue.galpi.noticeDisplay';
+// v2: 기본이 접힘으로 바뀌었다. 예전 키에는 첫 방문 때 자동으로 '펼침'이 저장돼 있어 새 키로 시작한다 (2026-12-06)
+const key = 'prologue.galpi.noticeDisplay.v2';
 let sessionPreference: NoticePreference | null = null;
 
 export function readNoticePreference(): NoticePreference | null {

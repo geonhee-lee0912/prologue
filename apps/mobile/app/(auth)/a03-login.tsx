@@ -1,444 +1,154 @@
+import { Ionicons } from '@expo/vector-icons';
+import { ErrorCode } from '@prologue/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../components/AppText';
+import { Text } from '../../components/AppText';
+import { IdentityIntro } from '../../components/IdentityIntro';
 import { SignupConsent } from '../../components/SignupConsent';
-import { Button, Header, Screen } from '../../components/ui';
-import { TYPE, COLORS, SPACE } from '../../theme/tokens';
-import { ApiError, api, type IdentityInput } from '../../lib/api';
+import { IconButton, Screen } from '../../components/ui';
+import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
+import { socialAuth, type SocialProvider } from '../../lib/social-auth';
+import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+
 
 /**
- * A03 — 로그인/가입
+ * A03 — 로그인·가입
  *
- * MVP 모의 모드 (mock identity provider) 에서 사용자가 본인 인증 정보를 직접 입력해
- * 가입 흐름을 시연한다. PASS 계약 후엔 외부 WebView 로 대체.
- *
- * 네 가지 진입점:
- *  1) 본인 인증으로 가입 (휴대폰)
- *  2) 카카오로 가입 (mock kakao token)
- *  3) 휴대폰 OTP 로그인
- *  4) 카카오로 로그인
+ * 카카오·Apple 계정으로 들어온다 (운영자 결정 2026-12-06). 카카오 로그인을 두면 App Store 심사 지침 4.8에 따라 Apple 로그인도 같은 높이로 둔다.
+ * 가입은 계정 선택 → 약관 동의(step=consent) → 본인인증 안내 → 기본 프로필 순서다.
+ * 로그인에서 카카오로 가입한 적이 없다고 나오면 가입으로 넘어간다. Apple 은 서버 창구가 아직 없다.
  */
 export default function A03Login() {
   const router = useRouter();
-  const { mode, returnTo, help } = useLocalSearchParams<{ mode?: string; returnTo?: string; help?: string }>();
+  const { mode, step, returnTo, help } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string }>();
+  const signup = mode === 'signup';
   const [showHelp, setShowHelp] = useState(help === '1');
-
-  // === 가입 폼 ===
-  const [phoneNumber, setPhoneNumber] = useState('+821012345678');
-  const [name, setName] = useState('홍길동');
-  const [birthYear, setBirthYear] = useState('1992');
-  const [gender, setGender] = useState<'male' | 'female'>('male');
-  const [agreeTos, setAgreeTos] = useState(false);
-  const [agreePrivacy, setAgreePrivacy] = useState(false);
   const [showIdentity, setShowIdentity] = useState(false);
   const [identityCancelled, setIdentityCancelled] = useState(false);
-
-  // === OTP 로그인 ===
-  const [otpPhone, setOtpPhone] = useState('');
-  const [otpCode, setOtpCode] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<SocialProvider | null>(null);
 
   function notify(title: string, message: string) {
-    if (Platform.OS === 'web') {
-      window.alert(`${title}\n\n${message}`);
-    } else {
-      Alert.alert(title, message);
-    }
+    if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
+    else Alert.alert(title, message);
   }
 
-  async function onSignupPhone() {
-    if (!agreeTos || !agreePrivacy) {
-      notify('동의 필요', '필수 약관에 모두 동의해 주세요.');
-      return;
-    }
-    setBusy('signup-phone');
+  const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
+  const toConsent = () => router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
+
+  async function onSocial(provider: SocialProvider) {
+    setBusy(provider);
     try {
-      const { sessionId } = await api.identityStart();
-      const input: IdentityInput = {
-        phoneNumber,
-        name,
-        birthYear: Number(birthYear),
-        gender,
-      };
-      const consents = [
-        { type: 'terms_of_service', required: true, agreed: agreeTos, version: '2026-05' },
-        { type: 'privacy_policy', required: true, agreed: agreePrivacy, version: '2026-05' },
-      ];
-      const res = await api.identityComplete(sessionId, input, consents);
+      // 실제 연결 때 이 자격을 본인인증 시작(identityStart)에 넘겨 계정에 잇는다
+      const credential = await socialAuth.signIn(provider);
+      if (signup) return toConsent();
+      if (provider === 'apple') {
+        notify('Apple 로그인 준비 중', '서버에 Apple 로그인 창구를 만든 뒤 열려요.');
+        return;
+      }
+      const res = await api.loginKakao(credential.token);
       await authStorage.setTokens(res.accessToken, res.refreshToken);
-      resumeSession();
+      router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
     } catch (e) {
-      handleError(e);
+      if (e instanceof ApiError && e.code === ErrorCode.KAKAO_NOT_REGISTERED) return toConsent();
+      notify('로그인하지 못했어요', '잠시 뒤 다시 시도해 주세요.');
     } finally {
       setBusy(null);
     }
   }
 
-  async function onSignupKakao() {
-    if (!agreeTos || !agreePrivacy) {
-      notify('동의 필요', '필수 약관에 모두 동의해 주세요.');
-      return;
-    }
-    setBusy('signup-kakao');
-    try {
-      const fakeKakaoToken = `mock_kakao_${Date.now()}`;
-      const { sessionId } = await api.identityStart(fakeKakaoToken);
-      const input: IdentityInput = {
-        phoneNumber,
-        name,
-        birthYear: Number(birthYear),
-        gender,
-      };
-      const consents = [
-        { type: 'terms_of_service', required: true, agreed: agreeTos, version: '2026-05' },
-        { type: 'privacy_policy', required: true, agreed: agreePrivacy, version: '2026-05' },
-      ];
-      const res = await api.identityComplete(sessionId, input, consents);
-      // 카카오 토큰을 secure storage 에 저장해두면 이후 카카오로 로그인 검증 가능
-      await authStorage.setTokens(res.accessToken, res.refreshToken);
-      resumeSession();
-    } catch (e) {
-      handleError(e);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  function resumeSession() {
-    router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
-  }
-
-  async function onSendOtp() {
-    setBusy('otp-send');
-    try {
-      await api.loginOtpSend(otpPhone);
-      setOtpSent(true);
-      notify('전송됨', '백엔드 콘솔에서 OTP 코드를 확인하세요 (mock SMS).');
-    } catch (e) {
-      handleError(e);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function onVerifyOtp() {
-    setBusy('otp-verify');
-    try {
-      const res = await api.loginOtpVerify(otpPhone, otpCode);
-      await authStorage.setTokens(res.accessToken, res.refreshToken);
-      resumeSession();
-    } catch (e) {
-      handleError(e);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function onLoginKakao() {
-    notify(
-      '안내',
-      '이 데모에서는 "카카오로 가입" 시 사용한 토큰만 로그인됩니다. 새 가입을 원하면 위의 카카오로 가입 버튼을 사용하세요.',
-    );
-  }
-
-  function handleError(e: unknown) {
-    if (e instanceof ApiError) {
-      notify(`오류 (${e.code})`, e.message);
-    } else if (e instanceof Error) {
-      notify('네트워크 오류', e.message);
-    } else {
-      notify('알 수 없는 오류', String(e));
-    }
-  }
-
-  if (mode === 'signup') {
+  if (signup && step === 'consent') {
     const closeIdentity = () => { setShowIdentity(false); setIdentityCancelled(true); };
     return (
       <>
         <SignupConsent
-          onBack={() => router.canGoBack() ? router.back() : router.replace('/a02-intro')}
+          onBack={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } })}
           onContinue={() => { setIdentityCancelled(false); setShowIdentity(true); }}
           identityCancelled={identityCancelled}
         />
         <Modal visible={showIdentity} onRequestClose={closeIdentity} animationType="fade">
-          <Screen edges={['top', 'bottom']}>
-            <View style={styles.preview}>
-              <Header title="본인인증" onBack={closeIdentity} />
-              <View style={styles.previewBody}>
-                <Text style={styles.previewText}>이 단계에서 외부 본인인증 페이지로 이동해요.</Text>
-              </View>
-              <View style={styles.previewFooter}>
-                <Button label="다음" onPress={() => { setShowIdentity(false); router.push('/me/write-profile'); }} />
-              </View>
-            </View>
-          </Screen>
+          {/* 실제 인증 업체 연결 전에는 "본인인증 하기"가 업체 화면 대신 바로 프로필 작성으로 간다 */}
+          <IdentityIntro onBack={closeIdentity} onStart={() => { setShowIdentity(false); router.push('/me/write-profile'); }} />
         </Modal>
       </>
     );
   }
 
+  // 그림 없이 왼쪽 정렬 제목·설명, 아래 계정 버튼 (운영자 2차 검토 2026-12-06)
   return (
     <Screen edges={['top', 'bottom']}>
-      <Header title={mode === 'login' ? '로그인' : '계정'} onBack={() => router.canGoBack() ? router.back() : router.replace('/a02-intro')} />
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>{mode === 'login' ? '프롤로그 로그인' : '프롤로그 시작하기'}</Text>
-      <Text style={styles.subtitle}>본인 인증으로 시작하세요</Text>
-      {mode === 'login' && <View style={styles.help}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.helpButton}
-          onPress={() => setShowHelp(value => !value)}>
-          <Text style={styles.helpTitle}>로그인이 어려우세요?</Text>
-          <Text style={styles.helpText}>{showHelp ? '접기' : '보기'}</Text>
-        </Pressable>
-        {showHelp && <View style={styles.helpBody}>
-          <Text style={styles.helpTitle}>휴대폰 번호를 바꿨어요</Text>
-          <Text style={styles.helpText}>가입한 번호로 인증 코드를 받을 수 있는지 먼저 확인해 주세요. 새 번호만으로 기존 계정에 로그인하거나 계정을 합칠 수는 없어요.</Text>
-          <Text style={styles.helpTitle}>어떤 방법으로 가입했는지 모르겠어요</Text>
-          <Text style={styles.helpText}>이미 로그인된 기기가 있다면 로그인을 유지해 주세요. 가입에 쓴 번호로 인증할 수 있을 때 아래에서 로그인을 이어갈 수 있어요.</Text>
-        </View>}
-      </View>}
-
-      {/* 1. 가입 폼 (mock 본인 인증 입력) */}
-      {mode !== 'login' ? <View style={styles.section}>
-        <Text style={styles.sectionTitle}>본인 인증 (mock 입력)</Text>
-
-        <Text style={styles.label}>휴대폰 번호 (+821012345678 형식)</Text>
-        <TextInput
-          style={styles.input}
-          value={phoneNumber}
-          onChangeText={setPhoneNumber}
-          autoCapitalize="none"
-          keyboardType="phone-pad"
-          placeholder="+821012345678"
-        />
-
-        <Text style={styles.label}>이름</Text>
-        <TextInput style={styles.input} value={name} onChangeText={setName} />
-
-        <Text style={styles.label}>출생연도</Text>
-        <TextInput
-          style={styles.input}
-          value={birthYear}
-          onChangeText={setBirthYear}
-          keyboardType="number-pad"
-          maxLength={4}
-        />
-
-        <Text style={styles.label}>성별</Text>
-        <View style={styles.row}>
-          <GenderButton label="남성" active={gender === 'male'} onPress={() => setGender('male')} />
-          <View style={{ width: 8 }} />
-          <GenderButton
-            label="여성"
-            active={gender === 'female'}
-            onPress={() => setGender('female')}
-          />
+      <View style={styles.screen}>
+        <View style={styles.top}><IconButton name="chevron-back" label="뒤로" onPress={goBack} /></View>
+        <ScrollView contentContainerStyle={styles.body}>
+          <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를\n시작해 볼까요' : '다시 만나서\n반가워요'}</Text>
+          <Text style={styles.subtitle}>
+            {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
+          </Text>
+          {!signup && showHelp && <View style={styles.helpBody}>
+            <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
+            <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
+          </View>}
+        </ScrollView>
+        <View style={styles.footer}>
+          <SocialButton provider="kakao" busy={busy} onPress={onSocial} />
+          <SocialButton provider="apple" busy={busy} onPress={onSocial} />
+          {signup ? <View style={styles.note}>
+            <Ionicons name="lock-closed" size={14} color={COLORS.sub} />
+            <Text style={styles.noteText}>어느 계정으로 가입해도 상대에게는 보이지 않아요</Text>
+          </View> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.note}
+            onPress={() => setShowHelp(value => !value)}>
+            <Text style={[styles.noteText, styles.helpLink]}>로그인이 어려우세요?</Text>
+          </Pressable>}
         </View>
-
-        <Pressable style={styles.checkboxRow} onPress={() => setAgreeTos(!agreeTos)}>
-          <View style={[styles.checkbox, agreeTos && styles.checkboxOn]} />
-          <Text style={styles.checkboxLabel}>[필수] 서비스 이용약관 동의</Text>
-        </Pressable>
-        <Pressable style={styles.checkboxRow} onPress={() => setAgreePrivacy(!agreePrivacy)}>
-          <View style={[styles.checkbox, agreePrivacy && styles.checkboxOn]} />
-          <Text style={styles.checkboxLabel}>[필수] 개인정보 처리방침 동의</Text>
-        </Pressable>
-
-        <Pressable
-          style={[styles.primaryButton, busy === 'signup-phone' && styles.disabled]}
-          disabled={busy !== null}
-          onPress={onSignupPhone}
-        >
-          {busy === 'signup-phone' ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.primaryButtonText}>본인 인증으로 가입</Text>
-          )}
-        </Pressable>
-
-        <Pressable
-          style={[styles.kakaoButton, busy === 'signup-kakao' && styles.disabled]}
-          disabled={busy !== null}
-          onPress={onSignupKakao}
-        >
-          {busy === 'signup-kakao' ? (
-            <ActivityIndicator color="#3C1E1E" />
-          ) : (
-            <Text style={styles.kakaoButtonText}>카카오로 가입 (mock)</Text>
-          )}
-        </Pressable>
-      </View> : null}
-
-      {/* 2. 로그인 - OTP */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>이미 회원이신가요?</Text>
-        <Text style={styles.label}>휴대폰 번호</Text>
-        <TextInput
-          style={styles.input}
-          value={otpPhone}
-          editable={busy === null}
-          onChangeText={value => { setOtpPhone(value); setOtpCode(''); setOtpSent(false); }}
-          accessibilityLabel="가입한 휴대폰 번호"
-          placeholder="가입한 휴대폰 번호"
-          keyboardType="phone-pad"
-        />
-        {!otpSent ? (
-          <Pressable
-            style={[styles.secondaryButton, busy === 'otp-send' && styles.disabled]}
-            disabled={busy !== null || !otpPhone.trim()}
-            onPress={onSendOtp}
-          >
-            {busy === 'otp-send' ? (
-              <ActivityIndicator color="#1A1A1A" />
-            ) : (
-              <Text style={styles.secondaryButtonText}>OTP 코드 받기</Text>
-            )}
-          </Pressable>
-        ) : (
-          <>
-            <Text style={styles.label}>OTP 코드 (백엔드 콘솔 확인)</Text>
-            <TextInput
-              style={styles.input}
-              value={otpCode}
-              onChangeText={setOtpCode}
-              keyboardType="number-pad"
-              maxLength={6}
-            />
-            <Pressable
-              style={[styles.primaryButton, busy === 'otp-verify' && styles.disabled]}
-              disabled={busy !== null}
-              onPress={onVerifyOtp}
-            >
-              {busy === 'otp-verify' ? (
-                <ActivityIndicator color="#FFF" />
-              ) : (
-                <Text style={styles.primaryButtonText}>로그인</Text>
-              )}
-            </Pressable>
-          </>
-        )}
-
-        <Pressable style={[styles.kakaoButton, { marginTop: 12 }]} onPress={onLoginKakao}>
-          <Text style={styles.kakaoButtonText}>카카오로 로그인 (mock)</Text>
-        </Pressable>
       </View>
-
-      <Text style={styles.footer}>
-        ※ 이 화면은 MVP 모의(mock) 모드입니다. PASS/NICE 계약 후엔 외부 본인 인증 페이지로 대체됩니다.
-      </Text>
-    </ScrollView>
     </Screen>
   );
 }
 
-function GenderButton({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
+/**
+ * 제공사 버튼은 각 사 가이드의 색을 따른다 — 앱의 흰색·코랄 규칙의 예외.
+ * 카카오 말풍선은 공식 심볼 파일을 받기 전 임시 아이콘이다
+ */
+const PROVIDERS = {
+  kakao: { label: '카카오로 계속하기', icon: 'chatbubble', background: '#FEE500', text: 'rgba(0,0,0,0.85)' },
+  apple: { label: 'Apple로 계속하기', icon: 'logo-apple', background: '#000000', text: '#FFFFFF' },
+} as const;
+
+function SocialButton({ provider, busy, onPress }: {
+  provider: SocialProvider;
+  busy: SocialProvider | null;
+  onPress: (provider: SocialProvider) => void;
 }) {
+  const { label, icon, background, text } = PROVIDERS[provider];
   return (
-    <Pressable
-      style={[styles.genderButton, active && styles.genderButtonActive]}
-      onPress={onPress}
-    >
-      <Text style={[styles.genderButtonText, active && styles.genderButtonTextActive]}>
-        {label}
-      </Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy !== null}
+      onPress={() => onPress(provider)} style={[styles.social, { backgroundColor: background }]}>
+      {busy === provider ? <ActivityIndicator color={text} /> : <>
+        <Ionicons name={icon} size={20} color={text} style={styles.socialIcon} />
+        <Text style={[styles.socialText, { color: text }]}>{label}</Text>
+      </>}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 20, paddingTop: 60, paddingBottom: 40, backgroundColor: '#FAFAFA' },
-  help: { backgroundColor: COLORS.bg, borderRadius: 12, marginBottom: SPACE.l, paddingHorizontal: SPACE.l },
-  helpButton: { minHeight: 48, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  top: { flexDirection: 'row', paddingHorizontal: SPACE.s, paddingTop: SPACE.s },
+  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
+  title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
+  subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s },
+  helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill },
   helpTitle: { ...TYPE.action, color: COLORS.ink },
   helpText: { ...TYPE.supporting, color: COLORS.sub },
-  helpBody: { gap: SPACE.s, paddingBottom: SPACE.l },
-  preview: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  previewBody: { flex: 1, justifyContent: 'center', paddingHorizontal: SPACE.xl },
-  previewText: { ...TYPE.body, color: COLORS.sub, textAlign: 'center' },
-  previewFooter: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
-  title: { ...TYPE.hero, color: '#1A1A1A', marginBottom: 4 },
-  subtitle: { ...TYPE.supporting, color: '#666', marginBottom: 24 },
-  section: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#EAEAEA',
+  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
+  social: {
+    minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderRadius: RADIUS.chip, paddingHorizontal: SPACE.l,
   },
-  sectionTitle: { ...TYPE.heading, marginBottom: 12, color: '#1A1A1A' },
-  label: { ...TYPE.supporting, color: '#555', marginTop: 8, marginBottom: 4 },
-  input: {
-    ...TYPE.body,
-    borderWidth: 1,
-    borderColor: '#DDD',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#FFF',
-  },
-  row: { flexDirection: 'row' },
-  genderButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#DDD',
-    alignItems: 'center',
-    backgroundColor: '#FFF',
-  },
-  genderButtonActive: { borderColor: '#1A1A1A', backgroundColor: '#1A1A1A' },
-  genderButtonText: { ...TYPE.supporting, color: '#555' },
-  genderButtonTextActive: { color: '#FFF', fontWeight: '600' },
-  checkboxRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: '#999',
-    marginRight: 8,
-  },
-  checkboxOn: { backgroundColor: '#1A1A1A', borderColor: '#1A1A1A' },
-  checkboxLabel: { ...TYPE.supporting, color: '#333' },
-  primaryButton: {
-    backgroundColor: COLORS.mark,
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginTop: 16,
-    alignItems: 'center',
-  },
-  primaryButtonText: { ...TYPE.primaryButton, textAlign: 'center', color: COLORS.onMark },
-  secondaryButton: {
-    backgroundColor: '#F0F0F0',
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginTop: 12,
-    alignItems: 'center',
-  },
-  secondaryButtonText: { ...TYPE.action, color: '#1A1A1A' },
-  kakaoButton: {
-    backgroundColor: '#FEE500',
-    borderRadius: 8,
-    paddingVertical: 12,
-    marginTop: 8,
-    alignItems: 'center',
-  },
-  kakaoButtonText: { ...TYPE.action, color: '#3C1E1E' },
-  disabled: { opacity: 0.5 },
-  footer: { ...TYPE.caption, color: COLORS.sub, textAlign: 'center', marginTop: 8 },
+  socialIcon: { position: 'absolute', left: SPACE.l },
+  socialText: TYPE.primaryButton,
+  note: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
+  noteText: { ...TYPE.supporting, color: COLORS.sub },
+  helpLink: { textDecorationLine: 'underline' },
 });

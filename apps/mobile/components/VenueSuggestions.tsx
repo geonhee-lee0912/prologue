@@ -61,11 +61,14 @@ export function VenueSuggestions({ places, onSelect, searching }: {
         <Text style={styles.reason}>{tags.map((tag: VenueFeedbackTag) => VENUE_FEEDBACK_TAGS[tag]).join(' · ')}</Text>
       </View><Ionicons name="chevron-forward" size={17} color={COLORS.sub} />
     </Pressable>)}</View>}
-    {remaining.length > 0 && <View>
+    {/* 다른 장소도 위 추천과 같은 줄 모양 — 누를 수 있다는 게 보이게 (운영자 화면 검토 2026-12-11) */}
+    {remaining.length > 0 && <View style={styles.group}>
       <Text accessibilityRole="header" style={TYPE.label}>{searching ? '검색 결과' : suggestions.length ? '다른 장소' : '전체 장소'}</Text>
       {remaining.map(place => <Pressable accessibilityRole="button" key={place.venueId}
-        onPress={() => onSelect(place, [])} style={styles.result}>
-        <Text style={TYPE.label}>{place.place}</Text><Text style={styles.address}>{place.address}</Text>
+        accessibilityLabel={place.place + ' 장소 선택'} onPress={() => onSelect(place, [])} style={styles.card}>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={TYPE.label}>{place.place}</Text><Text style={styles.address}>{place.address}</Text>
+        </View><Ionicons name="chevron-forward" size={17} color={COLORS.sub} />
       </Pressable>)}
     </View>}
   </View>;
@@ -73,7 +76,6 @@ export function VenueSuggestions({ places, onSelect, searching }: {
 
 const styles = StyleSheet.create({
   group: { gap: 6 }, heading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  result: { paddingVertical: 14, gap: 4, borderColor: COLORS.line, borderBottomWidth: StyleSheet.hairlineWidth },
   note: { ...TYPE.caption, color: COLORS.sub }, card: { borderColor: COLORS.line, borderWidth: 1, borderRadius: 14,
     padding: SPACE.m, marginTop: 3, flexDirection: 'row', gap: SPACE.s, alignItems: 'center', backgroundColor: COLORS.bg },
   address: { ...TYPE.notice, color: COLORS.sub }, reason: { ...TYPE.supporting, marginTop: 5, color: COLORS.ink },

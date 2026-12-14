@@ -5,6 +5,7 @@
  */
 import { createContext, useContext } from 'react';
 import {
+  Platform,
   Text as RNText,
   TextInput as RNTextInput,
   StyleSheet,
@@ -14,6 +15,9 @@ import {
 } from 'react-native';
 import { fontFamilyFor } from '../theme/fonts';
 import { TYPE } from '../theme/tokens';
+
+/** 한국어를 단어 단위로 줄바꿈한다 — iOS 는 hangul-word, 웹은 keep-all (운영자 검토 2026-12-06). 안드로이드는 아직 글자 단위다 */
+const keepWords = (Platform.OS === 'web' ? { wordBreak: 'keep-all' } : undefined) as TextStyle | undefined;
 
 const InheritedWeight = createContext<TextStyle['fontWeight']>(undefined);
 
@@ -27,7 +31,7 @@ export function Text({ style, children, ...rest }: TextProps) {
   const weight = flat?.fontWeight ?? inherited ?? TYPE.body.fontWeight;
   const defaultStyle = inherited === undefined && flat?.fontSize === undefined ? TYPE.body : undefined;
   return (
-    <RNText {...rest} style={[defaultStyle, style, fontStyle(weight)]}>
+    <RNText lineBreakStrategyIOS="hangul-word" {...rest} style={[defaultStyle, keepWords, style, fontStyle(weight)]}>
       <InheritedWeight.Provider value={weight}>{children}</InheritedWeight.Provider>
     </RNText>
   );

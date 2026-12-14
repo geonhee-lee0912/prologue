@@ -1,4 +1,5 @@
 /** 연결된 상대와 지난 대화를 확인하는 목록. */
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -25,7 +26,14 @@ export default function ChatsTab() {
         ) : null}
 
         {!pastOnly && list.active.map(row => <PersonChatRow key={row.id} row={row} />)}
-        {pastOnly && list.past.length === 0 && <Empty text="지난 대화가 없어요." />}
+        {/* 빈 화면은 내 이야기와 같은 짜임 (운영자 화면 검토 2026-12-06) */}
+        {pastOnly && list.past.length === 0 && (
+          <View style={styles.welcome}>
+            <View style={[styles.icon, { backgroundColor: t.fill }]}><Ionicons name="chatbubbles-outline" size={24} color={t.sub} /></View>
+            <Text style={[TYPE.label, { color: t.ink }]}>아직 지난 대화가 없어요</Text>
+            <Text style={[TYPE.supporting, { color: t.sub }]}>연결이 끝난 대화는 여기에 남아서 다시 읽을 수 있어요.</Text>
+          </View>
+        )}
 
         {list.past.length > 0 ? (
           <>
@@ -45,5 +53,7 @@ export default function ChatsTab() {
 
 const styles = StyleSheet.create({
   scroll: { paddingBottom: SPACE.xl },
+  welcome: { marginHorizontal: SPACE.l, marginVertical: 40, gap: SPACE.s },
+  icon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.s },
   row: { gap: SPACE.xs, paddingHorizontal: SPACE.l, paddingVertical: SPACE.m },
 });

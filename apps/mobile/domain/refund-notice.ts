@@ -6,7 +6,7 @@ import { membershipMonths, type ShopProduct } from './shop';
  */
 export function refundNotice(product: ShopProduct): string[] {
   const months = membershipMonths(product);
-  const store = 'App Store에서 결제했다면 환불 신청은 Apple을 거쳐요.';
+  const store = '스토어(App Store·Google Play)에서 결제했다면 환불 신청은 그 스토어를 거쳐요.';
   // 조건 인증은 확인을 시작하기 전이면 전액, 시작하면 철회할 수 없다 — 결제 전에 동의를 받는다 (컨셉 v2 5.7 [제안])
   if (product === 'conditionCheck') return [
     '확인을 시작하기 전이면 전액 돌려드려요. 쓰지 않은 인증 건은 기한 없이 남아요.',

@@ -6,6 +6,8 @@ import { DevPanel } from '../../components/DevPanel';
 import { Photo } from '../../components/Photo';
 import { PreferenceRow, SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { Text } from '../../components/AppText';
+import { Button } from '../../components/ui';
+import { signOut } from '../../lib/account-session';
 import { noShowStatus } from '../../domain/no-show';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, SPACE, TYPE } from '../../theme/tokens';
@@ -21,6 +23,11 @@ export default function SettingsTab() {
   const newsToGalpi = useAppStore(s => s.settings.newsToGalpi !== false);
   const setSetting = useAppStore(s => s.setSetting);
   const [showScenarios, setShowScenarios] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const logout = async () => {
+    await signOut();
+    router.replace('/a01-splash');
+  };
   return <SettingsPage title="설정" back={() => router.canGoBack() ? router.back() : router.replace('/friends')}>
     <Pressable accessibilityRole="button" accessibilityLabel="내 프로필 보기" style={styles.profile}
       onPress={() => router.push('/me/profile')}>
@@ -33,7 +40,7 @@ export default function SettingsTab() {
         onPress={() => router.push('/me/introduction-settings')} />
       {noShow !== 'none' && <SettingsRow icon="information-circle-outline" label="만남에 관한 안내"
         detail={noShow === 'paused' ? '소개 멈춤' : noShow === 'reviewing' ? '읽는 중' : '확인 필요'} onPress={() => router.push('/me/no-show-notice')} />}
-      <SettingsRow icon="shield-checkmark-outline" label="조건 정보" detail={verifiedCount ? `인증 ${verifiedCount}` : undefined}
+      <SettingsRow icon="id-card-outline" label="조건 정보" detail={verifiedCount ? `인증 ${verifiedCount}` : undefined}
         onPress={() => router.push('/me/conditions')} />
       <SettingsRow icon="mail-outline" label="내 편지 미리보기" onPress={() => router.push('/me/letter-preview')} />
       <SettingsRow icon="location-outline" label="내 장소 후기" onPress={() => router.push('/me/venue-reviews')} />
@@ -50,10 +57,17 @@ export default function SettingsTab() {
     <SettingsGroup title="알림과 안전">
       <SettingsRow icon="notifications-outline" label="알림 설정" onPress={() => router.push('/me/notifications')} />
       <SettingsRow icon="shield-checkmark-outline" label="차단·신고 관리" onPress={() => router.push('/my/safety')} />
-      <SettingsRow icon="finger-print-outline" label="내 인증 상태" onPress={() => router.push('/my/j03-verifications')} />
     </SettingsGroup>
     <SettingsGroup title="도움과 계정">
       <SettingsRow icon="help-circle-outline" label="고객센터·약관" onPress={() => router.push('/my/help')} />
+      {confirmLogout ? <View style={styles.confirm}>
+        <Text style={TYPE.body}>이 기기에서 로그아웃할까요?</Text>
+        <Text style={styles.sub}>다시 로그인하면 소개와 대화가 그대로 있어요.</Text>
+        <View style={styles.confirmButtons}>
+          <View style={styles.copy}><Button variant="secondary" label="취소" onPress={() => setConfirmLogout(false)} /></View>
+          <View style={styles.copy}><Button label="로그아웃" onPress={() => void logout()} /></View>
+        </View>
+      </View> : <SettingsRow label="로그아웃" onPress={() => setConfirmLogout(true)} />}
       <SettingsRow label="회원 탈퇴" onPress={() => router.push(__DEV__ ? '/my/j07-withdraw?mode=preview' : '/my/j07-withdraw')} />
     </SettingsGroup>
     {__DEV__ && <View style={styles.dev}><SettingsRow label="미리보기 시나리오" onPress={() => setShowScenarios(!showScenarios)} />
@@ -67,4 +81,6 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 2 },
   sub: { ...TYPE.supporting, color: COLORS.sub },
   dev: { paddingHorizontal: SPACE.l },
+  confirm: { gap: SPACE.xs, paddingVertical: SPACE.m },
+  confirmButtons: { flexDirection: 'row', gap: SPACE.s, marginTop: SPACE.s },
 });

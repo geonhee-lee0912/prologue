@@ -16,9 +16,10 @@ import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterT
 import { editableTasteReason } from '../../domain/letter-taste';
 import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
 import { IconButton } from '../../components/ui';
-import { expiryLabel, pinnedLetter } from '../../domain/letters';
+import { pinnedLetter } from '../../domain/letters';
+import { timeLeftLabel } from '../../domain/time';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
-import { isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
+import { galpiEntryMessage, isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
 import { trialFollowupAt, useAppStore } from '../../state/app-store';
 import { galpiChatMode } from '../../domain/galpi-access';
 import { gathering } from '../../domain/launch';
@@ -104,7 +105,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const letterConcept = __DEV__ && preview === 'chat-letter' &&
     (letterDesign === 'seal' || letterDesign === 'postcard' || letterDesign === 'book') ? letterDesign : undefined;
   const [entryMessageY, setEntryMessageY] = useState<number | null>(null);
-  const [firstUnread] = useState(() => unreadGalpiMessages(useAppStore.getState())[0]?.id);
+  const [firstUnread] = useState(() => galpiEntryMessage(useAppStore.getState())?.id);
   const entryId = tasteLetterId ? undefined : targetId ?? firstUnread;
   const hasTarget = !!entryId && messages.some(m => m.id === entryId);
   const rows = useRef(new Map<string, { y: number; height: number }>());
@@ -166,7 +167,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     else if (tasteLetterId) router.replace({ pathname: '/letter/[id]', params: { id: tasteLetterId } });
     else router.replace('/friends');
   };
-  const openProfile = () => router.push('/galpi/profile');
+  const openProfile = () => router.push('/galpi/room');
   const send = (text: string, retryId?: string) => {
     if (!text.trim()) return;
     useAppStore.getState().refreshShopAccess();
@@ -176,7 +177,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   };
 
   const header = <>
-    <IconButton name="arrow-back" label="뒤로" edge="left" onPress={goBack} />
+    <IconButton name="chevron-back" label="뒤로" edge="left" onPress={goBack} />
     <Text accessibilityRole="header" style={[TYPE.heading, styles.flex, { color: t.ink }]}>갈피</Text>
     <IconButton name="settings-outline" size={24} label="대화방 설정" edge="right" onPress={() => router.navigate('/galpi/chat-settings')} />
   </>;
@@ -190,8 +191,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       >
         {/* 고정 표시는 갈피의 코랄 책갈피 */}
         <Ionicons name="bookmark" size={14} color={t.mark} />
-        <Text style={[styles.noticeText, styles.flex, { color: t.ink }]}>
-          {pending.status === 'sharingRequested' ? '프로필 공개 동의 대기 중' : pending.status === 'profileOpen' ? '두 분의 프로필이 공개됐어요' : pending.status === 'acceptedWaiting' ? '답을 기다리는 편지' : '편지가 왔어요'} · {expiryLabel(pending)}
+        {/* 한 줄로 — 정확한 마감 시각은 편지 화면에 있다 (운영자 화면 검토 2026-12-10) */}
+        <Text numberOfLines={1} style={[styles.noticeText, styles.flex, { color: t.ink }]}>
+          {pending.status === 'sharingRequested' ? '프로필 공개 동의 대기 중' : pending.status === 'profileOpen' ? '두 분의 프로필이 공개됐어요' : pending.status === 'acceptedWaiting' ? '답을 기다리는 편지' : '편지가 왔어요'} · {timeLeftLabel(new Date(pending.expiresAt), now)}
         </Text>
         <Ionicons name="chevron-forward" size={16} color={t.sub} />
       </Pressable>
