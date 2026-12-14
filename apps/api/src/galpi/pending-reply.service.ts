@@ -10,7 +10,7 @@ import { chooseMove, isSharing, type Move, movesAsks, type Phase, readStoredSign
 import { OUTSIDE_FACTS, type OutsideFactsSource } from './agent/outside-facts';
 import { pitchDue } from './agent/pitch';
 import { validChoice, validSchedules } from './agent/schedules';
-import { GALPI_GATE, type GateOverrides, gateConfig, unlimited } from './agent/talk-gate';
+import { decideTalk, GALPI_GATE, type GateOverrides, gateConfig, unlimited } from './agent/talk-gate';
 import { openThread, today } from './agent/thread';
 import { shouldOfferCasual } from './casual-offer';
 import { type GalpiLine, loadRenderContext, saveGalpiLine } from './messages';
@@ -272,6 +272,9 @@ export class PendingReplyService {
         data: { ...clear, answeredThrough: batchUntil },
       });
       if (released.count === 0) {
+        // 그 말들은 받을 때 임대 중이라 세지 않았다 — 다음 묶음으로 넘기는 여기서 한 번 센다.
+        // 받을 때와 같은 재료(이번 답 전의 상태)로 판정한다 (PR 14 Codex 9차)
+        const next = decideTalk({ gathering, facts, known, limit, used, thread: openThread(state, now), sharing });
         await tx.galpiState.updateMany({
           where: { userId, replyDueAt: lease },
           data: {
@@ -279,6 +282,8 @@ export class PendingReplyService {
             replyTier: 'normal',
             replyChoiceAnswer: false,
             answeredThrough: batchUntil,
+            dayBatches: { increment: 1 },
+            dayFreeUsed: { increment: next.accept && next.counts ? 1 : 0 },
           },
         });
       }

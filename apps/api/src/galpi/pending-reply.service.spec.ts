@@ -209,6 +209,31 @@ describe('때가 된 답 만들기 (에이전트 설계 13.2)', () => {
     expect(ctx.db.galpiStates[0].replyDueAt).toBeNull();
   });
 
+  it('답을 만드는 사이 온 말의 다음 묶음도 오늘 주고받은 수와 무료 횟수에 한 번 센다 (PR 14 Codex 9차 P2)', async () => {
+    let conversation: ConversationService | undefined;
+    let first = true;
+    const llm: LlmProvider = {
+      complete: async () => {
+        if (first) {
+          first = false;
+          await conversation?.send('u1', { text: '아 그리고 하나 더', clientId: cid() }, new Date(answeredAt(1).getTime() + 500));
+          await conversation?.send('u1', { text: '또 하나', clientId: cid() }, new Date(answeredAt(1).getTime() + 600));
+        }
+        return { content: reply('답.'), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      },
+    };
+    const ctx = await pastFirstDay([], { llm, gate: { gathering: false, limit: 5 } });
+    Object.assign(ctx.db.galpiStates[0], { knownAt: later(-120), casualOfferedAt: NOW, limitAnnouncedAt: NOW });
+    conversation = ctx.conversation;
+    await ctx.conversation.send('u1', { text: '오늘 이야기', clientId: cid() }, later(1));
+    expect(ctx.db.galpiStates[0]).toMatchObject({ dayBatches: 1, dayFreeUsed: 1 });
+    await ctx.pending.runDue(answeredAt(1));
+    // 생성 중 온 두 말은 한 묶음 — 한 번만 센다
+    expect(ctx.db.galpiStates[0]).toMatchObject({ dayBatches: 2, dayFreeUsed: 2 });
+    expect(await ctx.pending.runDue(new Date(answeredAt(1).getTime() + NORMAL + 1_000))).toBe(1);
+    expect(ctx.db.galpiStates[0]).toMatchObject({ dayBatches: 2, dayFreeUsed: 2, replyDueAt: null });
+  });
+
   it('묶음과 기록은 이번 묶음의 끝까지만 읽는다 — 아직 상태에 오르지 않은 말은 다음 묶음이다', async () => {
     const { conversation, pending, db, llm } = await pastFirstDay([reply('첫 답.'), reply('둘째 답.')]);
     await conversation.send('u1', { text: '오늘 이야기', clientId: cid() }, later(1));
