@@ -5,7 +5,7 @@ import { describeError } from '../../common/describe-error';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GalpiAccessService } from '../access.service';
-import { saveGalpiLine } from '../messages';
+import { orderedAt, saveGalpiLine } from '../messages';
 import { GalpiNotifier } from '../notifier';
 import { chooseProactiveTopic, type ProactiveTopic } from '../agent/schedules';
 import { buildProactiveMessages } from '../prompt/proactive-prompt';
@@ -103,8 +103,9 @@ export class ProactiveService {
       }
       // 갈피가 연 대화로 둔다 — 맺기 전까지 하루 횟수로 세지 않는다(에이전트 설계 9장). 일정은 한 번만 묻는다(10.3)
       saved = await this.prisma.$transaction(async (tx) => {
-        const line = await saveGalpiLine(tx, userId, { content: bubble.text, expression: bubble.expression, proactive: true }, now);
+        // 상태 행을 먼저 잠그고, 답을 쓰는 사이 저장된 말 뒤에 놓는다 (PR 14 Codex 7차)
         await tx.galpiState.update({ where: { userId }, data: { threadOpener: 'galpi', threadAt: now } });
+        const line = await saveGalpiLine(tx, userId, { content: bubble.text, expression: bubble.expression, proactive: true }, await orderedAt(tx, userId, now));
         if (topic.kind === 'schedule') {
           await tx.galpiSchedule.updateMany({ where: { id: topic.scheduleId, userId, askedAt: null }, data: { askedAt: now } });
         }

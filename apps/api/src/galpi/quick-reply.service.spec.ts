@@ -224,6 +224,16 @@ describe('버튼 답 — 한꺼번에 적고, 알게 됨 확인을 기다리지 
   });
 });
 
+describe('버튼 답의 저장 순서 (PR 14 Codex 7차 P2)', () => {
+  it('요청이 늦게 처리돼 더 나중 말이 이미 있으면 내 답과 갈피 답은 그 뒤에 놓인다', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'speech_level' });
+    const later = await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '오늘 비 와요', createdAt: new Date(NOW.getTime() + 5_000) } });
+    const result = await service.answer('u1', id, 'keep', NOW);
+    for (const m of result.messages) expect(new Date(m.at).getTime()).toBeGreaterThan(later.createdAt.getTime());
+  });
+});
+
 describe('답을 기다리는 동안 누른 고정 버튼 (PR 14 Codex 6차 P2)', () => {
   it('기준점(answeredThrough)이 없던 계정도, 기다리는 동안 버튼을 눌러 갈피 확인 답이 생겨도 앞서 보낸 말에 답한다', async () => {
     const { service, ask, conversation, prisma, access } = await setup();

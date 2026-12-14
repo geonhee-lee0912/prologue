@@ -5,7 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
 import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
-import { advanceLastUserMessageAt, loadRenderContext, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
+import { advanceLastUserMessageAt, loadRenderContext, orderedAt, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
 
 type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact'>;
 
@@ -49,14 +49,16 @@ export class QuickReplyService {
       }
       const ack = await applyAnswer(tx, userId, spec, key);
       // 버튼 답은 턴으로 세지 않는다(성의 검증은 직접 한 말로, 스펙 5.4). 돌아온 것으로는 본다 (스펙 7장)
-      const echo = await tx.galpiMessage.create({
-        data: { userId, sender: 'user', kind: 'text', content: option.label, createdAt: now },
-      });
+      // 상태 행을 먼저 잠그고, 요청이 늦게 처리됐으면 이미 저장된 말 뒤에 놓는다 (PR 14 Codex 7차)
       await tx.galpiState.update({ where: { userId }, data: { unansweredProactive: 0 } });
-      await advanceLastUserMessageAt(tx, userId, now);
+      const at = await orderedAt(tx, userId, now);
+      const echo = await tx.galpiMessage.create({
+        data: { userId, sender: 'user', kind: 'text', content: option.label, createdAt: at },
+      });
+      await advanceLastUserMessageAt(tx, userId, at);
       // 버튼 답에는 바로 답했다 — 기다리는 답이 없으면 다음 묶음에 넣지 않는다(있으면 그 묶음과 함께 간다)
-      await tx.galpiState.updateMany({ where: { userId, replyDueAt: null }, data: { answeredThrough: now } });
-      const reply = await saveGalpiLine(tx, userId, { content: ack }, new Date(now.getTime() + 1));
+      await tx.galpiState.updateMany({ where: { userId, replyDueAt: null }, data: { answeredThrough: at } });
+      const reply = await saveGalpiLine(tx, userId, { content: ack }, new Date(at.getTime() + 1));
       return [echo, reply];
     });
 
