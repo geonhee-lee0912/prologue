@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiTurnResultDto, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { GalpiStatusDto, GalpiTurnResultDto, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
 
@@ -126,12 +126,24 @@ export const api = {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
-  /** 갈피에게 말하기 — [내 말, ...갈피 말]을 돌려준다 */
-  galpiSend(accessToken: string, input: { text: string; skipped?: boolean }) {
+  /** 갈피에게 말하기 — 내 말과 상태만 돌려준다. 갈피의 답은 텀 뒤에 galpiAfter 로 가져온다. 같은 clientId 는 한 번만 저장된다 */
+  galpiSend(accessToken: string, input: { text: string; clientId: string; skipped?: boolean }) {
     return request<GalpiTurnResultDto>('/galpi/messages', {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify(input),
+    });
+  },
+  /** 그 말 뒤에 온 갈피 대화 */
+  galpiAfter(accessToken: string, after: string) {
+    return request<GalpiTurnResultDto>(`/galpi/messages?after=${encodeURIComponent(after)}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  /** 입력 상태와 갈피가 답을 쓰는 중인지 */
+  galpiStatus(accessToken: string) {
+    return request<GalpiStatusDto>('/galpi/status', {
+      headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
   me(accessToken: string) {

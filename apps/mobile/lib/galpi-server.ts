@@ -1,9 +1,10 @@
 /**
- * 갈피 서버 연결 — 첫 만남(`/galpi/start`)과 말하기(`/galpi/messages`).
+ * 갈피 서버 연결 — 첫 만남(`/galpi/start`), 말하기(`POST /galpi/messages`), 갈피의 답 가져오기(`GET /galpi/messages?after=`·`/galpi/status`).
+ * 갈피의 답은 보낸 응답에 오지 않는다 — 서버가 텀 뒤에 만들고, 화면이 쓰는 중인 동안 가져온다.
  * 로그인 토큰이 없으면 서버를 부르지 않는다(미리보기·로그인 전은 앱 안의 예시 대사로 돈다).
  * 이 파일의 함수는 throw 하지 않는다 — 실패는 이유로 돌려준다
  */
-import { ErrorCode, type GalpiMessageDto, type GalpiTurnResultDto } from '@prologue/shared';
+import { ErrorCode, type GalpiMessageDto, type GalpiStatusDto, type GalpiTurnResultDto } from '@prologue/shared';
 import type { GalpiFailure, GalpiServerResult } from '../domain/galpi-sync';
 import type { GalpiMessage } from '../domain/types';
 import { ApiError, api } from './api';
@@ -12,18 +13,23 @@ import { authStorage } from './auth-storage';
 type Deps = {
   getAccessToken: () => Promise<string | null>;
   start: (token: string) => Promise<GalpiTurnResultDto>;
-  send: (token: string, input: { text: string }) => Promise<GalpiTurnResultDto>;
+  send: (token: string, input: { text: string; clientId: string }) => Promise<GalpiTurnResultDto>;
+  status: (token: string) => Promise<GalpiStatusDto>;
+  after: (token: string, after: string) => Promise<GalpiTurnResultDto>;
 };
 
 const live: Deps = {
   getAccessToken: authStorage.getAccessToken,
   start: token => api.galpiStart(token),
   send: (token, input) => api.galpiSend(token, input),
+  status: token => api.galpiStatus(token),
+  after: (token, after) => api.galpiAfter(token, after),
 };
 
 export function galpiFailure(error: unknown): GalpiFailure {
   if (!(error instanceof ApiError)) return 'failed';
   if (error.status === 401) return 'login';
+  if (error.code === ErrorCode.GALPI_DAILY_LIMIT) return 'limit';
   if (error.status === 429) return 'tooFast';
   switch (error.code) {
     case ErrorCode.IDENTITY_VERIFICATION_REQUIRED: return 'identity';
@@ -54,29 +60,50 @@ export async function galpiUsesServer(deps: Pick<Deps, 'getAccessToken'> = live)
   }
 }
 
-/** 첫 만남 — 처음이면 첫 인사가 생기고, 이미 만났으면 최근 대화를 돌려받는다(이어가기) */
+/** 첫 만남 — 처음이면 첫 인사가 생기고, 이미 만났으면 최근 대화를 돌려받는다(이어가기). 기다리는 답이 있으면 writing */
 export async function openGalpi(deps: Deps = live): Promise<GalpiServerResult> {
   try {
     const token = await deps.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };
-    return { kind: 'ok', messages: toApp(await deps.start(token)) };
+    const messages = toApp(await deps.start(token));
+    return { kind: 'ok', messages, writing: (await deps.status(token)).writing };
   } catch (error) {
     return { kind: 'failed', reason: galpiFailure(error) };
   }
 }
 
-/** 말하기 — 첫 인사 전이라고 하면(409) 첫 만남을 연 뒤 한 번만 다시 보낸다 */
-export async function sendToGalpiServer(text: string, deps: Deps = live): Promise<GalpiServerResult> {
+/**
+ * 말하기 — 내 말을 저장하고 갈피가 쓰는 중인지 돌려준다. clientId 는 보내는 중인 말의 id — 다시 보내기도 같은 값이라
+ * 응답만 끊겼던 말이 두 번 저장되지 않는다. 첫 인사 전이라고 하면(409) 첫 만남을 연 뒤 한 번만 다시 보낸다
+ */
+export async function sendToGalpiServer(text: string, clientId: string, deps: Deps = live): Promise<GalpiServerResult> {
   try {
     const token = await deps.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };
     try {
-      return { kind: 'ok', messages: toApp(await deps.send(token, { text })) };
+      const sent = await deps.send(token, { text, clientId });
+      return { kind: 'ok', messages: toApp(sent), writing: sent.status?.writing };
     } catch (error) {
       if (!(error instanceof ApiError && error.code === ErrorCode.GALPI_NOT_STARTED)) throw error;
       const opened = toApp(await deps.start(token));
-      return { kind: 'ok', messages: [...opened, ...toApp(await deps.send(token, { text }))] };
+      const sent = await deps.send(token, { text, clientId });
+      return { kind: 'ok', messages: [...opened, ...toApp(sent)], writing: sent.status?.writing };
     }
+  } catch (error) {
+    return { kind: 'failed', reason: galpiFailure(error) };
+  }
+}
+
+/**
+ * 갈피의 답 가져오기 — 상태를 먼저 보고 그다음 마지막으로 받은 말(after) 뒤를 읽는다.
+ * 서버는 답을 저장하면서 쓰는 중을 끄므로, 쓰는 중이 아니라고 본 뒤에 읽은 말에는 그 답이 들어 있다
+ */
+export async function pollGalpi(after: string, deps: Deps = live): Promise<GalpiServerResult> {
+  try {
+    const token = await deps.getAccessToken();
+    if (!token) return { kind: 'failed', reason: 'login' };
+    const { writing } = await deps.status(token);
+    return { kind: 'ok', messages: toApp(await deps.after(token, after)), writing };
   } catch (error) {
     return { kind: 'failed', reason: galpiFailure(error) };
   }

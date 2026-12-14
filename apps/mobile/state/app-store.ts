@@ -114,6 +114,8 @@ export interface AppStore extends AppState, ShopSlice {
   sendToGalpi: (text: string, opts?: { skipped?: boolean; offline?: boolean; retryId?: string }) => void;
   /** 서버 연결 — 첫 만남·다시 열기로 받은 대화를 놓는다 */
   showServerGalpi: (messages: AppState['galpiMessages']) => void;
+  /** 서버 연결 — 나중에 가져온 갈피의 답을 덧붙인다(같은 말은 한 번만) */
+  addServerGalpi: (messages: AppState['galpiMessages']) => void;
   /** 서버 연결 — 보낼 말을 '보내는 중'으로 놓고 그 id 를 준다. 다시 보내기면 같은 id */
   queueGalpiReply: (text: string, retryId?: string) => string;
   /** 서버 연결 — 보낸 결과로 '보내는 중'을 대화에 넣거나 실패로 바꾼다 */
@@ -495,6 +497,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     return match ? { meetings: useFeedbackCriterion(s.meetings, match.meeting, suggestionId) } : s;
   }),
   showServerGalpi: messages => set(s => ({ firstRunDone: true, galpiMessages: mergeServerMessages(s.galpiMessages, messages, true) })),
+  addServerGalpi: messages => set(s => messages.length ? { galpiMessages: mergeServerMessages(s.galpiMessages, messages, false) } : s),
   queueGalpiReply: (text, retryId) => {
     const id = retryId ?? ctx().newId();
     set(s => retryId
