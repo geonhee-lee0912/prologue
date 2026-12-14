@@ -212,9 +212,10 @@ describe('FakePrisma — 흉내 내지 않는 질의는 조용히 넘기지 않�
   });
 
   it.each([
-    ['galpiState.findMany', { take: 1 }],
     ['galpiState.findMany', { skip: 1 }],
-    ['galpiState.findMany', { orderBy: { createdAt: 'asc' } }],
+    ['galpiState.findMany', { cursor: { userId: 'u1' } }],
+    ['galpiSchedule.count', { take: 1 }],
+    ['galpiSchedule.findMany', { skip: 1 }],
     ['profileFact.findMany', { take: 1 }],
     ['profileFact.findMany', { orderBy: { createdAt: 'asc' } }],
     ['wikiClaim.findMany', { take: 1 }],
@@ -383,5 +384,56 @@ describe('FakePrisma — 흉내 내는 질의는 그대로 된다', () => {
     const db = new FakePrisma();
     await db.llmUsage.create({ data: { userId: null, purpose: 'reply', inputTokens: 10, outputTokens: 5 } });
     expect(db.llmUsages[0]).toMatchObject({ userId: null, purpose: 'reply', cachedInputTokens: 0 });
+  });
+});
+
+describe('FakePrisma — 갈피 대화 에이전트 (에이전트 설계 7.4·10.3)', () => {
+  it('같은 사용자의 같은 clientId 는 P2002 로 거절한다', async () => {
+    const db = new FakePrisma();
+    await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '안녕', clientId: 'c-1' } });
+    await expect(db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '안녕', clientId: 'c-1' } })).rejects.toMatchObject({
+      code: 'P2002',
+    });
+    await db.galpiMessage.create({ data: { userId: 'u2', sender: 'user', content: '안녕', clientId: 'c-1' } });
+    expect(db.galpiMessages).toHaveLength(2);
+  });
+
+  it('clientId 가 없으면 겹쳐도 거절하지 않는다', async () => {
+    const db = new FakePrisma();
+    await db.galpiMessage.create({ data: { userId: 'u1', sender: 'galpi', content: '하나' } });
+    await db.galpiMessage.create({ data: { userId: 'u1', sender: 'galpi', content: '둘' } });
+    expect(db.galpiMessages).toHaveLength(2);
+  });
+
+  it('출처 말을 지우면 일정도 지워진다', async () => {
+    const db = new FakePrisma();
+    const source = await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '다음 주에 면접 봐요' } });
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '면접', dueFrom: new Date('2026-12-21'), dueTo: new Date('2026-12-25'), sourceMessageId: source.id },
+    });
+    await db.galpiSchedule.create({ data: { userId: 'u1', what: '여행', dueFrom: new Date('2026-12-28'), dueTo: new Date('2026-12-28') } });
+    await db.galpiMessage.deleteMany({ where: { id: { in: [source.id] }, userId: 'u1' } });
+    expect(db.galpiSchedules.map((s) => s.what)).toEqual(['여행']);
+  });
+
+  it('일정은 조건·정렬·개수로 읽고 조건부로 고친다', async () => {
+    const db = new FakePrisma();
+    await db.galpiSchedule.create({ data: { userId: 'u1', what: '늦은', dueFrom: new Date('2026-12-10'), dueTo: new Date('2026-12-12') } });
+    await db.galpiSchedule.create({ data: { userId: 'u1', what: '이른', dueFrom: new Date('2026-12-01'), dueTo: new Date('2026-12-02') } });
+    const [first] = await db.galpiSchedule.findMany({ where: { userId: 'u1', askedAt: null }, orderBy: { dueTo: 'asc' }, take: 1 });
+    expect(first.what).toBe('이른');
+    expect(await db.galpiSchedule.count({ where: { userId: 'u1', askedAt: null } })).toBe(2);
+    const marked = await db.galpiSchedule.updateMany({ where: { id: first.id, askedAt: null }, data: { askedAt: new Date() } });
+    expect(marked.count).toBe(1);
+    expect(await db.galpiSchedule.count({ where: { userId: 'u1', askedAt: null } })).toBe(1);
+  });
+
+  it('galpiState.findMany 는 정렬과 개수를 받고, 새 상태 칸의 기본값을 채운다', async () => {
+    const db = new FakePrisma();
+    await db.galpiState.create({ data: { userId: 'u1', replyDueAt: new Date('2026-12-13T00:00:02Z') } });
+    await db.galpiState.create({ data: { userId: 'u2', replyDueAt: new Date('2026-12-13T00:00:01Z') } });
+    const rows = await db.galpiState.findMany({ where: { replyDueAt: { lte: new Date('2026-12-13T00:00:05Z') } }, orderBy: { replyDueAt: 'asc' }, take: 1 });
+    expect(rows.map((r) => r.userId)).toEqual(['u2']);
+    expect(rows[0]).toMatchObject({ shortAnswerStreak: 0, turnsSinceChoice: 99, threadOpener: null, dayFreeUsed: 0, replyChoiceAnswer: false });
   });
 });

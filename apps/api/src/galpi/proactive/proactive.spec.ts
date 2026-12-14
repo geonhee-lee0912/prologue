@@ -124,12 +124,13 @@ const promptInput = (over: Partial<ReplyPromptInput> = {}): ReplyPromptInput => 
   askableConditions: [],
   flags: { sensitiveJustNow: false, skipped: false },
   history: [{ sender: 'user', text: '내일 발표라 떨려요' }],
+  turn: null,
   ...over,
 });
 
 describe('먼저 말 걸기 프롬프트', () => {
   it('JSON 이라는 말이 들어 있다 — JSON 모드는 프롬프트에 그 말이 없으면 요청을 거절한다 (mock 은 알아채지 못한다)', () => {
-    const prompt = buildProactiveMessages(promptInput())
+    const prompt = buildProactiveMessages(promptInput(), { kind: 'light' })
       .map((m) => m.content)
       .join('\n');
     expect(prompt).toContain('JSON');
@@ -139,15 +140,24 @@ describe('먼저 말 걸기 프롬프트', () => {
 
   it('대화와 같은 앞부분을 그대로 쓰고 끝에 지시 하나만 붙인다 — 프롬프트 캐시가 걸린다', () => {
     const input = promptInput();
-    const proactive = buildProactiveMessages(input);
+    const proactive = buildProactiveMessages(input, { kind: 'light' });
     expect(proactive.slice(0, -1)).toEqual(buildReplyMessages(input));
-    expect(proactive[proactive.length - 1]).toEqual({ role: 'system', content: PROACTIVE_INSTRUCTION });
+    expect(proactive[proactive.length - 1]).toMatchObject({ role: 'system', content: expect.stringContaining(PROACTIVE_INSTRUCTION) });
   });
 
-  it('서고의 다음에 꺼낼 것 → 빈칸 순으로 소재를 고르고, 죄책감 문구·버튼을 막는다', () => {
+  it('이번 소재 하나를 지시에 붙인다 — 일정이면 그 일을 한 번만 묻는다', () => {
+    const last = (topic: Parameters<typeof buildProactiveMessages>[1]) => String(buildProactiveMessages(promptInput(), topic).at(-1)?.content);
+    expect(last({ kind: 'practical' })).toContain('[이번 소재]');
+    expect(last({ kind: 'practical' })).toContain('[아직 모르는 실용 정보]');
+    expect(last({ kind: 'schedule', scheduleId: 's1', what: '면접' })).toContain('"면접"');
+    expect(last({ kind: 'thin_page' })).toContain('[빈칸]');
+    expect(last({ kind: 'thin_page' })).toContain('다음에 꺼낼 것');
+    expect(last({ kind: 'light' })).toContain('[갈피의 취향]');
+  });
+
+  it('죄책감 문구·버튼을 막는다', () => {
     expect(PROACTIVE_INSTRUCTION).toContain('[먼저 말 걸기]');
-    expect(PROACTIVE_INSTRUCTION).toContain('다음에 꺼낼 것');
-    expect(PROACTIVE_INSTRUCTION).toContain('[빈칸]');
+    expect(PROACTIVE_INSTRUCTION).toContain('[이번 소재]');
     expect(PROACTIVE_INSTRUCTION).toContain('quickReply 는 null');
     expect(PROACTIVE_INSTRUCTION).toContain('재촉하지 않는다');
   });

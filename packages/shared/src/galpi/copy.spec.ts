@@ -29,6 +29,19 @@ describe('갈피 고정 대사', () => {
     expect(GALPI_COPY.crisis.selfHarm.match(EMOJI)).toBeNull();
   });
 
+  it('바쁜 이유는 소개 이야기나 사용자 탓을 담지 않는다 (에이전트 설계 7.3)', () => {
+    expect(GALPI_COPY.busyReasons.length).toBeGreaterThan(2);
+    for (const line of GALPI_COPY.busyReasons) {
+      expect(line).not.toContain('소개');
+      expect(line).not.toContain('말을 많이');
+    }
+  });
+
+  it('횟수가 다 찼을 때는 바쁜 척하지 않고 담백하게 말한다 (에이전트 설계 9장)', () => {
+    expect(GALPI_COPY.dailyLimitClose).toBe('오늘 나눌 수 있는 이야기는 여기까지예요. 내일 이어서 해요.');
+    expect(GALPI_COPY.choiceOwn).toBe('직접 말할래요');
+  });
+
   it('인터뷰라는 말을 쓰지 않는다 (스펙 5.1)', () => {
     for (const line of allLines()) expect(line).not.toContain('인터뷰');
   });

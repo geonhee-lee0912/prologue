@@ -34,7 +34,8 @@ function weekStart(now: Date): number {
 
 /**
  * 오늘 더 받을 수 있는 편지 수 — 하루 상한과 주 상한 중 작은 쪽 (컨셉 v2 3.2). 편지 한 통은 후보 수와 관계없이 한 통이다.
- * 무시를 반복했으면 주 상한이 줄어든다 (4.3)
+ * 무시를 반복했으면 구독은 주 상한이 줄고(4.3), 무료는 직전 14일 안에 받은 편지가 있으면 받지 않는다 —
+ * 무료 주 상한이 1통이라 깎으면 소개 배제가 된다 (2026-12-13 갈피 대화 에이전트 설계 2장)
  */
 export function remainingIntroductions(letters: Letter[], now: Date, member: boolean, rooms: Connection[] = []): number {
   const today = localDateKey(now);
@@ -42,6 +43,11 @@ export function remainingIntroductions(letters: Letter[], now: Date, member: boo
   const sentToday = letters.filter(letter => localDateKey(new Date(letter.sentAt)) === today).length;
   const sentThisWeek = letters.filter(letter => Date.parse(letter.sentAt) >= fromWeek).length;
   const { dailyCap, weeklyCapByPlan } = POLICY.introduction;
-  const weeklyCap = weeklyCapByPlan[member ? 'member' : 'free'] - (ignoreCapCut(rooms, now)?.cut ?? 0);
+  const cut = ignoreCapCut(rooms, now);
+  if (cut && !member) {
+    const since = +now - POLICY.conduct.freeIgnoreIntervalDays * 86_400_000;
+    if (letters.some(letter => Date.parse(letter.sentAt) > since)) return 0;
+  }
+  const weeklyCap = weeklyCapByPlan[member ? 'member' : 'free'] - (cut && member ? cut.cut : 0);
   return Math.max(0, Math.min(dailyCap - sentToday, weeklyCap - sentThisWeek));
 }

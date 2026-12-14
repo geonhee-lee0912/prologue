@@ -15,11 +15,25 @@ async function invalid<T extends object>(cls: new () => T, plain: object): Promi
 
 describe('갈피 DTO', () => {
   it('보내는 말은 1000자까지, "다른 얘기 할래요"는 빈 문자열과 skipped 로 온다', async () => {
-    expect(await invalid(SendGalpiMessageDto, { text: '안녕' })).toEqual([]);
-    expect(await invalid(SendGalpiMessageDto, { text: '', skipped: true })).toEqual([]);
-    expect(await invalid(SendGalpiMessageDto, { text: 'a'.repeat(1001) })).toEqual(['text']);
-    expect(await invalid(SendGalpiMessageDto, { skipped: true })).toEqual(['text']);
-    expect(await invalid(SendGalpiMessageDto, { text: '안녕', expression: 'proud' })).toEqual(['expression']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '안녕' })).toEqual([]);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '', skipped: true })).toEqual([]);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: 'a'.repeat(1001) })).toEqual(['text']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', skipped: true })).toEqual(['text']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '안녕', expression: 'proud' })).toEqual(['expression']);
+  });
+
+  it('clientId 가 없거나 64자를 넘거나 허용 밖 글자면 거절한다', async () => {
+    expect(await invalid(SendGalpiMessageDto, { text: '안녕' })).toEqual(['clientId']);
+    expect(await invalid(SendGalpiMessageDto, { text: '안녕', clientId: 'a'.repeat(64) })).toEqual([]);
+    expect(await invalid(SendGalpiMessageDto, { text: '안녕', clientId: 'a'.repeat(65) })).toEqual(['clientId']);
+    expect(await invalid(SendGalpiMessageDto, { text: '안녕', clientId: 'a b' })).toEqual(['clientId']);
+    expect(await invalid(SendGalpiMessageDto, { text: '안녕', clientId: '' })).toEqual(['clientId']);
+    expect(await invalid(SendGalpiMessageDto, { text: '안녕', clientId: 'Ab_9-x' })).toEqual([]);
+  });
+
+  it('기록 조회의 after 는 메시지 id 문자열이다', async () => {
+    expect(await invalid(GalpiHistoryQueryDto, { after: 'm1' })).toEqual([]);
+    expect(await invalid(GalpiHistoryQueryDto, { after: 'a'.repeat(65) })).toEqual(['after']);
   });
 
   it('기록 조회의 limit 은 1~100 숫자다 (쿼리 문자열을 숫자로 바꾼다)', async () => {
@@ -41,17 +55,17 @@ describe('갈피 DTO', () => {
 
 describe('갈피 DTO — 경계와 거절', () => {
   it('보내는 말은 1000자 딱 맞으면 통과하고, 글자(코드 포인트) 수로 센다 — 서비스가 자르는 기준과 같다', async () => {
-    expect(await invalid(SendGalpiMessageDto, { text: 'a'.repeat(1000) })).toEqual([]);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: 'a'.repeat(1000) })).toEqual([]);
     // 이모지는 UTF-16 으로 두 칸이지만 한 글자다 (서비스의 truncateCodePoints 와 같은 센 법)
-    expect(await invalid(SendGalpiMessageDto, { text: '😀'.repeat(1000) })).toEqual([]);
-    expect(await invalid(SendGalpiMessageDto, { text: '😀'.repeat(1001) })).toEqual(['text']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '😀'.repeat(1000) })).toEqual([]);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '😀'.repeat(1001) })).toEqual(['text']);
   });
 
   it('보내는 말은 문자열이고 skipped 는 불리언이다', async () => {
-    expect(await invalid(SendGalpiMessageDto, { text: 5 })).toEqual(['text']);
-    expect(await invalid(SendGalpiMessageDto, { text: ['안녕'] })).toEqual(['text']);
-    expect(await invalid(SendGalpiMessageDto, { text: '안녕', skipped: 'yes' })).toEqual(['skipped']);
-    expect(await invalid(SendGalpiMessageDto, { text: '안녕', skipped: false })).toEqual([]);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: 5 })).toEqual(['text']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: ['안녕'] })).toEqual(['text']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '안녕', skipped: 'yes' })).toEqual(['skipped']);
+    expect(await invalid(SendGalpiMessageDto, { clientId: 'm1', text: '안녕', skipped: false })).toEqual([]);
   });
 
   it('기록 조회의 limit 은 정수 1~100 이다', async () => {

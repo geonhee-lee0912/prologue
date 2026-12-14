@@ -10,6 +10,7 @@ const base = (over: Partial<CasualOfferInput> = {}): CasualOfferInput => ({
   sensitiveJustNow: false,
   crisis: false,
   skipped: false,
+  replyAsked: false,
   now: NOW,
   ...over,
 });
@@ -42,5 +43,9 @@ describe('말 놓기를 꺼낼 때 (스펙 5.2)', () => {
     expect(shouldOfferCasual(base({ userUsedCasual: true, sensitiveJustNow: true }))).toBe(false);
     expect(shouldOfferCasual(base({ userUsedCasual: true, crisis: true }))).toBe(false);
     expect(shouldOfferCasual(base({ userUsedCasual: true, skipped: true }))).toBe(false);
+  });
+
+  it('이번 답이 이미 질문을 했으면 꺼내지 않는다 — 한 턴에 질문은 하나', () => {
+    expect(shouldOfferCasual(base({ userUsedCasual: true, replyAsked: true }))).toBe(false);
   });
 });

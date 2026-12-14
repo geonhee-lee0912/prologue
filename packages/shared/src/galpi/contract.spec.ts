@@ -51,6 +51,20 @@ describe('버튼', () => {
     expect(quickReplyOptions({ type: 'practical', fact: 'children_intent' })).toHaveLength(3);
   });
 
+  it('선택지는 고를 것 뒤에 늘 "직접 말할래요"를 붙인다', () => {
+    const options = quickReplyOptions({ type: 'choice', options: [{ key: 'c1', label: '누워 있기' }, { key: 'c2', label: '나가기' }] });
+    expect(options.map((o) => o.key)).toEqual(['c1', 'c2', 'own']);
+    expect(options.at(-1)?.label).toBe('직접 말할래요');
+  });
+
+  it('고를 것이 없는 선택지 버튼은 "직접 말할래요"만 남는다', () => {
+    expect(quickReplyOptions({ type: 'choice' }).map((o) => o.key)).toEqual(['own']);
+  });
+
+  it('구독 이야기 버튼은 나중에·한동안 묻지 마 두 개다', () => {
+    expect(quickReplyOptions({ type: 'membership_pitch' }).map((o) => o.key)).toEqual(['later', 'mute']);
+  });
+
   it('칸이 없거나 맞지 않는 실용 정보 버튼은 선택지가 없다', () => {
     expect(quickReplyOptions({ type: 'practical' })).toEqual([]);
     expect(quickReplyOptions({ type: 'practical', fact: 'company' })).toEqual([]);

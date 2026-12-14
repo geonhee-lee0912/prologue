@@ -5,6 +5,7 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import { GalpiAccessService } from '../access.service';
 import { FakePrisma, type FakeUserInput } from '../testing/fake-prisma';
 import { WikiService } from '../wiki/wiki.service';
+import { GalpiNotifier } from '../notifier';
 import { ProactiveService } from './proactive.service';
 
 /** 한국 시간 2026-10-(day) h시 */
@@ -58,10 +59,26 @@ async function setup(opts: { user?: Partial<FakeUserInput>; responses?: string[]
   const push = new RecordingPush();
   const make = (provider: LlmProvider = llm, wiki?: Pick<WikiService, 'snapshot'>) => {
     const prisma = db as unknown as PrismaService;
-    return new ProactiveService(prisma, provider, push, new GalpiAccessService(prisma), (wiki as WikiService | undefined) ?? new WikiService(prisma));
+    return new ProactiveService(prisma, provider, new GalpiNotifier(prisma, push), new GalpiAccessService(prisma), (wiki as WikiService | undefined) ?? new WikiService(prisma));
   };
   return { db, llm, push, make };
 }
+
+describe('저장 순서 (PR 14 Codex 7차 P2)', () => {
+  it('답을 쓰는 사이 사용자가 말을 보내도 갈피 말은 그 뒤에 놓여, 그 말 뒤를 조회하면 받는다', async () => {
+    const { db, make } = await setup();
+    const slow: LlmProvider = {
+      complete: async () => {
+        await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '나 왔어', createdAt: new Date(NOW.getTime() + 5_000) } });
+        return { content: reply('발표는 잘 끝났어요?'), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      },
+    };
+    expect(await make(slow).runOnce(NOW)).toBe(1);
+    const user = db.galpiMessages.find((m) => m.content === '나 왔어');
+    const sent = db.galpiMessages.find((m) => m.proactive);
+    expect(sent!.createdAt.getTime()).toBeGreaterThan(user!.createdAt.getTime());
+  });
+});
 
 describe('먼저 말 걸기 실행', () => {
   it('주로 대화하던 시각에 한 번 걸고, 잠금화면에는 갈피의 말만 보인다', async () => {
@@ -88,6 +105,47 @@ describe('먼저 말 걸기 실행', () => {
     expect(prompt).toContain('저는 [이름]이고');
     expect(prompt).not.toContain('저는 지은이고');
     expect(prompt).not.toContain('지은');
+  });
+
+  it('먼저 말 걸면 갈피가 연 대화로 둔다', async () => {
+    const { db, make } = await setup();
+    await make().runOnce(NOW);
+    expect(db.galpiStates[0]).toMatchObject({ threadOpener: 'galpi', threadAt: NOW });
+  });
+
+  it('먼저 말 걸면 그 일정을 물은 것으로 적고 갈피가 연 대화로 둔다', async () => {
+    const { db, llm, make } = await setup();
+    // 실용 정보는 다 알고 있다 — 다음 소재는 날짜가 지난 일정이다
+    for (const key of ['smoking', 'marriage_intent', 'children_intent']) {
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key } }, create: { userId: 'u1', key, value: 'no' }, update: {} });
+    }
+    const source = db.galpiMessages.find((m) => m.sender === 'user');
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '면접', dueFrom: new Date('2026-10-09T00:00:00Z'), dueTo: new Date('2026-10-09T00:00:00Z'), sourceMessageId: source?.id },
+    });
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '여행', dueFrom: new Date('2026-10-20T00:00:00Z'), dueTo: new Date('2026-10-21T00:00:00Z'), sourceMessageId: source?.id },
+    });
+    expect(await make().runOnce(NOW)).toBe(1);
+    expect(String(llm.calls[0].messages.at(-1)?.content)).toContain('"면접"');
+    expect(db.galpiSchedules.find((s) => s.what === '면접')?.askedAt).toEqual(NOW);
+    expect(db.galpiSchedules.find((s) => s.what === '여행')?.askedAt).toBeNull();
+    expect(db.galpiStates[0]).toMatchObject({ threadOpener: 'galpi', threadAt: NOW });
+  });
+
+  it('일정을 물은 말에 답이 없어도 다시 묻지 않는다', async () => {
+    const { db, llm, make } = await setup({ responses: [reply('{name}, 면접 어땠어요?'), reply('요즘 어때요?')] });
+    for (const key of ['smoking', 'marriage_intent', 'children_intent']) {
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key } }, create: { userId: 'u1', key, value: 'no' }, update: {} });
+    }
+    const source = db.galpiMessages.find((m) => m.sender === 'user');
+    await db.galpiSchedule.create({
+      data: { userId: 'u1', what: '면접', dueFrom: new Date('2026-10-09T00:00:00Z'), dueTo: new Date('2026-10-09T00:00:00Z'), sourceMessageId: source?.id },
+    });
+    const service = make();
+    expect(await service.runOnce(NOW)).toBe(1);
+    expect(await service.runOnce(kst(20, 0, 13))).toBe(1);
+    expect(String(llm.calls[1].messages.at(-1)?.content)).not.toContain('"면접"');
   });
 
   it('같은 날 다시 돌려도 걸지 않는다', async () => {

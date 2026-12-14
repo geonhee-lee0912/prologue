@@ -22,6 +22,17 @@ async function firstReport(db: FakePrisma, reports: ReportService): Promise<void
   await reports.saveFirst(asTx(db), 'u1', await reports.writeFirstLetter('u1'), NOW);
 }
 
+describe('첫 리포트 알림의 저장 순서 (PR 14 Codex 7차 P2)', () => {
+  it('편지를 쓰는 사이 더 늦은 말이 저장됐으면 알림은 그 뒤에 놓인다', async () => {
+    const { db, reports } = await setup([]);
+    const later = await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '오늘 비 와요', createdAt: new Date(NOW.getTime() + 5_000) } });
+    await reports.saveFirst(asTx(db), 'u1', '{name}, 들려준 이야기를 천천히 읽었어요.', NOW);
+    const alerts = db.galpiMessages.filter((m) => m.sender === 'galpi');
+    expect(alerts).toHaveLength(2);
+    for (const alert of alerts) expect(alert.createdAt.getTime()).toBeGreaterThan(later.createdAt.getTime());
+  });
+});
+
 describe('첫 리포트 (스펙 6장)', () => {
   it('보이는 장만 읽고 편지를 쓴다 — 쓰는 동안 DB 에는 아무것도 적지 않는다', async () => {
     const { db, llm, reports } = await setup(['{name}, 들려준 이야기를 천천히 읽었어요.']);

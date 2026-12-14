@@ -6,6 +6,8 @@ import {
   isConditionFact,
   isPracticalFact,
   MASKED_TEXT_DISPLAY,
+  POLICY,
+  type QuickReplyOption,
   type QuickReplySpec,
   quickReplyOptions,
   renderName,
@@ -29,11 +31,30 @@ export function stripUnstorableChars(text: string): string {
   return text.replace(UNSTORABLE_CHARS, '');
 }
 
-/** 저장된 버튼 { type, fact? } 를 읽는다. 모양이 틀리면 null */
+const CHOICE_KEY = /^c[1-4]$/;
+
+/** 저장된 선택지 — c1..c4 와 빈 글이 아닌 이름이 2~4개일 때만 */
+function readChoiceOptions(value: unknown): QuickReplyOption[] | null {
+  if (!Array.isArray(value)) return null;
+  const { min, max } = POLICY.galpi.agent.choice;
+  if (value.length < min || value.length > max) return null;
+  const options = value.map((item) => {
+    if (!item || typeof item !== 'object') return null;
+    const { key, label } = item as Record<string, unknown>;
+    return typeof key === 'string' && CHOICE_KEY.test(key) && typeof label === 'string' && label.length > 0 ? { key, label } : null;
+  });
+  return options.every((o) => o !== null) ? (options as QuickReplyOption[]) : null;
+}
+
+/** 저장된 버튼 { type, fact?, options? } 를 읽는다. 모양이 틀리면 null */
 export function readQuickReply(value: unknown): QuickReplySpec | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { type, fact } = value as Record<string, unknown>;
-  if (type === 'speech_level') return { type };
+  const { type, fact, options } = value as Record<string, unknown>;
+  if (type === 'speech_level' || type === 'membership_pitch') return { type };
+  if (type === 'choice') {
+    const read = readChoiceOptions(options);
+    return read ? { type, options: read } : null;
+  }
   if (typeof fact !== 'string') return null;
   if (type === 'condition_permission' && isConditionFact(fact)) return { type, fact };
   if (type === 'practical' && isPracticalFact(fact)) return { type, fact };
@@ -98,6 +119,7 @@ export interface GalpiLine {
 }
 
 function toJson(spec: QuickReplySpec): Prisma.InputJsonObject {
+  if (spec.type === 'choice') return { type: spec.type, options: (spec.options ?? []).map((o) => ({ key: o.key, label: o.label })) };
   return spec.fact ? { type: spec.type, fact: spec.fact } : { type: spec.type };
 }
 
@@ -116,4 +138,23 @@ export function saveGalpiLine(prisma: Pick<PrismaService, 'galpiMessage'>, userI
       createdAt: at,
     },
   });
+}
+
+/**
+ * 저장 순서에 맞는 시각 — 이미 저장된 어떤 말보다 뒤(want 와 마지막 말 +1ms 중 늦은 쪽).
+ * 앱은 마지막으로 받은 말 뒤(after)를 조회하므로, LLM 을 기다리는 사이 다른 말이 먼저 저장됐으면 그 뒤에 놓아야 받는다 (PR 14 Codex 7차).
+ * 겹친 저장과 섞이지 않게 상태 행을 잠근 뒤(같은 트랜잭션에서 galpiState 를 먼저 갱신한 뒤) 부른다
+ */
+export async function orderedAt(prisma: Pick<PrismaService, 'galpiMessage'>, userId: string, want: Date): Promise<Date> {
+  const newest = await prisma.galpiMessage.findFirst({ where: { userId }, orderBy: { createdAt: 'desc' } });
+  return new Date(Math.max(want.getTime(), (newest?.createdAt.getTime() ?? 0) + 1));
+}
+
+/**
+ * 사용자가 마지막으로 말한 시각을 앞으로만 옮긴다 — 겹친 요청 중 먼저 시작한 쪽이 늦게 끝나도 되돌리지 않는다.
+ * 답 묶음의 끝(batchUntil)과 해제 조건이 이 값이라, 뒤로 가면 더 나중 말이 답에서 빠진다
+ */
+export async function advanceLastUserMessageAt(prisma: Pick<PrismaService, 'galpiState'>, userId: string, at: Date): Promise<void> {
+  const moved = await prisma.galpiState.updateMany({ where: { userId, lastUserMessageAt: { lt: at } }, data: { lastUserMessageAt: at } });
+  if (moved.count === 0) await prisma.galpiState.updateMany({ where: { userId, lastUserMessageAt: null }, data: { lastUserMessageAt: at } });
 }
