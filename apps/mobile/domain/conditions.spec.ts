@@ -35,8 +35,8 @@ describe('조건 인증 (컨셉 v2 5.6·6장)', () => {
   });
 
   it('확인 중에는 다시 시작하지 않는다', () => {
-    const started = startCheck({}, member, 'education', now)!;
-    expect(checkStart(started.conditions, member, 'education', now)).toBe('busy');
+    const started = startCheck({}, member, 'income', now)!;
+    expect(checkStart(started.conditions, member, 'income', now)).toBe('busy');
   });
 
   it('조건 인증 실비를 결제하면 쓸 수 있는 1건이 생기고 멤버십은 생기지 않는다', () => {
@@ -53,25 +53,25 @@ describe('조건 인증 (컨셉 v2 5.6·6장)', () => {
 });
 
 describe('필터와 공개 (컨셉 v2 6장)', () => {
-  const verified = finishCheck(startCheck({}, member, 'education', now)!.conditions, 'education', 2, now)!;
+  const verified = finishCheck(startCheck({}, member, 'income', now)!.conditions, 'income', 2, now)!;
 
   it('확인이 끝나면 단계와 때가 남는다', () => {
-    expect(verified.education).toEqual({ verified: { level: 2, at: now.toISOString() } });
-    expect(finishCheck(verified, 'education', 9, now)).toBeNull();
+    expect(verified.income).toEqual({ verified: { level: 2, at: now.toISOString() } });
+    expect(finishCheck(verified, 'income', 9, now)).toBeNull();
   });
 
   it('필터는 인증한 조건에만, 고를 수 있는 단계로만 건다 — 내 값보다 높아도 된다', () => {
-    expect(setFilter({}, 'education', 1)).toBeNull();
-    expect(setFilter(verified, 'education', 0)).toBeNull();
-    expect(setFilter(verified, 'education', 3)?.education?.filter).toBe(3);
-    const cleared = setFilter(setFilter(verified, 'education', 3)!, 'education', null)!;
-    expect(cleared.education).not.toHaveProperty('filter');
+    expect(setFilter({}, 'income', 1)).toBeNull();
+    expect(setFilter(verified, 'income', 0)).toBeNull();
+    expect(setFilter(verified, 'income', 3)?.income?.filter).toBe(3);
+    const cleared = setFilter(setFilter(verified, 'income', 3)!, 'income', null)!;
+    expect(cleared.income).not.toHaveProperty('filter');
   });
 
   it('공개는 인증한 조건만 따로 고르고, 고른 것만 편지에 담긴다', () => {
-    expect(setVisible({}, 'income', true)).toBeNull();
-    const shown: MyConditions = setVisible(verified, 'education', true)!;
+    expect(setVisible({}, 'employment', true)).toBeNull();
+    const shown: MyConditions = setVisible(verified, 'income', true)!;
     expect(myVerifiedLines(verified)).toEqual([]);
-    expect(myVerifiedLines(shown)).toEqual(['학력 · 대학교 졸업 (2026년 12월 인증)']);
+    expect(myVerifiedLines(shown)).toEqual(['연 소득 · 5천만 원 이상 (2026년 12월 인증)']);
   });
 });

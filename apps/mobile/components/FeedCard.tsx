@@ -44,7 +44,7 @@ export function FeedCard({ item }: { item: FeedItem }) {
       );
     case 'profileChanged':
       return (
-        <Card onPress={() => router.push('/galpi/profile')}>
+        <Card onPress={() => router.push('/galpi/room')}>
           <Text style={kicker}>갈피가 프로필을 바꿨어요</Text>
           <Text style={body}>{item.text}</Text>
         </Card>

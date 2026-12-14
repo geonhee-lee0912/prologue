@@ -22,6 +22,20 @@ const activityPrompts: Record<string, [string, string]> = {
 };
 const detailKeys = (Object.keys(detailLabels) as DetailKey[]).filter(key => !educationKeys.some(education => education === key));
 
+/** 저장 버튼이 왜 꺼져 있는지 — 남은 항목 수와 앞의 몇 개 이름 */
+function remainingNote(issues: string[]) {
+  const names = issues.slice(0, 2).join(', ') + (issues.length > 2 ? ' 등' : '');
+  return `${issues.length}개 항목을 더 확인해 주세요\n${names}`;
+}
+
+/** 기본 정보 안의 작은 묶음 — 구분선 위아래 24 (docs/agent/typography.md) */
+function SubSection({ title }: { title: string }) {
+  return <View style={s.subSection}>
+    <View style={s.divider} />
+    <Text accessibilityRole="header" style={s.subTitle}>{title}</Text>
+  </View>;
+}
+
 function toggle(list: string[], item: string) {
   return list.includes(item) ? list.filter(value => value !== item) : [...list, item];
 }
@@ -36,6 +50,7 @@ export default function WriteProfileScreen() {
   const saveExistingReligion = useAppStore(s => s.saveReligionChoice);
   const save = useAppStore(s => s.saveSignupProfile);
   const age = useAppStore(s => s.me.age);
+  const gender = useAppStore(s => s.me.gender);
   const [p, setProfile] = useState<SignupProfile>(() => editableProfile(saved));
   const [previewOpen, setPreviewOpen] = useState(false);
   const [activityDrafts, setActivityDrafts] = useState<Record<string, string>>({});
@@ -71,10 +86,12 @@ export default function WriteProfileScreen() {
   }
   return <Screen edges={['top', 'bottom']}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup')} />
+      <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup&step=consent')}
+        right={p.photos[0] ? <Pressable accessibilityRole="button" accessibilityLabel="상대에게 보이는 모습 미리보기"
+          onPress={() => setPreviewOpen(true)} style={s.headerAction}><Text style={s.headerActionText}>미리보기</Text></Pressable> : undefined} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
-        <IntroductionPaper photoTitle="내 사진" age={age} photo={<ProfilePhotos photos={p.photos}
-          onChange={photos => update({ photos })} onPreview={() => setPreviewOpen(true)} />}>
+        <IntroductionPaper photoTitle="내 사진" age={age} gender={gender} photo={<ProfilePhotos photos={p.photos}
+          onChange={photos => update({ photos })} />}>
           {!isSignup && <View style={s.introSection}>
             <Field title="소개용 이름">
               <Input accessibilityLabel="소개용 이름" placeholder="첫 편지에 쓸 이름" maxLength={20}
@@ -82,7 +99,10 @@ export default function WriteProfileScreen() {
             </Field>
           </View>}
           <View style={s.introSection}>
-            <Text accessibilityRole="header" style={s.sectionTitle}>내 소개</Text>
+            <View style={s.titleRow}>
+              <Text accessibilityRole="header" style={s.sectionTitle}>내 소개</Text>
+              <Text style={s.optional}>선택</Text>
+            </View>
             <View style={s.introBox}>
               <Input accessibilityLabel="내 소개" multiline textAlignVertical="top" style={s.introInput} maxLength={introductionLimit}
                 placeholder="소개 편지에 담고 싶은 이야기를 적어 주세요"
@@ -110,10 +130,12 @@ export default function WriteProfileScreen() {
             </Field>
             <AreaSelect inline label="주 생활권" value={p.area} onSelect={area => update({ area })} />
             <MbtiField value={p.mbti} onChange={mbti => update({ mbti })} />
+            <SubSection title="연애와 생활" />
             <ChoiceField columns={1} title="연애를 시작할 때, 어떤 흐름이 편하세요?" options={relationshipPaceOptions} value={p.relationshipPace}
               onChange={relationshipPace => update({ relationshipPace })} />
             <ChoiceField title="흡연 여부" options={smokingOptions} value={p.smoking} onChange={smoking => update({ smoking })} />
             <ChoiceField columns={1} title="평소 술은 어느 정도 마시나요?" options={drinkingChoices(p.drinking)} value={p.drinking} onChange={drinking => update({ drinking })} />
+            <SubSection title="그 밖의 정보" />
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
               {!!p.marriage && (p.marriage !== '미혼' || !!p.children) && (
@@ -131,14 +153,16 @@ export default function WriteProfileScreen() {
             </Field>
             <Field title="학력">
               <Choices columns={2} options={educationLevels} selected={level?.value ?? ''} onSelect={value =>
-                update({ details: { ...p.details, educationLevel: { value, visible: true } } })} />
+                update({ details: { ...p.details, educationLevel: { value, visible: level?.visible ?? false } } })} />
+              {!!level?.value && <Check label="학력 구분 편지에 공개" value={level.visible}
+                onChange={visible => update({ details: { ...p.details, educationLevel: { value: level.value, visible } } })} />}
               {hasEducation && educationKeys.filter(key => {
                 if (key === 'educationLevel') return false;
                 if (level?.value === '고등학교 이하' && (key === 'degree' || key === 'major')) return !!p.details[key]?.value;
                 return true;
               }).map(sharedDetail)}
             </Field>
-            <ReligionField value={religion} onSave={isSignup ? setSignupReligion : saveExistingReligion} />
+            <ReligionField title="종교 (선택)" value={religion} onSave={isSignup ? setSignupReligion : saveExistingReligion} />
           </View>
         </IntroductionPaper>
         {!isSignup && <>
@@ -189,6 +213,7 @@ export default function WriteProfileScreen() {
           </Field>
         </Group>
         </>}
+        {issues.length > 0 && <Text style={s.remaining} accessibilityLiveRegion="polite">{remainingNote(issues)}</Text>}
         <View style={s.footer}><Button label={isSignup ? "저장하고 홈으로" : "수정한 내용 저장"} disabled={issues.length > 0} onPress={finish} /></View>
         {isSignup && <Text style={s.footerNote}>취향과 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
       </ScrollView>
@@ -198,6 +223,8 @@ export default function WriteProfileScreen() {
 }
 
 const s = StyleSheet.create({
+  headerAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACE.s },
+  headerActionText: { ...TYPE.action, color: c.ink },
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
@@ -214,4 +241,10 @@ const s = StyleSheet.create({
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
   footerNote: { ...TYPE.supporting, color: c.sub, textAlign: 'center', marginTop: SPACE.s },
+  titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.s },
+  optional: { ...TYPE.supporting, color: c.sub },
+  subSection: { gap: SPACE.xl, marginTop: SPACE.s },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line },
+  subTitle: { ...TYPE.heading, color: c.ink },
+  remaining: { ...TYPE.supporting, color: c.sub, textAlign: 'center', marginTop: SPACE.xl },
 });

@@ -52,7 +52,8 @@ export function IntroductionRequestRow() {
         <Text style={[TYPE.action, { color: t.ink }]}>{label}</Text>
         <Ionicons name="chevron-forward" size={14} color={t.sub} />
       </View> : <Text accessibilityLiveRegion="polite" style={[TYPE.action, { color: t.ink }]}>{label}</Text>}
-      {!paused && count > 0 && <Text style={[TYPE.caption, { color: t.sub }]}>오늘 최대 {count}명 더</Text>}
+      {/* 남은 개수는 보이지 않는다 — 배급처럼 읽힌다 (하드룰 3, 운영자 화면 검토 2026-12-10) */}
+      {!paused && request && <Text style={[TYPE.caption, { color: t.sub }]}>좋은 분이 보이면 알려 드릴게요</Text>}
       {!paused && capCut && <Text style={[TYPE.caption, { color: t.sub }]}>첫 메시지에 답하지 못한 연결이 90일 안에 두 번 있어서 {untilLabel(new Date(capCut.until))} 주 편지가 한 통 줄었어요.</Text>}
     </View>
     {control && <Pressable accessibilityRole="button" onPress={action} style={styles.control}>

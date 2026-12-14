@@ -23,6 +23,14 @@ describe('결제 전 환불 안내 (컨셉 v2 5.7)', () => {
     }
   });
 
+  it('두 스토어 모두 환불 창구를 알린다', () => {
+    for (const product of ['ticket', 'membership1', 'membership3', 'conditionCheck'] as const) {
+      const lines = refundNotice(product).join(' ');
+      expect(lines).toContain('App Store');
+      expect(lines).toContain('Google Play');
+    }
+  });
+
   it('결혼중개를 떠올리게 하는 말과 금지 표현을 쓰지 않는다', () => {
     const all = (['ticket', 'membership1', 'membership3'] as const).flatMap(refundNotice).join(' ');
     for (const word of ['가입비', '성혼', '회차', '보장', '100%', '완벽']) expect(all).not.toContain(word);

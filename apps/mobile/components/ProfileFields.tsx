@@ -117,7 +117,7 @@ export function MbtiField({ value, onChange }: { value: string; onChange: (v: st
   </Field>;
 }
 
-export function ReligionField({ value, onSave }: { value: string | null; onSave: (value: string | null) => void }) {
+export function ReligionField({ value, onSave, title = '종교' }: { value: string | null; onSave: (value: string | null) => void; title?: string }) {
   const none = '등록 안 함';
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
@@ -125,7 +125,7 @@ export function ReligionField({ value, onSave }: { value: string | null; onSave:
     setOpen(false);
     setDraft(null);
   }
-  return <Field title="종교">
+  return <Field title={title}>
     <SelectButton label="종교" text={value ?? none} open={open} onPress={() => { setDraft(value); setOpen(true); }} />
     <Modal visible={open} transparent animationType="fade" onRequestClose={close}>
       <View style={s.overlay}>
