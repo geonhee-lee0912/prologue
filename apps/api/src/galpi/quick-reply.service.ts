@@ -93,9 +93,13 @@ export class QuickReplyService {
 
   /** 구독 이야기 — 나중에(7일)·한동안 묻지 마(30일) 동안 다시 꺼내지 않는다. 화면은 앱의 구독 카드가 맡는다 (12장) */
   private async answerPitch(userId: string, messageId: string, key: string, now: Date): Promise<GalpiTurnResultDto> {
-    await this.claim(userId, messageId, key);
     const days = key === 'mute' ? POLICY.membership.pitchRestDays.mute : POLICY.membership.pitchRestDays.later;
-    await this.prisma.galpiState.update({ where: { userId }, data: { pitchRestUntil: new Date(now.getTime() + days * DAY_MS) } });
+    // 차지와 쉬는 기간은 한 트랜잭션 — 쉬는 기간 저장이 실패하면 차지도 되돌아가 다시 누를 수 있다 (PR 14 Codex 8차)
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.galpiMessage.updateMany({ where: { id: messageId, userId, answeredKey: null }, data: { answeredKey: key } });
+      if (claimed.count === 0) throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', HttpStatus.CONFLICT);
+      await tx.galpiState.update({ where: { userId }, data: { pitchRestUntil: new Date(now.getTime() + days * DAY_MS) } });
+    });
     return { messages: [] };
   }
 }

@@ -160,6 +160,30 @@ describe('버튼 답 — 한꺼번에 적고, 알게 됨 확인을 기다리지 
     warn.mockRestore();
   });
 
+  it('구독 이야기의 차지와 쉬는 기간은 한 트랜잭션이다 — 쉬는 기간 저장이 실패하면 차지도 되돌아가 다시 누를 수 있다 (PR 14 Codex 8차 P2)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'membership_pitch' });
+    let failed = false;
+    const failOnce = <T extends { galpiState: FakePrisma['galpiState'] }>(client: T) => {
+      const update = client.galpiState.update.bind(client.galpiState);
+      client.galpiState.update = (async (args: Parameters<typeof update>[0]) => {
+        if (!failed && (args.data as { pitchRestUntil?: unknown }).pitchRestUntil) {
+          failed = true;
+          throw new Error('db down');
+        }
+        return update(args);
+      }) as typeof update;
+    };
+    // 트랜잭션 밖에서 쓰든 안에서 쓰든 쉬는 기간 저장이 한 번 실패한다
+    failOnce(db);
+    realTransactions(db, (tx) => failOnce(tx));
+
+    await expect(service.answer('u1', id, 'later', NOW)).rejects.toThrow('db down');
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBeNull();
+    await service.answer('u1', id, 'later', NOW);
+    expect(db.galpiStates[0].pitchRestUntil).toEqual(new Date(NOW.getTime() + POLICY.membership.pitchRestDays.later * 86_400_000));
+  });
+
   it('차지한 것, 남긴 사실, 내 답, 상태, 갈피의 답은 한 트랜잭션이다 — 도중에 실패하면 모두 되돌아가고, 다시 눌러 답할 수 있다', async () => {
     const { db, known, service, ask } = await setup();
     const id = await ask({ type: 'practical', fact: 'smoking' });
