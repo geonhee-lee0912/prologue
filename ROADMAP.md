@@ -14,7 +14,7 @@
 4. 갈피 대화방 상세 구성과 연결 — 말풍선·버튼 답·응답 대기·오류·재접속. `BACKLOG.md` 11절, 기존 상세 10절
 5. 내 이야기·서고 화면 흐름 — 내 프로필과 갈피의 방에서 진입하고 돌아오는 동선, 빈 화면과 이야기가 있는 화면의 구성을 검토한다. `BACKLOG.md` 11절, 기존 상세 8·10절
 6. 첫 대화부터 소개 준비까지 통합 확인과 실제 AI 평가 — `BACKLOG.md` 10·11절
-7. 갈피 대화 에이전트 설계와 구현 — 매 턴의 수·텀·맺기·선택지 질문·무료 대화 횟수·일정 기억·구독 이야기. [설계](docs/superpowers/specs/2026-12-13-갈피-대화-에이전트-design.md). 서버는 끝남(PR #14, 미적용 마이그레이션 포함). 실제 모델(GPT-6 Luna) 1차 평가와 그 결과로 다듬은 지시문·서버 규칙도 끝남. 남은 것: 앱 연결(`claude/galpi-first-meeting` 이 합쳐진 뒤 별도 계획 — 보낼 때 `clientId`, `after` 조회 주기는 분당 60 요청 제한 안에서, 선택지·구독 이야기 버튼, 횟수 안내), 운영자 확인 문구(`GALPI_COPY` 의 `choiceOwn`·`dailyLimitClose`·`dailyLimitAnnounce`·`limitPitch`·`busyReasons`·`conditionAsk`, 갈피의 취향 목록), DB 적용(승인), 평가에서 남은 결정 — `BACKLOG.md` 10절 "실제 모델 평가"
+7. 갈피 대화 에이전트 설계와 구현 — 매 턴의 수·텀·맺기·선택지 질문·무료 대화 횟수·일정 기억·구독 이야기. [설계](docs/superpowers/specs/2026-12-13-갈피-대화-에이전트-design.md). 서버는 끝남(PR #14, 미적용 마이그레이션 포함). 실제 모델(GPT-6 Luna) 1차 평가와 그 결과로 다듬은 지시문·서버 규칙도 끝남. 남은 것: 앱 연결(`claude/galpi-first-meeting` 이 합쳐진 뒤 별도 계획 — 보낼 때 `clientId`, `after` 조회 주기는 분당 60 요청 제한 안에서, 선택지·구독 이야기 버튼, 횟수 안내), 운영자 확인 문구(`GALPI_COPY` 의 `choiceOwn`·`dailyLimitClose`·`dailyLimitAnnounce`·`limitPitch`·`busyReasons`, 갈피의 취향 목록 — `conditionAsk` 는 12-14 승인), DB 적용(승인), 평가에서 남은 결정 — `BACKLOG.md` 10절 "실제 모델 평가"
 
 각 화면의 완료 기준은 **세부 구성안 → 운영자 시안 확인 → 화면 구현·서버 연결 → 실제 흐름 확인**이다. 이미 정한 설계를 활용하고 미결정 부분만 의논한다. 시안과 실제를 폰·PC 폭에서 나란히 확인한다.
 
