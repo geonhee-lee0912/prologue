@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 // corepack pnpm --filter api test 는 apps/api 에서 돈다
 const ROOT = resolve(process.cwd(), '../..');
-const GALPI_TABLES = [
+/** 갈피 엔진 마이그레이션(10-11)이 만든 표 */
+const ENGINE_TABLES = [
   'galpi_states',
   'galpi_messages',
   'wiki_claims',
@@ -14,6 +15,9 @@ const GALPI_TABLES = [
   'llm_usages',
   'push_tokens',
 ];
+/** 대화 에이전트 마이그레이션(12-13)이 만든 표 */
+const AGENT_TABLES = ['galpi_schedules'];
+const GALPI_TABLES = [...ENGINE_TABLES, ...AGENT_TABLES];
 
 describe('갈피 테이블 RLS (CLAUDE.md 7장)', () => {
   const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
@@ -34,7 +38,14 @@ describe('갈피 테이블 RLS (CLAUDE.md 7장)', () => {
 
   it('마이그레이션 SQL 이 갈피 테이블과 호칭 칸을 만든다', () => {
     const migration = read('apps/api/prisma/migrations/20261011000000_galpi_engine/migration.sql');
-    for (const table of GALPI_TABLES) expect(migration).toContain(`CREATE TABLE "${table}"`);
+    for (const table of ENGINE_TABLES) expect(migration).toContain(`CREATE TABLE "${table}"`);
     expect(migration).toMatch(/ADD COLUMN\s+"display_name" TEXT/);
+  });
+
+  it('대화 에이전트 마이그레이션이 일정 표·기다리는 답·말 고유 값을 만든다', () => {
+    const migration = read('apps/api/prisma/migrations/20261213000000_galpi_agent/migration.sql');
+    for (const table of AGENT_TABLES) expect(migration).toContain(`CREATE TABLE "${table}"`);
+    expect(migration).toContain('"reply_due_at"');
+    expect(migration).toContain('"client_id"');
   });
 });

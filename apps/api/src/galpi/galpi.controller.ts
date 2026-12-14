@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { GalpiMemoryDto, GalpiReportDto, GalpiTurnResultDto } from '@prologue/shared';
+import type { GalpiMemoryDto, GalpiReportDto, GalpiStatusDto, GalpiTurnResultDto } from '@prologue/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { CurrentUserData } from '../auth/types/jwt-payload';
 import { GalpiAccessService } from './access.service';
@@ -38,18 +38,24 @@ export class GalpiController {
   }
 
   @Get('messages')
-  @ApiOperation({ summary: '갈피 대화 기록 — before 로 앞쪽을 이어서 본다' })
+  @ApiOperation({ summary: '갈피 대화 기록 — before 로 앞쪽을, after 로 그 뒤에 온 말을 본다' })
   history(@CurrentUser() user: CurrentUserData, @Query() query: GalpiHistoryQueryDto): Promise<GalpiTurnResultDto> {
-    return this.conversation.history(user.userId, { before: query.before, limit: query.limit });
+    return this.conversation.history(user.userId, { before: query.before, after: query.after, limit: query.limit });
+  }
+
+  @Get('status')
+  @ApiOperation({ summary: '입력 상태(free·reply_only·closed)와 갈피가 답을 쓰는 중인지' })
+  status(@CurrentUser() user: CurrentUserData): Promise<GalpiStatusDto> {
+    return this.conversation.status(user.userId);
   }
 
   @Post('messages')
   @HttpCode(HttpStatus.OK)
-  // 말 한 번에 LLM 을 부른다 — 전역(분당 60)보다 좁게
+  // 말이 모이면 LLM 을 부른다 — 전역(분당 60)보다 좁게
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: '갈피에게 말하기 — [내 말, ...갈피 말]을 돌려준다' })
+  @ApiOperation({ summary: '갈피에게 말하기 — [내 말]을 바로 돌려주고, 갈피의 답은 텀 뒤에 기록으로 온다' })
   send(@CurrentUser() user: CurrentUserData, @Body() dto: SendGalpiMessageDto): Promise<GalpiTurnResultDto> {
-    return this.conversation.send(user.userId, { text: dto.text, skipped: dto.skipped });
+    return this.conversation.send(user.userId, { text: dto.text, skipped: dto.skipped, clientId: dto.clientId });
   }
 
   @Post('messages/:id/answer')

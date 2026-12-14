@@ -3,6 +3,7 @@ import { ScheduleModule, SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { GalpiScheduler } from './galpi.scheduler';
+import type { PendingReplyService } from './pending-reply.service';
 import type { ProactiveService } from './proactive/proactive.service';
 import type { IngestService } from './wiki/ingest.service';
 
@@ -27,11 +28,16 @@ function gaps(dates: { toMillis(): number }[]): number[] {
 }
 
 /** 서비스 대역으로 예약 작업을 만든다 */
-function make(overrides: { runOnce?: () => Promise<number>; sweep?: () => Promise<number> } = {}) {
+function make(overrides: { runOnce?: () => Promise<number>; sweep?: () => Promise<number>; runDue?: () => Promise<number> } = {}) {
   const runOnce = vi.fn(overrides.runOnce ?? (async () => 0));
   const sweep = vi.fn(overrides.sweep ?? (async () => 0));
-  const scheduler = new GalpiScheduler({ runOnce } as unknown as ProactiveService, { sweep } as unknown as IngestService);
-  return { scheduler, runOnce, sweep };
+  const runDue = vi.fn(overrides.runDue ?? (async () => 0));
+  const scheduler = new GalpiScheduler(
+    { runOnce } as unknown as ProactiveService,
+    { sweep } as unknown as IngestService,
+    { runDue } as unknown as PendingReplyService,
+  );
+  return { scheduler, runOnce, sweep, runDue };
 }
 
 describe('갈피 예약 작업', () => {
@@ -43,7 +49,11 @@ describe('갈피 예약 작업', () => {
           finish = resolve;
         }),
     );
-    const scheduler = new GalpiScheduler({ runOnce } as unknown as ProactiveService, { sweep: vi.fn() } as unknown as IngestService);
+    const scheduler = new GalpiScheduler(
+      { runOnce } as unknown as ProactiveService,
+      { sweep: vi.fn() } as unknown as IngestService,
+      { runDue: vi.fn() } as unknown as PendingReplyService,
+    );
     const first = scheduler.proactiveTick();
     await scheduler.proactiveTick();
     finish(0);
@@ -51,9 +61,28 @@ describe('갈피 예약 작업', () => {
     expect(runOnce).toHaveBeenCalledTimes(1);
   });
 
+  it('reply 작업은 앞 작업이 돌고 있으면 건너뛴다', async () => {
+    let finish: (made: number) => void = () => undefined;
+    const { scheduler, runDue } = make({
+      runDue: () =>
+        new Promise<number>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    const first = scheduler.replyTick();
+    await scheduler.replyTick();
+    finish(0);
+    await first;
+    expect(runDue).toHaveBeenCalledTimes(1);
+  });
+
   it('작업이 실패해도 예약 작업은 죽지 않는다', async () => {
     const sweep = vi.fn().mockRejectedValue(new Error('db down'));
-    const scheduler = new GalpiScheduler({ runOnce: vi.fn() } as unknown as ProactiveService, { sweep } as unknown as IngestService);
+    const scheduler = new GalpiScheduler(
+      { runOnce: vi.fn() } as unknown as ProactiveService,
+      { sweep } as unknown as IngestService,
+      { runDue: vi.fn() } as unknown as PendingReplyService,
+    );
     await expect(scheduler.ingestTick()).resolves.toBeUndefined();
   });
 
@@ -119,7 +148,9 @@ describe('갈피 예약 작업', () => {
     await moduleRef.init();
     try {
       const jobs = moduleRef.get(SchedulerRegistry).getCronJobs();
-      expect([...jobs.keys()].sort()).toEqual(['galpi-ingest', 'galpi-proactive']);
+      expect([...jobs.keys()].sort()).toEqual(['galpi-ingest', 'galpi-proactive', 'galpi-reply']);
+      const replyAt = jobs.get('galpi-reply')!.nextDates(3);
+      expect(gaps(replyAt)).toEqual([2_000, 2_000]);
 
       // 서버 시간대가 UTC 여도 한국 시간 기준이다 (global-constraints: 날짜·시각 규칙은 전부 Asia/Seoul)
       const proactiveAt = jobs.get('galpi-proactive')!.nextDates(3);

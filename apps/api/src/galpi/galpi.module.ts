@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 import { GalpiAccessService } from './access.service';
+import { EmptyOutsideFacts, OUTSIDE_FACTS } from './agent/outside-facts';
 import { ConversationService } from './conversation.service';
 import { GalpiController } from './galpi.controller';
 import { GalpiScheduler } from './galpi.scheduler';
 import { KnownService } from './known.service';
+import { GalpiNotifier } from './notifier';
+import { PendingReplyService } from './pending-reply.service';
 import { ProactiveService } from './proactive/proactive.service';
 import { PushTokenController } from './push-token.controller';
 import { PushTokenService } from './push-token.service';
@@ -27,8 +30,11 @@ import { WikiService } from './wiki/wiki.service';
     ConversationService,
     QuickReplyService,
     ProactiveService,
+    GalpiNotifier,
+    PendingReplyService,
     PushTokenService,
     GalpiScheduler,
+    { provide: OUTSIDE_FACTS, useClass: EmptyOutsideFacts },
   ],
 })
 export class GalpiModule {}

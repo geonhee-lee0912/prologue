@@ -1,25 +1,35 @@
 import { HttpStatus, Logger } from '@nestjs/common';
-import { ErrorCode, GALPI_COPY } from '@prologue/shared';
+import { ErrorCode, GALPI_COPY, MockLlmProvider, POLICY, type PushProvider } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
+import { EmptyOutsideFacts } from './agent/outside-facts';
+import type { GateOverrides } from './agent/talk-gate';
+import { ConversationService } from './conversation.service';
 import type { KnownService } from './known.service';
+import { GalpiNotifier } from './notifier';
+import { PendingReplyService } from './pending-reply.service';
 import { QuickReplyService } from './quick-reply.service';
 import { FakePrisma, type FakeUserInput } from './testing/fake-prisma';
+import type { IngestService } from './wiki/ingest.service';
+import { WikiService } from './wiki/wiki.service';
 
 const NOW = new Date('2026-10-11T03:00:00Z');
 
-async function setup(user: Partial<FakeUserInput> = {}) {
+async function setup(user: Partial<FakeUserInput> = {}, gate: GateOverrides = {}) {
   const db = new FakePrisma();
   db.addUser({ id: 'u1', displayName: '지은', ...user });
   db.addUser({ id: 'u2' });
   await db.galpiState.create({ data: { userId: 'u1', userTurns: 5, unansweredProactive: 1 } });
   const known = { checkAndMarkKnown: vi.fn().mockResolvedValue(false) };
   const prisma = db as unknown as PrismaService;
-  const service = new QuickReplyService(prisma, new GalpiAccessService(prisma), known as unknown as KnownService);
-  const ask = async (quickReply: Record<string, string>, userId = 'u1') =>
+  const access = new GalpiAccessService(prisma);
+  const ingest = { runForUser: vi.fn().mockResolvedValue(undefined) } as unknown as IngestService;
+  const conversation = new ConversationService(prisma, access, ingest, new EmptyOutsideFacts(), gate);
+  const service = new QuickReplyService(prisma, access, known as unknown as KnownService, conversation);
+  const ask = async (quickReply: Record<string, unknown>, userId = 'u1') =>
     (await db.galpiMessage.create({ data: { userId, sender: 'galpi', content: '물어볼게요', quickReply, createdAt: new Date(NOW.getTime() - 60_000) } })).id;
-  return { db, known, service, ask };
+  return { db, known, service, ask, conversation, prisma, access };
 }
 
 /**
@@ -90,6 +100,15 @@ describe('버튼 답 (스펙 5.2·5.3)', () => {
     expect(db.galpiStates[0]).toMatchObject({ userTurns: 5, unansweredProactive: 0, lastUserMessageAt: NOW });
   });
 
+  it('겹친 요청에서 버튼 답이 늦게 끝나도 마지막으로 말한 시각을 되돌리지 않는다 (PR 14 Codex P1)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'practical', fact: 'smoking' });
+    const newer = new Date(NOW.getTime() + 1_000);
+    db.galpiStates[0].lastUserMessageAt = newer;
+    await service.answer('u1', id, 'no', NOW);
+    expect(db.galpiStates[0].lastUserMessageAt).toEqual(newer);
+  });
+
   it('없는 선택지, 버튼 없는 말, 다른 사람의 말에는 답할 수 없다', async () => {
     const { db, service, ask } = await setup();
     const id = await ask({ type: 'practical', fact: 'smoking' });
@@ -139,6 +158,30 @@ describe('버튼 답 — 한꺼번에 적고, 알게 됨 확인을 기다리지 
 
   afterEach(() => {
     warn.mockRestore();
+  });
+
+  it('구독 이야기의 차지와 쉬는 기간은 한 트랜잭션이다 — 쉬는 기간 저장이 실패하면 차지도 되돌아가 다시 누를 수 있다 (PR 14 Codex 8차 P2)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'membership_pitch' });
+    let failed = false;
+    const failOnce = <T extends { galpiState: FakePrisma['galpiState'] }>(client: T) => {
+      const update = client.galpiState.update.bind(client.galpiState);
+      client.galpiState.update = (async (args: Parameters<typeof update>[0]) => {
+        if (!failed && (args.data as { pitchRestUntil?: unknown }).pitchRestUntil) {
+          failed = true;
+          throw new Error('db down');
+        }
+        return update(args);
+      }) as typeof update;
+    };
+    // 트랜잭션 밖에서 쓰든 안에서 쓰든 쉬는 기간 저장이 한 번 실패한다
+    failOnce(db);
+    realTransactions(db, (tx) => failOnce(tx));
+
+    await expect(service.answer('u1', id, 'later', NOW)).rejects.toThrow('db down');
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBeNull();
+    await service.answer('u1', id, 'later', NOW);
+    expect(db.galpiStates[0].pitchRestUntil).toEqual(new Date(NOW.getTime() + POLICY.membership.pitchRestDays.later * 86_400_000));
   });
 
   it('차지한 것, 남긴 사실, 내 답, 상태, 갈피의 답은 한 트랜잭션이다 — 도중에 실패하면 모두 되돌아가고, 다시 눌러 답할 수 있다', async () => {
@@ -202,5 +245,106 @@ describe('버튼 답 — 한꺼번에 적고, 알게 됨 확인을 기다리지 
     expect(db.profileFacts).toMatchObject([{ key: 'smoking', value: 'no' }]);
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     expect(warn.mock.calls[0]).toEqual(['known check failed user=u1']);
+  });
+});
+
+describe('버튼 답의 저장 순서 (PR 14 Codex 7차 P2)', () => {
+  it('요청이 늦게 처리돼 더 나중 말이 이미 있으면 내 답과 갈피 답은 그 뒤에 놓인다', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'speech_level' });
+    const later = await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '오늘 비 와요', createdAt: new Date(NOW.getTime() + 5_000) } });
+    const result = await service.answer('u1', id, 'keep', NOW);
+    for (const m of result.messages) expect(new Date(m.at).getTime()).toBeGreaterThan(later.createdAt.getTime());
+  });
+});
+
+describe('답을 기다리는 동안 누른 고정 버튼 (PR 14 Codex 6차 P2)', () => {
+  it('기준점(answeredThrough)이 없던 계정도, 기다리는 동안 버튼을 눌러 갈피 확인 답이 생겨도 앞서 보낸 말에 답한다', async () => {
+    const { service, ask, conversation, prisma, access } = await setup();
+    const id = await ask({ type: 'speech_level' });
+    await conversation.send('u1', { text: '오늘 회사에서 발표했어요', clientId: 'c-1' }, NOW);
+    await service.answer('u1', id, 'keep', new Date(NOW.getTime() + 10_000));
+    const llm = new MockLlmProvider({
+      responses: [JSON.stringify({ messages: [{ text: '발표 어땠어요?', expression: 'curious' }], quickReply: null, signals: { userUsedCasual: false, crisis: 'none' } })],
+    });
+    const push: PushProvider = { send: async () => ({ id: 'p', status: 'ok' }) };
+    const pending = new PendingReplyService(prisma, llm, access, new WikiService(prisma), new GalpiNotifier(prisma, push), new EmptyOutsideFacts(), {});
+    expect(await pending.runDue(new Date(NOW.getTime() + 3_600_000), () => 0.5)).toBe(1);
+    expect(llm.calls[0].messages.map((m) => m.content).join('\n')).toContain('오늘 회사에서 발표했어요');
+  });
+});
+
+describe('선택지와 구독 이야기 버튼 (에이전트 설계 8·12장)', () => {
+  const choice = { type: 'choice', options: [{ key: 'c1', label: '산책이요' }, { key: 'c2', label: '영화요' }] };
+  const DAY = 86_400_000;
+
+  it('선택지를 고르면 사용자 말로 저장하고 바로 답을 예약한다', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask(choice);
+    const result = await service.answer('u1', id, 'c1', NOW);
+    expect(result.messages.map((m) => [m.from, m.text])).toEqual([['me', '산책이요']]);
+    expect(result.status).toEqual({ input: 'free', writing: true });
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('c1');
+    expect(db.galpiStates[0]).toMatchObject({ replyTier: 'now', replyDueAt: NOW, replyChoiceAnswer: true, userTurns: 6 });
+  });
+
+  it('"직접 말할래요"는 답만 표시하고 말을 남기지 않는다', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask(choice);
+    await expect(service.answer('u1', id, 'own', NOW)).resolves.toEqual({ messages: [] });
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('own');
+    expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(0);
+    expect(db.galpiStates[0].replyDueAt).toBeNull();
+  });
+
+  it('선택지는 한 번만 고를 수 있다', async () => {
+    const { service, ask } = await setup();
+    const id = await ask(choice);
+    await service.answer('u1', id, 'c1', NOW);
+    await expect(service.answer('u1', id, 'c2', NOW)).rejects.toMatchObject({ code: ErrorCode.QUICK_REPLY_INVALID });
+  });
+
+  it('답을 저장한 뒤 화면용 조회가 실패해도 차지를 되돌리지 않는다 — 다시 눌러도 답이 두 번 남지 않는다 (PR 14 Codex 5차 P2)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask(choice);
+    const read = db.user.findUnique.bind(db.user);
+    let fail = true;
+    db.user.findUnique = (async (args: Parameters<typeof read>[0]) => {
+      // 화면용 이름 조회(loadRenderContext)만 한 번 실패시킨다
+      if (fail && (args as { select?: { profile?: unknown } }).select?.profile) {
+        fail = false;
+        throw new Error('db hiccup');
+      }
+      return read(args);
+    }) as typeof db.user.findUnique;
+    await expect(service.answer('u1', id, 'c1', NOW)).rejects.toThrow('db hiccup');
+    await expect(service.answer('u1', id, 'c1', NOW)).rejects.toMatchObject({ code: ErrorCode.QUICK_REPLY_INVALID });
+    expect(db.galpiMessages.filter((m) => m.sender === 'user' && m.content === '산책이요')).toHaveLength(1);
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('c1');
+  });
+
+  it('없는 key 는 거절한다', async () => {
+    const { service, ask } = await setup();
+    const id = await ask(choice);
+    await expect(service.answer('u1', id, 'c3', NOW)).rejects.toMatchObject({ code: ErrorCode.QUICK_REPLY_INVALID });
+  });
+
+  it('횟수가 다 차서 거절되면 차지를 되돌린다', async () => {
+    const { db, service, ask } = await setup({}, { gathering: false, limit: 1 });
+    Object.assign(db.galpiStates[0], { knownAt: NOW, dayKey: '2026-10-11', dayFreeUsed: 1, threadOpener: null });
+    const id = await ask(choice);
+    await expect(service.answer('u1', id, 'c1', NOW)).rejects.toMatchObject({ code: ErrorCode.GALPI_DAILY_LIMIT });
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBeNull();
+  });
+
+  it('나중에는 7일, 한동안 묻지 마는 30일 동안 구독 이야기를 쉰다', async () => {
+    const { db, service, ask } = await setup();
+    const later = await ask({ type: 'membership_pitch' });
+    await expect(service.answer('u1', later, 'later', NOW)).resolves.toEqual({ messages: [] });
+    expect(db.galpiStates[0].pitchRestUntil).toEqual(new Date(NOW.getTime() + POLICY.membership.pitchRestDays.later * DAY));
+    const mute = await ask({ type: 'membership_pitch' });
+    await service.answer('u1', mute, 'mute', NOW);
+    expect(db.galpiStates[0].pitchRestUntil).toEqual(new Date(NOW.getTime() + 30 * DAY));
+    expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(0);
   });
 });

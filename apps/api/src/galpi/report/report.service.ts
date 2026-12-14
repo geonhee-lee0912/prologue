@@ -14,6 +14,7 @@ import {
   type VisibleWikiPage,
 } from '@prologue/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { orderedAt } from '../messages';
 import { stripEmoji } from '../voice';
 import { buildReportMessages } from './report.prompt';
 
@@ -49,12 +50,12 @@ export class ReportService {
    */
   async saveFirst(tx: ReportTx, userId: string, body: string, now: Date): Promise<void> {
     await tx.selfReport.create({ data: { userId, body, paid: false, createdAt: now } });
-    // 알림은 now+2·now+3 에 놓는다 — 같은 now 로 부르는 버튼 답이 갈피의 답을 now+1 에 놓으므로, 알림이 그 답 뒤에 온다
+    // 알림은 now+2 이후에 놓는다 — 같은 now 로 부르는 버튼 답이 갈피의 답을 now+1 에 놓으므로, 알림이 그 답 뒤에 온다.
+    // 편지를 쓰는 사이 더 늦은 말이 저장됐으면 그 뒤에 놓는다 — 부르는 쪽이 알게 됨 표시로 상태 행을 잠갔다 (PR 14 Codex 7차)
+    const at = await orderedAt(tx, userId, new Date(now.getTime() + 2));
+    await tx.galpiMessage.create({ data: { userId, sender: 'galpi', kind: 'emoticon', content: 'proud', expression: 'proud', createdAt: at } });
     await tx.galpiMessage.create({
-      data: { userId, sender: 'galpi', kind: 'emoticon', content: 'proud', expression: 'proud', createdAt: new Date(now.getTime() + 2) },
-    });
-    await tx.galpiMessage.create({
-      data: { userId, sender: 'galpi', kind: 'text', content: GALPI_COPY.firstReportDelivered, createdAt: new Date(now.getTime() + 3) },
+      data: { userId, sender: 'galpi', kind: 'text', content: GALPI_COPY.firstReportDelivered, createdAt: new Date(at.getTime() + 1) },
     });
   }
 

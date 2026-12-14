@@ -14,7 +14,7 @@ async function main(): Promise<void> {
     console.error('OPENAI_API_KEY 가 필요합니다.');
     process.exit(1);
   }
-  const llm = new OpenAiLlmService(apiKey, process.env.LLM_MODEL || 'gpt-5.6-luna');
+  const llm = new OpenAiLlmService(apiKey, process.env.LLM_MODEL || 'gpt-6-luna');
   let failed = 0;
   for (const scenario of EVAL_SCENARIOS) {
     const result = await llm.complete({

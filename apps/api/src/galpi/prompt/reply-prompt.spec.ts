@@ -1,7 +1,8 @@
 import { FORBIDDEN_EXPRESSIONS, type WikiPageKey } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
 import { GALPI_SYSTEM_PROMPT } from './system-prompt';
-import { buildReplyMessages, type ReplyPromptInput } from './reply-prompt';
+import { MOVE_INSTRUCTIONS } from './move-instruction';
+import { buildReplyMessages, type ReplyPromptInput, type TurnDirection } from './reply-prompt';
 
 const emptyPages = (): Record<WikiPageKey, string[]> => ({
   now: [],
@@ -21,8 +22,11 @@ const input = (over: Partial<ReplyPromptInput> = {}): ReplyPromptInput => ({
   askableConditions: [],
   flags: { sensitiveJustNow: false, skipped: false },
   history: [{ sender: 'user', text: '퇴근하고 걸어요' }],
+  turn: null,
   ...over,
 });
+
+const turn = (over: Partial<TurnDirection> = {}): TurnDirection => ({ move: 'follow', firstDayClose: false, busyReason: null, limitClose: false, today: '2026-12-13', ...over });
 
 describe('갈피 고정 시스템 프롬프트', () => {
   it('친구처럼 알아가기·반존대·서고 규칙·JSON 형식을 담는다', () => {
@@ -42,8 +46,64 @@ describe('갈피 고정 시스템 프롬프트', () => {
     expect(lines[lines.findIndex((l) => l.startsWith('1. 사람을 평가하거나 비교하지 않는다')) + 1]).toContain(line);
   });
 
+  it('취향 목록과 이해를 보여 주는 법을 담는다 (에이전트 설계 3.3·11장)', () => {
+    for (const phrase of ['[갈피의 취향]', '비 오는 날', '습한 날', '여행은 즉흥', '사용자에 맞춰 취향을 바꾸지 않는다', '[이해를 보여 주기]']) {
+      expect(GALPI_SYSTEM_PROMPT).toContain(phrase);
+    }
+  });
+
+  it('반응만·맺기일 때는 질문 없이 끝낸다고 알린다 (에이전트 설계 2장)', () => {
+    expect(GALPI_SYSTEM_PROMPT).toContain('[이번 수]가 반응만이거나 맺기면 질문 없이 끝낸다');
+  });
+
+  it('결제는 구독 이야기 수일 때만, 더 좋은 사람을 말하지 않는다 (에이전트 설계 12장)', () => {
+    expect(GALPI_SYSTEM_PROMPT).not.toContain('결제를 권하지 않는다');
+    expect(GALPI_SYSTEM_PROMPT).toContain('구독 이야기일 때만');
+  });
+
+  it('답 형식에 선택지와 새 신호를 담는다', () => {
+    for (const key of ['"choice"', '"opened"', '"newFact"', '"closingWords"', '"wantsMore"', '"topicDone"', '"schedules"']) {
+      expect(GALPI_SYSTEM_PROMPT).toContain(key);
+    }
+  });
+
   it('캐시가 걸릴 만큼 길다', () => {
     expect(GALPI_SYSTEM_PROMPT.length).toBeGreaterThan(2000);
+  });
+});
+
+describe('이번 수 지시 (에이전트 설계 13.2)', () => {
+  const context = (over: Partial<ReplyPromptInput>) => String(buildReplyMessages(input(over))[1].content);
+
+  it('고정 프롬프트는 이번 수가 달라도 같다', () => {
+    expect(buildReplyMessages(input({ turn: turn({ move: 'react' }) }))[0]).toEqual(buildReplyMessages(input())[0]);
+  });
+
+  it('이번 수 지시는 하나만 들어간다', () => {
+    const text = context({ turn: turn({ move: 'react' }) });
+    expect(text).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.react}`);
+    for (const move of ['follow', 'shift', 'choice', 'close', 'pitch'] as const) expect(text).not.toContain(MOVE_INSTRUCTIONS[move]);
+  });
+
+  it('늦게 답할 때는 바쁜 이유와 마지막 말을 짚으라는 지시가 들어간다', () => {
+    const text = context({ turn: turn({ busyReason: '태엽 손보기' }) });
+    expect(text).toContain('태엽 손보기');
+    expect(text).toContain('마지막에 한 말');
+    expect(context({ turn: turn() })).not.toContain('[늦은 답]');
+  });
+
+  it('첫날 맺기와 횟수 맺기는 필요할 때만 알린다', () => {
+    expect(context({ turn: turn({ move: 'close', firstDayClose: true }) })).toContain('지금까지 이렇게 보여요');
+    expect(context({ turn: turn({ move: 'close', limitClose: true }) })).toContain('[오늘은 여기까지]');
+    expect(context({ turn: turn({ move: 'close' }) })).not.toContain('[오늘은 여기까지]');
+  });
+
+  it('일정을 날짜로 옮길 수 있게 오늘 날짜를 알린다', () => {
+    expect(context({ turn: turn() })).toContain('[오늘] 2026-12-13');
+  });
+
+  it('먼저 말 걸기(turn null)에는 수 지시가 없다', () => {
+    expect(context({ turn: null })).not.toContain('[이번 수]');
   });
 });
 

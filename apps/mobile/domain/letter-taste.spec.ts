@@ -41,10 +41,11 @@ it('선택 전·만료·차단·연결 종료 상태에서는 소개 이유를 �
 });
 
 function nextWithCorrection(text: string) {
+  // 같은 주에 두 번째 편지를 받으려면 구독이어야 한다 — 무료는 주 1통 (에이전트 설계 2장)
   const state = SCENARIOS.letterOne(addDays(now, -1));
   const [letter] = state.letters;
   const privateLetterTaste = correctedLetterTaste(state, letter.id, text, now);
-  return nextPreviewLetter({ ...state, privateLetterTaste, letters: [{ ...letter, status: 'passed' }] }, now, false)!;
+  return nextPreviewLetter({ ...state, privateLetterTaste, letters: [{ ...letter, status: 'passed' }] }, now, true)!;
 }
 
 it('실제 선택에 쓰인 기준만 다음 편지의 수신자 전용 설명에 연결한다', () => {
@@ -140,12 +141,12 @@ it('우연히 같은 후보만 남거나 다른 기준이 후보를 바꾼 경�
   const meeting: Meeting = { connectionId: 'met', date: addDays(now, -1).toISOString(), attendance: 'met', feedbackGiven: true,
     feedbackCriterion: { key: 'walk', scope: 'once', editedAt: now.toISOString() } };
   const ready = { ...closed, privateLetterTaste, meetings: [meeting] };
-  const changed = nextPreviewLetter(ready, now, false)!;
+  const changed = nextPreviewLetter(ready, now, true)!;
   expect(changed.letters?.at(-1)?.chosenCandidateId).toBe('a');
   expect(changed.meetings).toBeUndefined();
-  const single = nextPreviewLetter(ready, now, false, { ...emptyProfile, minAge: '31', maxAge: '31' })!;
+  const single = nextPreviewLetter(ready, now, true, { ...emptyProfile, minAge: '31', maxAge: '31' })!;
   expect(single.letters?.at(-1)?.chosenCandidateId).toBe('a');
   expect(single.privateLetterTaste).toBeUndefined();
   expect(single.meetings).toBeUndefined();
-  expect(nextPreviewLetter(ready, now, false, { ...emptyProfile, targetGender: '여성' })).toBeUndefined();
+  expect(nextPreviewLetter(ready, now, true, { ...emptyProfile, targetGender: '여성' })).toBeUndefined();
 });

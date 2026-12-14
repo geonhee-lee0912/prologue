@@ -31,10 +31,11 @@ export const POLICY = {
   introduction: {
     /**
      * 편지 상한 (컨셉 v2 3.2). 실제 도착한 편지 수의 상한이며 요청 횟수나 보장 수량이 아니다.
-     * 하루는 누구나 1통, 주(월요일 시작)는 무료 2통·구독 3통. "매일 N명" 약속은 안 된다
+     * 하루는 누구나 1통, 주(월요일 시작)는 무료 1통·구독 3통. "매일 N명" 약속은 안 된다
+     * (무료 2통 → 1통: 2026-12-13 갈피 대화 에이전트 설계 2장)
      */
     dailyCap: 1,
-    weeklyCapByPlan: { free: 2, member: 3 },
+    weeklyCapByPlan: { free: 1, member: 3 },
     /** 품질 임계값. 실측 전까지 미확정이므로 런타임에서 별도 주입한다. */
     minQualityThreshold: null,
     /** 넘긴 상대를 다시 소개하지 않는 기간 (일) */
@@ -61,8 +62,15 @@ export const POLICY = {
 
   /** 갈피 — 앱 IA 3.11, 갈피 문서 3.6, AI 엔진 문서 5·7장 */
   galpi: {
-    /** 무료 사용자가 갈피의 물음에 답하는 글자 수 상한 — 짧은 답 (컨셉 v2 5.2) */
+    /**
+     * 무료 사용자가 갈피의 물음에 답하는 글자 수 상한 — 짧은 답 (컨셉 v2 5.2).
+     * 에이전트 설계(2026-12-13) 2장에서 없앴다. 앱이 아직 쓰므로 앱 작업 때 지운다 — 서버는 쓰지 않는다
+     */
     freeAnswerMaxChars: 200,
+    /** 출시 전 모이는 기간 — 켜져 있으면 누구나 자유롭게 대화하고, 횟수를 세지 않고, 구독 이야기를 꺼내지 않는다 (에이전트 설계 13.4, 컨셉 v2 8장) */
+    gatheringPeriod: true,
+    /** 무료 사용자가 먼저 거는 대화의 하루 횟수 N. 원가 실측과 함께 정한다 — null 이면 제한하지 않는다 (에이전트 설계 9장) */
+    freeDailyTurns: null as number | null,
     /** 갈피가 먼저 거는 말 — 하루 한 번 이하 */
     proactiveMessagesPerDay: 1,
     /** 오랜만에 왔다고 보는 기준 (일) */
@@ -87,6 +95,44 @@ export const POLICY = {
     known: {
       minClaimsPerVisiblePage: 2,
       requiredPracticalFacts: ['smoking', 'marriage_intent'],
+    },
+    /**
+     * 갈피 대화 에이전트 — 수·텀·횟수·선택지·구독 이야기·일정 (docs/superpowers/specs/2026-12-13-갈피-대화-에이전트-design.md).
+     * 문턱과 시간 값은 만드는 쪽이 정했다(14장). 평가로 다듬는다
+     */
+    agent: {
+      /** 이 글자 수 이하면 짧은 답 (4.2) */
+      shortAnswerChars: 15,
+      /** 같은 화제를 따라 묻는 연속 상한 — 첫날은 한 번 (4.2) */
+      maxFollowUps: 2,
+      firstDayMaxFollowUps: 1,
+      /** 갈피가 이만큼 연달아 물었으면 반응만 한다 (4.2) */
+      questionStreakForReact: 3,
+      /** 선택지 다음에는 열린 대화를 한 번 이상 (8장) */
+      minTurnsBetweenChoices: 2,
+      /** 첫날 이만큼 지나면 맛보기 한 줄로 맺는다 (6장, 5~10분쯤) */
+      firstDayCloseAfterMinutes: 7,
+      /** 밤늦은 시간 — 한국 시간 23시부터 다음 날 6시 전까지 (4.2·7.1) */
+      lateNight: { startHour: 23, endHour: 6 },
+      /** 텀 (밀리초, 7.1). 누구에게나 같다 */
+      delayMs: { now: 0, short: 1_500, normal: 4_000, longMin: 180_000, longMax: 480_000 },
+      /** 오늘 주고받은 묶음이 이만큼이면 대화가 길어졌다고 본다 (7.1) */
+      longDayBatches: 40,
+      /** 이만큼 말이 없으면 대화 하나가 끝난 것으로 본다 (분, 9장) */
+      threadIdleMinutes: 60,
+      /** 답을 차지한 서버가 멈췄을 때 다시 만들 때까지 (밀리초, 7.4) */
+      replyLeaseMs: 120_000,
+      /** 예약 작업 한 번에 만드는 답 수 */
+      replyTickBatch: 20,
+      /** 그중 동시에 만드는 답 수 — 한 사람의 느린 LLM 호출이 다른 사람을 막지 않게 */
+      replyConcurrency: 5,
+      /** 선택지 개수와 하나의 글자 수 (8장) */
+      choice: { min: 2, max: 4, maxChars: 20 },
+      /** 구독 이야기를 먼저 꺼내는 간격 (일, 12장 "2주에 한 번까지") */
+      pitchIntervalDays: 14,
+      /** 기억하는 일정 — 사람마다 상한, 날짜 범위 (10.3) */
+      scheduleMaxActive: 20,
+      scheduleMaxDaysAhead: 366,
     },
     /** 서고 수집 (스펙 3.5) */
     ingest: {
@@ -127,6 +173,11 @@ export const POLICY = {
     ignoreRepeatCount: 2,
     ignorePenaltyDays: 30,
     ignoreWeeklyCapCut: 1,
+    /**
+     * 무료는 주 상한이 1통이라 깎으면 0통(소개 배제)이 된다 — 제재 동안 직전 이만큼(일) 안에 받은 편지가 있으면 보내지 않는다.
+     * 2주에 1통 (2026-12-13 갈피 대화 에이전트 설계 2장). 구독은 ignoreWeeklyCapCut 대로 3통 → 2통
+     */
+    freeIgnoreIntervalDays: 14,
     /** 노쇼 — 컨셉 v2 4.4. 180일 안 서로 다른 상대 2명이 알리면 30일 소개 멈춤. 멈추기 전 3일 소명 */
     noShowWindowDays: 180,
     noShowDistinctPartners: 2,
