@@ -64,6 +64,22 @@ async function setup(opts: { user?: Partial<FakeUserInput>; responses?: string[]
   return { db, llm, push, make };
 }
 
+describe('저장 순서 (PR 14 Codex 7차 P2)', () => {
+  it('답을 쓰는 사이 사용자가 말을 보내도 갈피 말은 그 뒤에 놓여, 그 말 뒤를 조회하면 받는다', async () => {
+    const { db, make } = await setup();
+    const slow: LlmProvider = {
+      complete: async () => {
+        await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: '나 왔어', createdAt: new Date(NOW.getTime() + 5_000) } });
+        return { content: reply('발표는 잘 끝났어요?'), inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      },
+    };
+    expect(await make(slow).runOnce(NOW)).toBe(1);
+    const user = db.galpiMessages.find((m) => m.content === '나 왔어');
+    const sent = db.galpiMessages.find((m) => m.proactive);
+    expect(sent!.createdAt.getTime()).toBeGreaterThan(user!.createdAt.getTime());
+  });
+});
+
 describe('먼저 말 걸기 실행', () => {
   it('주로 대화하던 시각에 한 번 걸고, 잠금화면에는 갈피의 말만 보인다', async () => {
     const { db, llm, push, make } = await setup();
