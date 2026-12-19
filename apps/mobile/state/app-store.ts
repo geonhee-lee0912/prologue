@@ -72,6 +72,8 @@ export interface AppStore extends AppState, ShopSlice {
   confirmSignupConsent: (advertisingPushConsent: boolean) => void;
   saveReligionChoice: (value: string | null) => void;
   resetSignupConsent: () => void;
+  /** 본인인증 결과의 성별·출생연도를 내 프로필에 둔다 (가입 연결 설계 6.2) */
+  setIdentityResult: (result: { gender: 'male' | 'female'; birthYear: number }) => void;
   /** 가입 동의 화면에서 체크한 문서 — 약관 상세의 "동의하고 돌아가기"도 여기에 체크한다 */
   signupChecked: SignupDocument[];
   setSignupChecked: (ids: SignupDocument[]) => void;
@@ -434,6 +436,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setAdvertisingPushConsent: consent => set({ advertisingPushConsent: consent }),
   confirmSignupConsent: (advertisingPushConsent) => set({ chatConsent: true, advertisingPushConsent }),
   resetSignupConsent: () => set({ chatConsent: false, advertisingPushConsent: false, signupChecked: [] }),
+  // 생일은 받지 않으므로 나이는 올해 − 출생연도 (서버의 나이 기준과 같다)
+  setIdentityResult: ({ gender, birthYear }) => set(s => ({ me: { ...s.me, gender, age: new Date().getFullYear() - birthYear } })),
   signupChecked: [],
   setSignupChecked: ids => set({ signupChecked: ids }),
   saveReligionChoice: (value) => set((s) => {

@@ -12,7 +12,13 @@ const GENDERS = { 여성: 'female', 남성: 'male' } as const;
  * 모의 본인인증 (개발 빌드 전용) — 실제 업체 화면 자리. 운영 빌드에서는 이 화면을 만들지 않는다 (가입 연결 설계 6.3)
  * 같은 이름·출생연도·성별이면 서버는 같은 사람으로 본다.
  */
-export function MockIdentitySheet({ busy, onBack, onDone }: { busy?: boolean; onBack: () => void; onDone: (input: MockIdentityInput) => void }) {
+export function MockIdentitySheet({ busy, error, onBack, onDone }: {
+  busy?: boolean;
+  /** 연결 실패 안내 — 입력은 그대로 두고 다시 시도한다 */
+  error?: string | null;
+  onBack: () => void;
+  onDone: (input: MockIdentityInput) => void;
+}) {
   const [name, setName] = useState('');
   const [birthYear, setBirthYear] = useState('');
   const [gender, setGender] = useState<keyof typeof GENDERS | ''>('');
@@ -32,8 +38,9 @@ export function MockIdentitySheet({ busy, onBack, onDone }: { busy?: boolean; on
             <Choices columns={2} options={Object.keys(GENDERS)} selected={gender} onSelect={option => setGender(option as keyof typeof GENDERS)} />
           </Field>
         </ScrollView>
+        {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
         <View style={styles.footer}>
-          <Button label="인증 끝내기" disabled={!ready || busy}
+          <Button label={error ? '다시 시도' : '인증 끝내기'} disabled={!ready || busy}
             onPress={() => gender && onDone({ name: name.trim(), birthYear: year, gender: GENDERS[gender] })} />
         </View>
       </View>
@@ -46,4 +53,5 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl, gap: SPACE.l },
   note: { ...TYPE.supporting, color: COLORS.sub },
   footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.l },
+  error: { ...TYPE.supporting, color: COLORS.ink, paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
 });
