@@ -422,13 +422,7 @@ import type { OnboardingStep } from '@prologue/shared';
 
 export interface OnboardingStatus {
   identityVerified: boolean;
-  faceMatchStatus: 'not_submitted' | 'pending' | 'verified' | 'rejected';
-  ageVerified: boolean;
-  relationshipSurveyCompleted: boolean;
-  mannerPledgeAgreed: boolean;
-  singlePledgeAgreed: boolean;
-  hasMainPhoto: boolean;
-  hasProfileIntro: boolean;
+  basicProfileComplete: boolean;
   nextStep: OnboardingStep;
 }
 

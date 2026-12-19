@@ -198,3 +198,13 @@ describe('가입 — Apple', () => {
     await expect(service.startIdentity({ provider: 'apple', token: 'tester2' })).rejects.toMatchObject({ code: 'APPLE_ALREADY_REGISTERED' });
   });
 });
+
+describe('로그인 응답의 다음 단계', () => {
+  it('카카오 로그인도 가입 단계 계산 하나를 쓴다', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({ provider: 'kakao', token: 'tester1' });
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    expect(await service.loginKakao({ kakaoAccessToken: 'tester1' })).toMatchObject({ isNewUser: false, nextStep: 'basic_profile' });
+  });
+});
