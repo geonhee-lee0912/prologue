@@ -32,8 +32,11 @@ import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-r
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
 export const MAX_QUESTION_REPLY = 100;
-/** 아직 대화에 들어가지 못한 내 말 — 서버로 보내는 중(sending)이거나 보내지 못했다(reason 은 서버 연결 때만) */
-export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string; sending?: boolean; reason?: GalpiFailure };
+/**
+ * 아직 대화에 들어가지 못한 내 말 — 서버로 보내는 중(sending)이거나 보내지 못했다(reason 은 서버 연결 때만).
+ * skipped: "다른 얘기 할래요"로 보낸 말 — 대화방을 나갔다 와서 다시 보내도 건너뛰기로 간다 (PR #17 Codex)
+ */
+export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string; sending?: boolean; reason?: GalpiFailure; skipped?: true };
 type QuestionActivity = {
   answer?: string;
   /** 답변 키별 내 반응. 한 답변에 여러 개 달 수 있다 */
@@ -114,8 +117,8 @@ export interface AppStore extends AppState, ShopSlice {
   showServerGalpi: (messages: AppState['galpiMessages']) => void;
   /** 서버 연결 — 나중에 가져온 갈피의 답을 덧붙인다(같은 말은 한 번만) */
   addServerGalpi: (messages: AppState['galpiMessages']) => void;
-  /** 서버 연결 — 보낼 말을 '보내는 중'으로 놓고 그 id 를 준다. 다시 보내기면 같은 id */
-  queueGalpiReply: (text: string, retryId?: string) => string;
+  /** 서버 연결 — 보낼 말을 '보내는 중'으로 놓고 그 id 를 준다. 다시 보내기면 같은 id(건너뛰기였는지도 그 말에 남아 있다) */
+  queueGalpiReply: (text: string, retryId?: string, skipped?: boolean) => string;
   /** 서버 연결 — 보낸 결과로 '보내는 중'을 대화에 넣거나 실패로 바꾼다 */
   settleGalpiReply: (id: string, result: GalpiServerResult) => void;
   /**
@@ -510,12 +513,12 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   showServerGalpi: messages => set(s => ({ firstRunDone: true, galpiMessages: mergeServerMessages(s.galpiMessages, messages, true) })),
   addServerGalpi: messages => set(s => messages.length ? { galpiMessages: mergeServerMessages(s.galpiMessages, messages, false) } : s),
-  queueGalpiReply: (text, retryId) => {
+  queueGalpiReply: (text, retryId, skipped) => {
     const id = retryId ?? ctx().newId();
     set(s => retryId
       ? { failedGalpiReplies: s.failedGalpiReplies.map(r => r.id === id ? { ...r, sending: true, reason: undefined } : r) }
       : { galpiDraft: '', failedGalpiReplies: [...s.failedGalpiReplies,
-        { id, kind: 'text', from: 'me', text, at: new Date().toISOString(), sending: true }] });
+        { id, kind: 'text', from: 'me', text, at: new Date().toISOString(), sending: true, ...(skipped ? { skipped: true as const } : {}) }] });
     return id;
   },
   // 보내던 말이 없으면(계정이 바뀌어 상태가 지워졌으면) 늦게 온 결과는 버린다 — 직전 계정의 대화가 되살아나지 않게

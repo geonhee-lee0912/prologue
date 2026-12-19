@@ -170,8 +170,6 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   // 버튼 답이 닿지 못한 질문 — 버튼을 다시 열고 그 아래에 까닭을 보인다
   const [answerFailure, setAnswerFailure] = useState<{ id: string; reason: GalpiFailure } | null>(null);
   const inputRef = useRef<RNTextInput>(null);
-  // 건너뛰기로 보낸 말 — 다시 보낼 때도 건너뛰기로 보낸다
-  const skippedIds = useRef(new Set<string>());
   useEffect(() => {
     if (source !== 'checking') return;
     let live = true;
@@ -228,15 +226,15 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     else router.replace('/friends');
   };
   const openProfile = () => router.push('/galpi/room');
-  const sendToServer = async (text: string, retryId?: string, skipped = !!retryId && skippedIds.current.has(retryId)) => {
+  const sendToServer = async (text: string, retryId?: string, skip = false) => {
     // 오늘 닫혔으면 보내지 않는다 — 막는 것은 편의이고 지키는 것은 서버다 (에이전트 설계 9장)
     if (galpiInput === 'closed') return;
-    const id = queueGalpiReply(retryId ? text : text.trim(), retryId);
-    if (skipped) skippedIds.current.add(id);
+    const id = queueGalpiReply(retryId ? text : text.trim(), retryId, skip);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     const sent = useAppStore.getState().failedGalpiReplies.find(reply => reply.id === id);
     // 보내는 중인 말의 id 를 중복 방지 번호로 쓴다 — 다시 보내기도 같은 id 라 서버에 한 번만 남는다
-    const result = skipped ? await skipOnGalpiServer(id) : await sendToGalpiServer(sent?.text ?? text, id);
+    // 건너뛰기였는지는 보내던 말에 남아 있다 — 다시 보내기도 건너뛰기로 간다
+    const result = sent?.skipped ? await skipOnGalpiServer(id) : await sendToGalpiServer(sent?.text ?? text, id);
     settleGalpiReply(id, result);
     if (result.kind === 'ok' && result.writing) setWriting(true);
     if (result.kind === 'ok' && result.input) setGalpiInput(result.input);

@@ -1,4 +1,4 @@
-import { ErrorCode, type GalpiStatusDto, type GalpiTurnResultDto } from '@prologue/shared';
+import { ErrorCode, GALPI_SKIP_TEXT, type GalpiStatusDto, type GalpiTurnResultDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { answerOnGalpiServer, fromServer, galpiFailure, galpiUsesServer, openGalpi, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../lib/galpi-server';
@@ -227,6 +227,20 @@ describe('서버로 보내는 말의 상태', () => {
     ] });
     expect(state().failedGalpiReplies).toEqual([]);
     expect(state().galpiMessages.filter(m => m.kind === 'text').map(m => m.id)).toEqual(['g1', 'm1', 'g2']);
+    state().loadScenario('firstRun');
+  });
+
+  it('건너뛰기는 보내지 못한 말에 건너뛰기라고 남아, 대화방을 나갔다 와서 다시 보내도 건너뛰기로 간다 (PR #17 Codex)', async () => {
+    const { useAppStore } = await import('../state/app-store');
+    const state = useAppStore.getState;
+    state().loadScenario('firstRun');
+    const id = state().queueGalpiReply(GALPI_SKIP_TEXT, undefined, true);
+    state().settleGalpiReply(id, { kind: 'failed', reason: 'failed' });
+    expect(state().failedGalpiReplies).toMatchObject([{ id, skipped: true, sending: false }]);
+    expect(state().queueGalpiReply(GALPI_SKIP_TEXT, id)).toBe(id);
+    expect(state().failedGalpiReplies).toMatchObject([{ id, skipped: true, sending: true }]);
+    const typed = state().queueGalpiReply('산책해요');
+    expect(state().failedGalpiReplies.find(r => r.id === typed)?.skipped).toBeUndefined();
     state().loadScenario('firstRun');
   });
 
