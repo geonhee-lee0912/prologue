@@ -29,7 +29,7 @@ export interface AuthResponse {
   refreshToken: string;
   isNewUser: boolean;
   identityVerified: boolean;
-  nextStep: 'B02_FACE_VERIFICATION' | 'D01_HOME';
+  nextStep: OnboardingStep;
 }
 
 export interface ConsentItem {

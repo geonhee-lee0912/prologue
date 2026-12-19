@@ -38,6 +38,11 @@ export class OnboardingService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /** 로그인 응답이 함께 쓰는 남은 가입 단계 */
+  async nextStepFor(userId: string): Promise<OnboardingStep> {
+    return (await this.getStatus(userId)).nextStep;
+  }
+
   async getStatus(userId: string): Promise<OnboardingStatusView> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
