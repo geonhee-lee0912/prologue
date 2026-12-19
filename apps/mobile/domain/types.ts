@@ -7,6 +7,8 @@
  * 출처: docs/superpowers/specs/2026-10-10-서비스-구성-위계-design.md
  */
 
+import type { GalpiQuickReplyDto } from '@prologue/shared';
+
 /** 갈피 표정 9종 — 표정 시트(r3) 순서. 이모티콘으로도 쓴다 (IA 3.5) */
 export type Expression =
   | 'welcome'
@@ -111,8 +113,11 @@ export interface LightIntro {
 }
 
 export type GalpiMessage =
-  /** asks: 갈피가 정해진 때에 먼저 물은 말. 무료 사용자도 이 말에는 답할 수 있다 (컨셉 v2 5.2) */
-  | { id: string; kind: 'text'; from: 'galpi' | 'me'; text: string; at: string; followsLetterId?: string; asks?: boolean }
+  /**
+   * asks: 갈피가 정해진 때에 먼저 물은 말. 무료 사용자도 이 말에는 답할 수 있다 (컨셉 v2 5.2).
+   * quickReply: 갈피가 말과 함께 건넨 버튼 — 선택지·조건 정보 허락·실용 정보·말 놓기·구독 이야기 (에이전트 설계 8·12장)
+   */
+  | { id: string; kind: 'text'; from: 'galpi' | 'me'; text: string; at: string; followsLetterId?: string; asks?: boolean; quickReply?: GalpiQuickReplyDto }
   | { id: string; kind: 'meetingFollowup'; from: 'galpi'; text: string; at: string; meetingKey: string; stage: 'attendance' | 'reflection' | 'criterion' | 'closed' }
   | { id: string; kind: 'meetingAreaCheck'; from: 'galpi'; areas: string[]; confirmed: boolean; at: string }
   | { id: string; kind: 'firstIntroReady'; from: 'galpi'; at: string }

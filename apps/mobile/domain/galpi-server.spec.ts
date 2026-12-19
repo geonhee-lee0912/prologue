@@ -119,6 +119,13 @@ describe('갈피 서버 연결', () => {
     expect(d.send).toHaveBeenCalledTimes(2);
   });
 
+  it('갈피가 건넨 버튼은 말과 함께 가져온다 — 답했는지도', () => {
+    const quickReply = { type: 'choice' as const, answeredKey: null, options: [{ key: 'c1', label: '누워 있어요' }, { key: 'own', label: '직접 말할래요' }] };
+    expect(fromServer({ id: 'g3', from: 'galpi', kind: 'text', text: '쉬는 날엔?', quickReply, at: '2026-12-12T00:02:00.000Z' }))
+      .toEqual({ id: 'g3', kind: 'text', from: 'galpi', text: '쉬는 날엔?', quickReply, at: '2026-12-12T00:02:00.000Z' });
+    expect(fromServer({ id: 'm2', from: 'me', kind: 'text', text: '네', at: '2026-12-12T00:02:00.000Z' })).not.toHaveProperty('quickReply');
+  });
+
   it('표정 없는 표정 말은 버린다', () => {
     expect(fromServer({ id: 'x', from: 'galpi', kind: 'emoticon', at: 'a' })).toBeNull();
   });

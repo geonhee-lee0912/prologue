@@ -1,0 +1,69 @@
+import { GALPI_COPY } from '@prologue/shared';
+import { describe, expect, it } from 'vitest';
+import { answerQuickReplyLocally, openQuickReply, skipOffered } from './galpi-quick-reply';
+import type { GalpiMessage } from './types';
+
+const at = '2026-12-19T10:00:00.000Z';
+const ask = (quickReply?: Extract<GalpiMessage, { kind: 'text' }>['quickReply']): GalpiMessage =>
+  ({ id: 'q1', kind: 'text', from: 'galpi', text: '쉬는 날엔 주로 어때요?', at, quickReply });
+const choice = { type: 'choice' as const, answeredKey: null, options: [
+  { key: 'c1', label: '누워 있어요' }, { key: 'c2', label: '나가요' }, { key: 'own', label: GALPI_COPY.choiceOwn },
+] };
+let n = 0;
+const ctx = { now: new Date('2026-12-19T10:01:00.000Z'), newId: () => `local-${++n}` };
+
+describe('갈피가 건넨 버튼에 답하기 (앱 안의 예시)', () => {
+  it('선택지를 고르면 버튼은 답한 것으로 닫히고 고른 말이 내 말로 들어간다', () => {
+    const next = answerQuickReplyLocally([ask(choice)], 'q1', 'c2', ctx);
+    expect(next[0]).toMatchObject({ quickReply: { answeredKey: 'c2' } });
+    expect(next.slice(1)).toMatchObject([{ kind: 'text', from: 'me', text: '나가요' }]);
+  });
+
+  it('"직접 말할래요"는 버튼만 닫는다 — 말은 입력창에서 한다', () => {
+    const next = answerQuickReplyLocally([ask(choice)], 'q1', 'own', ctx);
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({ quickReply: { answeredKey: 'own' } });
+  });
+
+  it('조건 정보 허락·실용 정보·말 놓기는 내 답 뒤에 갈피가 정해진 말로 받는다', () => {
+    const condition = { type: 'condition_permission' as const, fact: 'company' as const, answeredKey: null,
+      options: [{ key: 'allow', label: '적어도 돼요' }, { key: 'deny', label: '서고에만 둘게요' }] };
+    expect(answerQuickReplyLocally([ask(condition)], 'q1', 'deny', ctx).slice(1).map(m => m.kind === 'text' && m.text))
+      .toEqual(['서고에만 둘게요', GALPI_COPY.conditionAck.deny]);
+    const speech = { type: 'speech_level' as const, answeredKey: null,
+      options: [{ key: 'casual', label: '좋아, 편하게 하자' }, { key: 'keep', label: '지금이 좋아요' }] };
+    expect(answerQuickReplyLocally([ask(speech)], 'q1', 'casual', ctx).at(-1)).toMatchObject({ from: 'galpi', text: GALPI_COPY.speechAck.casual });
+  });
+
+  it('구독 이야기의 나중에·한동안 묻지 마는 말을 남기지 않는다', () => {
+    const pitch = { type: 'membership_pitch' as const, answeredKey: null, options: [{ key: 'later', label: '나중에' }, { key: 'mute', label: '한동안 묻지 마' }] };
+    expect(answerQuickReplyLocally([ask(pitch)], 'q1', 'mute', ctx)).toEqual([{ ...ask(pitch), quickReply: { ...pitch, answeredKey: 'mute' } }]);
+  });
+
+  it('이미 답했거나 없는 버튼이면 그대로 둔다', () => {
+    const done = [ask({ ...choice, answeredKey: 'c1' })];
+    expect(answerQuickReplyLocally(done, 'q1', 'c2', ctx)).toBe(done);
+    expect(answerQuickReplyLocally(done, 'nope', 'c2', ctx)).toBe(done);
+    const fresh = [ask(choice)];
+    expect(answerQuickReplyLocally(fresh, 'q1', 'zzz', ctx)).toBe(fresh);
+  });
+});
+
+describe('버튼과 건너뛰기를 보일 때', () => {
+  it('답하지 않은 버튼만 연다', () => {
+    expect(openQuickReply(ask(choice))).toBe(choice);
+    expect(openQuickReply(ask({ ...choice, answeredKey: 'c1' }))).toBeUndefined();
+    expect(openQuickReply(ask())).toBeUndefined();
+  });
+
+  it('"다른 얘기 할래요"는 마지막 말이 버튼 없는 갈피의 말이고, 갈피가 쓰는 중이 아니고, 입력이 열려 있고, 내가 한 번이라도 말한 뒤에만', () => {
+    const mine: GalpiMessage = { id: 'm1', kind: 'text', from: 'me', text: '네', at };
+    expect(skipOffered([mine, ask()], { writing: false, input: 'free' })).toBe(true);
+    expect(skipOffered([ask()], { writing: false, input: 'free' })).toBe(false);
+    expect(skipOffered([mine, ask(choice)], { writing: false, input: 'free' })).toBe(false);
+    expect(skipOffered([ask(), mine], { writing: false, input: 'free' })).toBe(false);
+    expect(skipOffered([mine, ask()], { writing: true, input: 'free' })).toBe(false);
+    expect(skipOffered([mine, ask()], { writing: false, input: 'closed' })).toBe(false);
+    expect(skipOffered([], { writing: false, input: 'free' })).toBe(false);
+  });
+});

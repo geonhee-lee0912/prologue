@@ -12,6 +12,9 @@ import { Text, TextInput } from '../../components/AppText';
 import { ChatAnnouncement } from '../../components/ChatAnnouncement';
 import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
+import { GalpiQuickReplies, GalpiSkip, GalpiWriting } from '../../components/GalpiQuickReplies';
+import { openQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
+import { GALPI_SKIP_TEXT } from '@prologue/shared';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
 import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
@@ -99,6 +102,8 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const queueGalpiReply = useAppStore(s => s.queueGalpiReply);
   const settleGalpiReply = useAppStore(s => s.settleGalpiReply);
   const markGalpiRead = useAppStore((s) => s.markGalpiRead);
+  const galpiInput = useAppStore(s => s.galpiInput);
+  const answerQuickReply = useAppStore(s => s.answerGalpiQuickReply);
   const draft = useAppStore(s => s.galpiDraft);
   const setDraft = useAppStore(s => s.setGalpiDraft);
   const scrollRef = useRef<ScrollView>(null);
@@ -161,7 +166,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const [source, setSource] = useState<'checking' | 'mock' | 'server'>(preview || tasteLetterId ? 'mock' : 'checking');
   const [entryFailure, setEntryFailure] = useState<GalpiFailure | null>(null);
   // 갈피가 답을 적고 있다 — 서버가 텀 뒤에 답을 만든다. 그동안 표시하고 답을 가져온다 (에이전트 설계 7.3·7.4)
-  const [writing, setWriting] = useState(false);
+  const [writing, setWriting] = useState(() => __DEV__ && preview === 'galpi-writing');
   const [opening, setOpening] = useState(0);
   useEffect(() => {
     if (source !== 'checking') return;
@@ -218,9 +223,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   };
   const openProfile = () => router.push('/galpi/room');
   const sendToServer = async (text: string, retryId?: string) => {
-    // 무료는 갈피가 물을 때만 짧게 답한다 (컨셉 v2 5.2) — 서버는 아직 이 차이를 모른다
-    if (mode === 'listen') return showNotice();
-    const id = queueGalpiReply(retryId ? text : mode === 'answer' ? freeAnswer(text) : text.trim(), retryId);
+    // 서버가 입력 상태를 주면 그것을 따른다(에이전트 설계 9장). 없으면 옛 규칙 — 무료는 갈피가 물을 때만 짧게 (컨셉 v2 5.2)
+    if (galpiInput === 'closed' || (galpiInput === null && mode === 'listen')) return galpiInput === null ? showNotice() : undefined;
+    const id = queueGalpiReply(retryId ? text : galpiInput === null && mode === 'answer' ? freeAnswer(text) : text.trim(), retryId);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
     const sent = useAppStore.getState().failedGalpiReplies.find(reply => reply.id === id);
     // 보내는 중인 말의 id 를 중복 방지 번호로 쓴다 — 다시 보내기도 같은 id 라 서버에 한 번만 남는다
@@ -229,6 +234,10 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     if (result.kind === 'ok' && result.writing) setWriting(true);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   };
+  const inputLabel = galpiInput === 'reply_only' || (galpiInput === null && mode === 'answer') ? '갈피에게 답하기' : '갈피에게 말하기';
+  // 버튼 답·건너뛰기는 앱 안의 예시에서 먼저 보인다. 서버 연결은 시안 확인 뒤 (BACKLOG 11절)
+  const buttons = source !== 'server';
+  const skip = () => { sendToGalpi(GALPI_SKIP_TEXT, { skipped: true }); requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true })); };
   const send = (text: string, retryId?: string) => {
     if (!text.trim() || source === 'checking') return;
     useAppStore.getState().refreshShopAccess();
@@ -268,8 +277,14 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       <NoShowNoticeRow />
       <LaunchProgressRow />
       <IntroductionRequestRow />
+      {galpiInput === 'reply_only' && <Text style={[TYPE.caption, styles.inputHint, { color: t.sub }]}>오늘은 갈피가 꺼낸 이야기에 답할 수 있어요</Text>}
       <View style={styles.inputRow}>
-        {mode === 'listen' && !draft ? (
+        {galpiInput === 'closed' ? (
+          <View style={styles.lockedInput} accessibilityLiveRegion="polite">
+            {/* 오늘 다 찬 까닭은 갈피가 대화에서 말한다(GALPI_COPY.dailyLimitClose) — 입력창은 언제 열리는지만 */}
+            <Text style={[TYPE.supporting, styles.flex, { color: t.sub }]}>내일 다시 말을 걸 수 있어요</Text>
+          </View>
+        ) : galpiInput === null && mode === 'listen' && !draft ? (
           <Pressable accessibilityRole="button" accessibilityLabel="갈피가 물어볼 때 답할 수 있어요. 안내 보기"
             onPress={() => { showNotice(); scrollRef.current?.scrollToEnd({ animated: true }); }}
             style={styles.lockedInput}>
@@ -281,9 +296,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              placeholder={mode === 'answer' ? '갈피에게 답하기' : '갈피에게 말하기'}
-              accessibilityLabel={mode === 'answer' ? '갈피에게 답하기' : '갈피에게 말하기'}
-              maxLength={mode === 'answer' ? POLICY.galpi.freeAnswerMaxChars : undefined}
+              placeholder={inputLabel}
+              accessibilityLabel={inputLabel}
+              maxLength={galpiInput === null && mode === 'answer' ? POLICY.galpi.freeAnswerMaxChars : undefined}
               placeholderTextColor={t.sub}
               style={[chatSurfaces.composerInput, styles.input, { color: t.ink }]}
               {...(Platform.OS === 'web' ? { rows: 1 } : {})}
@@ -343,6 +358,10 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           checkVisible();
         }}>
           {row}
+          {buttons && openQuickReply(m) && <GalpiQuickReplies reply={openQuickReply(m)!} onAnswer={key => {
+            answerQuickReply(m.id, key);
+            requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+          }} />}
           {hasSuggestedStory && <Pressable accessibilityRole="button" style={styles.storyLink}
             onPress={() => router.push({ pathname: '/me/letter-stories/[id]', params: { id: letter.id } })}>
             <Ionicons name="reader-outline" size={16} color={t.ink} />
@@ -368,9 +387,8 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           </View>}
         </View>;
       })}
-      {source === 'server' && writing && <View style={styles.writingLine}>
-        <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">갈피가 적고 있어요</Text>
-      </View>}
+      {buttons && !tasteLetterId && skipOffered(messages, { writing, input: galpiInput ?? (mode === 'listen' ? 'closed' : 'free') }) && <GalpiSkip label={GALPI_SKIP_TEXT} onPress={skip} />}
+      {writing && <GalpiWriting />}
       {tasteReason && <LetterTastePrompt reason={tasteReason} colors={colors} />}
       {!tasteLetterId && mode === 'listen' && noticeShown ? (
         <View style={[styles.infoBubble, chatSurfaces.bubble, { width: maxBubbleWidth, backgroundColor: colors.incoming }]}>
@@ -407,7 +425,7 @@ const styles = StyleSheet.create({
   failedReply: { alignItems: 'flex-end' },
   storyLink: { alignSelf: 'flex-start', minHeight: 44, marginLeft: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   retryLine: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', gap: SPACE.s },
-  writingLine: { alignSelf: 'flex-start', paddingVertical: SPACE.xs },
+  inputHint: { paddingHorizontal: SPACE.s },
   retryButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   infoBubble: { alignSelf: 'flex-start', padding: SPACE.m, gap: SPACE.s, marginTop: SPACE.l },
   infoLink: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },

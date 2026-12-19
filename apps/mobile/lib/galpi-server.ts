@@ -40,12 +40,12 @@ export function galpiFailure(error: unknown): GalpiFailure {
   }
 }
 
-/** 서버의 말을 앱의 말로. 버튼 답(quickReply)은 아직 그리지 않는다 */
+/** 서버의 말을 앱의 말로. 갈피가 건넨 버튼(quickReply)은 말에 붙여 둔다 */
 export function fromServer(m: GalpiMessageDto): GalpiMessage | null {
   if (m.kind === 'emoticon') {
     return m.from === 'galpi' && m.expression ? { id: m.id, kind: 'emoticon', from: 'galpi', expression: m.expression, at: m.at } : null;
   }
-  return { id: m.id, kind: 'text', from: m.from, text: m.text ?? '', at: m.at };
+  return { id: m.id, kind: 'text', from: m.from, text: m.text ?? '', ...(m.quickReply ? { quickReply: m.quickReply } : {}), at: m.at };
 }
 
 const toApp = (result: GalpiTurnResultDto) =>

@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Stack, useRootNavigationState, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState as NativeAppState, Platform } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONT_FILES } from '../assets/fonts';
@@ -13,6 +13,13 @@ import { useIntroductionDelivery } from '../mock/use-introduction-delivery';
 import { useLetterNotificationRoute } from '../lib/use-letter-notification-route';
 
 export default function RootLayout() {
+  // 갈피 대화방 시안은 화면이 열리기 전에 놓는다 — 열린 뒤에 바꾸면 대화 끝으로 내려가지 않는다
+  useState(() => {
+    if (!__DEV__ || Platform.OS !== 'web' || window.name !== 'prologue-device-frame') return;
+    const { galpiChatPreview, isGalpiChatPreview } = require('../mock/galpi-chat-preview') as typeof import('../mock/galpi-chat-preview');
+    const preview = new URLSearchParams(window.location.search).get('preview');
+    if (isGalpiChatPreview(preview)) useAppStore.setState(galpiChatPreview(preview, new Date()));
+  });
   useIntroductionDelivery();
   const [fontsLoaded] = useFonts(FONT_FILES);
   const router = useRouter();

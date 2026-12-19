@@ -28,7 +28,8 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type ConditionKind, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type ConditionKind, type GalpiInputState, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { answerQuickReplyLocally } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
 export const MAX_QUESTION_REPLY = 100;
@@ -120,6 +121,14 @@ export interface AppStore extends AppState, ShopSlice {
   queueGalpiReply: (text: string, retryId?: string) => string;
   /** 서버 연결 — 보낸 결과로 '보내는 중'을 대화에 넣거나 실패로 바꾼다 */
   settleGalpiReply: (id: string, result: GalpiServerResult) => void;
+  /**
+   * 지금 갈피에게 말할 수 있는가 — 서버가 준 입력 상태(에이전트 설계 9장). null 이면 앱 안의 예시 규칙을 따른다.
+   * 앱이 막는 것은 편의이고 지키는 것은 서버다
+   */
+  galpiInput: GalpiInputState | null;
+  setGalpiInput: (input: GalpiInputState | null) => void;
+  /** 갈피가 건넨 버튼에 답하기 — 앱 안의 예시. 서버에 이어져 있으면 서버의 답으로 바꾼다 */
+  answerGalpiQuickReply: (messageId: string, key: string) => void;
   confirmMeetingAreas: (messageId: string, areas: string[]) => void;
   answerMeetingFollowup: (meetingKey: string, answer: A.MeetingAnswer) => void;
   saveMeetingFeedbackCriterion: (meetingKey: string, key: FeedbackKey | null, scope: FeedbackScope) => void;
@@ -208,6 +217,12 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   galpiDraft: '',
   setGalpiDraft: text => set({ galpiDraft: text }),
   failedGalpiReplies: [],
+  galpiInput: null,
+  setGalpiInput: input => set({ galpiInput: input }),
+  answerGalpiQuickReply: (messageId, key) => set(s => {
+    const galpiMessages = answerQuickReplyLocally(s.galpiMessages, messageId, key, ctx());
+    return galpiMessages === s.galpiMessages ? s : { galpiMessages };
+  }),
   trialEndsAt: null,
   setMockLaunchProgress: progress => set(s => {
     if (!gathering(s)) return s;
@@ -449,7 +464,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
       galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
-      trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
+      trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiInput: null, galpiReadIds: [],
       chatConsent: false, advertisingPushConsent: false, signupChecked: [] });
   },
   beginSession: () => {
