@@ -79,7 +79,11 @@ describe('이번 수 고르기 (에이전트 설계 4.2)', () => {
   });
 
   it('화제가 마무리되면 맺는다', () => {
-    expect(chooseMove(input({ signals: { ...quiet, topicDone: true }, ...short }))).toBe('close');
+    expect(chooseMove(input({ signals: { ...quiet, topicDone: true }, galpiQuestionStreak: 1, ...short }))).toBe('close');
+  });
+
+  it('직전 턴에 이미 맺었거나 반응만 했으면(질문 연속 0) 다시 맺지 않고 다른 화제로 옮긴다 — 맺기 두 번 연달아 (실제 평가 12-13)', () => {
+    expect(chooseMove(input({ signals: { ...quiet, topicDone: true }, galpiQuestionStreak: 0, ...short }))).toBe('shift');
   });
 
   it('직전 턴에 화제가 마무리됐어도 이번에 긴 말을 꺼내면 맺지 않고 따라 묻는다 — 신호는 한 턴 늦다 (실제 평가 12-13)', () => {

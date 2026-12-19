@@ -23,6 +23,12 @@ import type { WikiService, WikiSnapshot } from './wiki/wiki.service';
 
 const logger = new Logger('GalpiReply');
 
+/**
+ * 갈피 답의 출력 한도 — 모델의 보이지 않는 추론도 이 안에서 쓴다. 400 이면 추론이 다 써 답이 비는 일이 잦았다(실제 GPT-6 Luna 평가 12-13).
+ * 한도는 상한일 뿐 쓴 만큼만 값을 낸다. 추론 세기는 낮추지 않는다(운영자 12-13)
+ */
+export const REPLY_MAX_OUTPUT_TOKENS = 2000;
+
 /** pseudonymize() 가 이름 자리에 넣는 말 — 갈피가 그대로 따라 쓰면 호칭 자리표시자로 돌린다 */
 const PSEUDONYM_NAME = '[이름]';
 
@@ -121,9 +127,13 @@ export async function completeReply(
   llm: LlmProvider,
   request: { userId: string; purpose: 'reply' | 'proactive'; messages: LlmMessage[] },
   extraBanned: (text: string) => string[] = () => [],
+  /** 이번 수에 맞는 모양인지 — 어긋나면 고칠 말을 돌려준다(선택지 수인데 choice 없음, 반응 수인데 질문). 한 번만 다시 묻는다 */
+  shape: (reply: ParsedReply) => string | null = () => null,
 ): Promise<ReplyOutcome> {
   let prompt = request.messages;
   let crisis: CrisisKind = 'none';
+  /** 모양만 어긋났던 답 — 다시 물은 답을 못 쓰면 대체 문장 대신 이걸 쓴다 */
+  let misshapen: ParsedReply | null = null;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     let raw: string;
     try {
@@ -132,7 +142,7 @@ export async function completeReply(
         userId: request.userId,
         messages: prompt,
         responseFormat: 'json',
-        maxOutputTokens: 400,
+        maxOutputTokens: REPLY_MAX_OUTPUT_TOKENS,
       });
       raw = result.content;
     } catch (error) {
@@ -150,13 +160,19 @@ export async function completeReply(
     const banned = bubbles.flatMap((b) => [...findForbidden(b.text), ...extraBanned(b.text)]);
     if (parsed && bubbles.length > 0 && banned.length === 0) {
       // 버려진 앞 시도가 더 센 신호를 알렸다면 받아들인 답의 신호도 그 값으로 맞춘다 (crisis 와 reply.signals.crisis 는 늘 같다)
-      return { reply: { ...parsed, bubbles, signals: { ...parsed.signals, crisis } }, crisis };
+      const usable = { ...parsed, bubbles, signals: { ...parsed.signals, crisis } };
+      const fix = attempt === 0 ? shape(usable) : null;
+      if (!fix) return { reply: usable, crisis };
+      misshapen = usable;
+      prompt = [...request.messages, { role: 'system', content: `방금 답이 이번 수에 맞지 않았다. ${fix} JSON 으로 다시 답한다.` }];
+      continue;
     }
     const note = banned.length
       ? `방금 답에 쓰지 않는 말(${banned.join(', ')})이 있었다. 그 말 없이 JSON 으로 다시 답한다.`
       : '방금 답이 형식에 맞지 않았다. 규칙대로 JSON 객체 하나로 다시 답한다.';
     prompt = [...request.messages, { role: 'system', content: note }];
   }
+  if (misshapen) return { reply: { ...misshapen, signals: { ...misshapen.signals, crisis } }, crisis };
   // 로그에는 사용자 ID 만 — 답의 내용이나 걸린 말은 남기지 않는다 (CLAUDE.md 10.3)
   logger.warn(`${request.purpose} reply unusable user=${request.userId}`);
   return { reply: null, crisis };

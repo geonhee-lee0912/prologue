@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GALPI_SYSTEM_PROMPT } from './system-prompt';
 import { MOVE_INSTRUCTIONS } from './move-instruction';
 import { buildReplyMessages, type ReplyPromptInput, type TurnDirection } from './reply-prompt';
+import { REPORT_SYSTEM_PROMPT } from '../report/report.prompt';
 
 const emptyPages = (): Record<WikiPageKey, string[]> => ({
   now: [],
@@ -129,7 +130,7 @@ describe('사용자별 프롬프트', () => {
     expect(buildReplyMessages(input())[1].content).toContain('반존대');
   });
 
-  it('서고·빈칸·모르는 실용 정보·물을 수 있는 조건 정보를 적는다', () => {
+  it('서고·빈칸·모르는 실용 정보를 적고, 물을 수 있는 조건 정보는 적지 않는다 — 서버가 묻는다', () => {
     const pages = emptyPages();
     pages.now = ['퇴근 뒤에는 혼자 걷는다'];
     pages.next_topics = ['금요일에 발표가 있다'];
@@ -138,12 +139,36 @@ describe('사용자별 프롬프트', () => {
     expect(context).toContain('다음에 꺼낼 것: 금요일에 발표가 있다');
     expect(context).toContain('[빈칸] 사람들');
     expect(context).toContain('[아직 모르는 실용 정보] smoking, marriage_intent, children_intent');
-    expect(context).toContain('[편지 허락을 물을 수 있는 조건 정보] company');
+    expect(context).not.toContain('company');
   });
 
   it('민감한 이야기 직후와 건너뛰기를 알린다', () => {
     const context = buildReplyMessages(input({ flags: { sensitiveJustNow: true, skipped: true } }))[1].content;
     expect(context).toContain('이번에는 질문하지 않는다');
     expect(context).toContain('이유를 묻지 말고');
+  });
+});
+
+describe('실제 GPT-6 Luna 평가로 다듬은 지시 (12-13)', () => {
+  it('따라 묻기·옮기기는 앞에서 물었는데 답이 없던 질문을 다시 묻지 않는다', () => {
+    for (const move of ['follow', 'shift'] as const) expect(MOVE_INSTRUCTIONS[move]).toContain('이미 물었는데 답하지 않은 질문은 다시 묻지 않는다');
+  });
+
+  it('선택지 수는 choice 를 비워 두지 않는다', () => {
+    expect(MOVE_INSTRUCTIONS.choice).toContain('choice 를 비워 두지 않는다');
+  });
+
+  it('반응만·맺기는 물음표로 끝내지 않는다', () => {
+    for (const move of ['react', 'close'] as const) expect(MOVE_INSTRUCTIONS[move]).toContain('물음표를 쓰지 않는다');
+  });
+
+  it('조건 정보 허락은 갈피가 직접 묻지 않는다 — 서버가 묻는다', () => {
+    expect(GALPI_SYSTEM_PROMPT).toContain('갈피는 그 허락을 직접 묻지 않는다');
+    expect(GALPI_SYSTEM_PROMPT).not.toContain('"type": "condition_permission"');
+  });
+
+  it('리포트는 "당신"이라고 부르지 않고, 비어 있는 장은 말하지 않는다', () => {
+    expect(REPORT_SYSTEM_PROMPT).toContain('"당신"이라고 부르지 않는다');
+    expect(REPORT_SYSTEM_PROMPT).toContain('비어 있는 장은 언급하지 않는다');
   });
 });

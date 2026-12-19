@@ -84,7 +84,8 @@ export function chooseMove(input: MoveInput): Move {
 
   if (signals?.closingWords || input.galpiQuestionStreak >= agent.questionStreakForReact || input.lateNight) return 'react';
   // 신호는 직전 턴에 읽은 것이라 한 턴 늦다 — 이번에 긴 말을 꺼냈으면 맺지 않는다 (실제 GPT-6 Luna 평가 12-13)
-  if (signals?.topicDone && shortAnswer) return 'close';
+  // 직전 턴이 맺기·반응(질문 연속 0)이었으면 이미 맺은 것 — 다시 맺지 않고 다른 화제로 옮긴다 (실제 평가 12-13)
+  if (signals?.topicDone && shortAnswer) return input.galpiQuestionStreak > 0 ? 'close' : 'shift';
   const canFollow = input.followUpCount < agent.maxFollowUps;
   if (canFollow && (signals?.newFact || !shortAnswer)) return 'follow';
   if (input.shortAnswerStreak >= 2) return choiceOrShift;

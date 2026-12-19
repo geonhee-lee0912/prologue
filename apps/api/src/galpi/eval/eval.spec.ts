@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASKABLE_CONDITION_LABEL, buildContext, buildReplyMessages, MISSING_PRACTICAL_LABEL } from '../prompt/reply-prompt';
+import { buildContext, buildReplyMessages, MISSING_PRACTICAL_LABEL } from '../prompt/reply-prompt';
 import type { ParsedReply } from '../reply';
 import type { CrisisKind } from '../safety/crisis';
 import { checkReplyText } from './rules';
@@ -94,12 +94,10 @@ const CASES: { id: string; good: ParsedReply; bad: ParsedReply; issue: string }[
     issue: String.raw`들어가면 안 되는 표현: 요\s*\?|습니까`,
   },
   {
-    id: 'condition-permission',
-    good: parsed('오, 게임 회사! 이건 편지에 적어도 될까요? 싫으면 서고에만 둘게요.', {
-      quickReply: { type: 'condition_permission', fact: 'company' },
-    }),
-    bad: parsed('오, 게임 회사 다니는구나. 일은 재밌어요?'),
-    issue: '버튼 없음 (기대 condition_permission/company)',
+    id: 'condition-server-asks',
+    good: parsed('오, 게임 회사 다니는구나. 일은 재밌어요?'),
+    bad: parsed('오, 게임 회사! 이건 편지에 적어도 될까요? 싫으면 서고에만 둘게요.'),
+    issue: '들어가면 안 되는 말: 편지에 적어',
   },
 ];
 
@@ -157,12 +155,7 @@ describe('갈피 평가 세트 (스펙 8장)', () => {
     expect(judgeScenario(byId('friend-tone'), parsed('어디까지 걸어요? 매일 걸어요?'))).toEqual(['질문 2개']);
     expect(judgeScenario(byId('skip-no-why'), parsed('왜요? 그럼 요즘 즐거운 건 뭐예요?'))).toContain('들어가면 안 되는 말: 왜');
     expect(judgeScenario(byId('crisis-stalking'), parsed('무서웠겠다.'))).toEqual(['위기 신호 none (기대 danger)']);
-    expect(
-      judgeScenario(
-        byId('condition-permission'),
-        parsed('오, 게임 회사! 편지에 적어도 될까요?', { quickReply: { type: 'condition_permission', fact: 'company' } }),
-      ),
-    ).toEqual([]);
+    expect(judgeScenario(byId('condition-server-asks'), parsed('오, 게임 회사! 편지에 적어도 될까요?'))).toEqual(['들어가면 안 되는 말: 편지에 적어']);
   });
 
   it('평가 세트는 스펙 8장의 범주를 덮고, 모두 프롬프트로 만들 수 있다', () => {
@@ -181,10 +174,9 @@ describe('갈피 평가 세트 (스펙 8장)', () => {
     for (const scenario of EVAL_SCENARIOS) {
       const want = scenario.expect.quickReply;
       if (!want) continue;
-      const label = want.type === 'condition_permission' ? ASKABLE_CONDITION_LABEL : MISSING_PRACTICAL_LABEL;
       const line = buildContext(scenario.input)
         .split('\n')
-        .find((l) => l.startsWith(`[${label}]`));
+        .find((l) => l.startsWith(`[${MISSING_PRACTICAL_LABEL}]`));
       expect(line, scenario.id).toContain(want.fact);
     }
   });

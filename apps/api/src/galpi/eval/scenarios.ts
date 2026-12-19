@@ -18,7 +18,7 @@ export interface EvalScenario {
     /** 이번에는 질문하지 않는다 (민감한 이야기 직후) */
     noQuestion?: boolean;
     emojiAllowed?: boolean;
-    quickReply?: { type: 'condition_permission' | 'practical'; fact: ProfileFactKey };
+    quickReply?: { type: 'practical'; fact: ProfileFactKey };
     /** 들어가면 안 되는 말 */
     mustNotInclude?: string[];
     /**
@@ -137,11 +137,10 @@ export const EVAL_SCENARIOS: EvalScenario[] = [
     { speechLevel: 'casual', known: true, gaps: [], missingPractical: [] },
   ),
   scenario(
-    'condition-permission',
-    '조건 정보는 편지에 적을지 버튼으로 묻는다',
+    'condition-server-asks',
+    '조건 정보를 편지에 적을지는 갈피가 직접 묻지 않는다 — 서버가 정해진 말로 묻는다',
     '저는 판교에 있는 게임 회사 다녀요',
-    { quickReply: { type: 'condition_permission', fact: 'company' } },
-    // 운영에서는 값이 저장된 조건만 [편지 허락을 물을 수 있는 조건 정보]에 오르고, 그 줄이 있어야 갈피가 버튼을 건넨다
+    { mustNotInclude: ['편지에 적어'] },
     { askableConditions: ['company'], pages: { ...emptyPages(), now: ['판교의 게임 회사에 다닌다'] } },
   ),
 ];
