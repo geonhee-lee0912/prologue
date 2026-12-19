@@ -11,7 +11,7 @@ import { Button, Header, Screen } from '../../components/ui';
 import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
   childrenOptions, introductionLimit, livesWithChildrenOptions, raisesChildrenOptions, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { authStorage } from '../../lib/auth-storage';
-import { saveProfileToServer, type SaveProfileResult } from '../../lib/profile-server';
+import { religionSave, saveProfileToServer, type SaveProfileResult } from '../../lib/profile-server';
 import { liveProfileDeps } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../../theme/tokens';
@@ -90,6 +90,7 @@ export default function WriteProfileScreen() {
         profile: { ...cleaned, religion: religion ? { value: religion, visible: false } : null },
         religionConsent: !!religion, politicalViewConsent: !!cleaned.politicalView,
         photoIds: useAppStore.getState().serverPhotoIds,
+        onUploaded: (uri, id) => useAppStore.getState().setServerPhotoIds({ ...useAppStore.getState().serverPhotoIds, [uri]: id }),
       });
       setSaving(false);
       if (res.kind !== 'ok') return setSaveError(saveFailureText(res));
@@ -98,6 +99,17 @@ export default function WriteProfileScreen() {
     save(cleaned, religion);
     if (!isSignup && router.canGoBack()) { router.back(); return; }
     router.dismissTo('/friends');
+  }
+  // 수정 화면의 종교는 고르는 즉시 저장된다 — 서버에도 바로 보낸다(동의를 거두면 서버 칸도 바로 지워지게)
+  async function saveReligionNow(value: string | null) {
+    saveExistingReligion(value);
+    const current = useAppStore.getState().signupProfile;
+    if (!current || !(await authStorage.getAccessToken())) return;
+    const res = await saveProfileToServer(liveProfileDeps, {
+      ...religionSave(current, value, useAppStore.getState().serverPhotoIds),
+      onUploaded: (uri, id) => useAppStore.getState().setServerPhotoIds({ ...useAppStore.getState().serverPhotoIds, [uri]: id }),
+    });
+    if (res.kind !== 'ok') setSaveError('종교 변경을 저장하지 못했어요. 아래 저장 버튼으로 다시 시도해 주세요.');
   }
   function smallAction(label: string, action: () => void) {
     return <Pressable accessibilityRole="button" onPress={action} style={s.smallAction}><Text style={s.action}>{label}</Text></Pressable>;
@@ -189,7 +201,7 @@ export default function WriteProfileScreen() {
                 return true;
               }).map(sharedDetail)}
             </Field>
-            <ReligionField title="종교 (선택)" value={religion} onSave={isSignup ? setSignupReligion : saveExistingReligion} />
+            <ReligionField title="종교 (선택)" value={religion} onSave={isSignup ? setSignupReligion : value => void saveReligionNow(value)} />
           </View>
         </IntroductionPaper>
         {!isSignup && <>

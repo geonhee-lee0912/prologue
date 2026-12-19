@@ -99,6 +99,13 @@ export const api = {
       body: JSON.stringify({ sessionId, callbackToken, consents }),
     });
   },
+  /** 접근 토큰 새로 받기 — 갱신 토큰은 돌려 쓰지 않고 새것으로 바뀐다 */
+  refreshTokens(refreshToken: string) {
+    return request<{ accessToken: string; refreshToken: string }>('/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+  },
   loginApple(appleIdentityToken: string) {
     return request<AuthResponse>('/auth/login/apple', {
       method: 'POST',

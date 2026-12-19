@@ -14,7 +14,19 @@ async function toUpload(uri: string): Promise<UploadAsset> {
   return { uri, mimeType: type, file: new File([blob], `photo.${type.split('/')[1] ?? 'jpg'}`, { type }) };
 }
 
-export const liveProfileDeps: ProfileServerDeps = { getAccessToken: authStorage.getAccessToken, api, toUpload };
+async function refresh(): Promise<string | null> {
+  const refreshToken = await authStorage.getRefreshToken();
+  if (!refreshToken) return null;
+  try {
+    const next = await api.refreshTokens(refreshToken);
+    await authStorage.setTokens(next.accessToken, next.refreshToken);
+    return next.accessToken;
+  } catch {
+    return null;
+  }
+}
+
+export const liveProfileDeps: ProfileServerDeps = { getAccessToken: authStorage.getAccessToken, refresh, api, toUpload };
 
 /**
  * 소개 기준을 기기에 저장한 뒤 서버에도 보낸다. 실패해도 기기 값은 그대로 두고 알린다.

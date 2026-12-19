@@ -11,12 +11,27 @@ type UploadAsset = Parameters<typeof api.uploadPhoto>[1];
 
 export type ProfileServerDeps = {
   getAccessToken: () => Promise<string | null>;
+  /** 접근 토큰이 끝났을 때 갱신 토큰으로 새로 받는다. 못 받으면 null */
+  refresh: () => Promise<string | null>;
   api: Pick<typeof api, 'uploadPhoto' | 'saveBasicProfile' | 'getBasicProfile' | 'saveIntroductionCriteria'>;
   /** 기기 URI → 올릴 파일. 웹은 URI 를 읽어 File 로 만든다 */
   toUpload: (uri: string) => Promise<UploadAsset>;
 };
 
 type Failure = { kind: 'network' | 'expired' | 'failed' };
+
+/** 401 이면 토큰을 한 번 새로 받아 다시 부른다 — 긴 작성 화면에서 15분 토큰이 끝나도 입력을 잃지 않게 */
+async function withToken<T>(deps: ProfileServerDeps, token: { current: string }, call: (token: string) => Promise<T>): Promise<T> {
+  try {
+    return await call(token.current);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
+    const next = await deps.refresh();
+    if (!next) throw e;
+    token.current = next;
+    return call(next);
+  }
+}
 
 function failure(e: unknown): Failure {
   if (!(e instanceof ApiError)) return { kind: 'network' };
@@ -29,12 +44,26 @@ export type SaveProfileResult =
   | { kind: 'invalid'; issues: string[] }
   | Failure;
 
+export type SaveProfileInput = { profile: SignupProfile; religionConsent: boolean; politicalViewConsent: boolean; photoIds: PhotoIdMap };
+
+/** 수정 화면의 종교 칸만 바꿀 때 — 저장된 프로필에 종교만 바꿔 보낸다. 지우면 동의 없이 보내 서버가 칸을 지운다 */
+export function religionSave(saved: SignupProfile, religion: string | null, photoIds: PhotoIdMap): SaveProfileInput {
+  return {
+    profile: { ...saved, religion: religion ? { value: religion, visible: false } : null },
+    religionConsent: !!religion, politicalViewConsent: !!saved.politicalView, photoIds,
+  };
+}
+
 export async function saveProfileToServer(
   deps: ProfileServerDeps,
-  input: { profile: SignupProfile; religionConsent: boolean; politicalViewConsent: boolean; photoIds: PhotoIdMap },
+  input: SaveProfileInput & {
+    /** 사진 하나를 올릴 때마다 — 저장이 실패해도 다음 시도에서 다시 올리지 않게 바로 기억한다 */
+    onUploaded?: (uri: string, id: string) => void;
+  },
 ): Promise<SaveProfileResult> {
-  const token = await deps.getAccessToken();
-  if (!token) return { kind: 'expired' };
+  const first = await deps.getAccessToken();
+  if (!first) return { kind: 'expired' };
+  const token = { current: first };
   const { photos, ...profile } = input.profile;
   const ids: string[] = [];
   for (const uri of photos) {
@@ -47,7 +76,9 @@ export async function saveProfileToServer(
       return { kind: 'photoFailed', uri };
     }
     try {
-      ids.push((await deps.api.uploadPhoto(token, asset)).id);
+      const { id } = await withToken(deps, token, t => deps.api.uploadPhoto(t, asset));
+      ids.push(id);
+      input.onUploaded?.(uri, id);
     } catch (e) {
       if (!(e instanceof ApiError)) return { kind: 'network' };
       if (e.status === 401) return { kind: 'expired' };
@@ -55,9 +86,9 @@ export async function saveProfileToServer(
     }
   }
   try {
-    const res = await deps.api.saveBasicProfile(token, {
+    const res = await withToken(deps, token, t => deps.api.saveBasicProfile(t, {
       profile, photoIds: ids, religionConsent: input.religionConsent, politicalViewConsent: input.politicalViewConsent,
-    });
+    }));
     const { photoIds: _ids, identity: _identity, nextStep, ...saved } = res;
     return { kind: 'ok', profile: { ...saved, photos }, photoIds: Object.fromEntries(photos.map((uri, i) => [uri, ids[i]])), nextStep };
   } catch (e) {
@@ -81,12 +112,12 @@ export async function loadProfileFromServer(deps: ProfileServerDeps, signal?: Ab
 }
 
 export async function saveCriteriaToServer(deps: ProfileServerDeps, c: IntroductionCriteria): Promise<'ok' | Failure['kind']> {
-  const token = await deps.getAccessToken();
-  if (!token) return 'expired';
+  const first = await deps.getAccessToken();
+  if (!first) return 'expired';
   try {
-    await deps.api.saveIntroductionCriteria(token, {
+    await withToken(deps, { current: first }, token => deps.api.saveIntroductionCriteria(token, {
       targetGender: c.targetGender, anyAge: c.anyAge, minAge: c.minAge, maxAge: c.maxAge, meetingAreas: c.meetingAreas, longDistance: c.longDistance,
-    });
+    }));
     return 'ok';
   } catch (e) {
     return failure(e).kind;
