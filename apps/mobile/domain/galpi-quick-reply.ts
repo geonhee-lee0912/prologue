@@ -50,3 +50,16 @@ export function skipOffered(messages: GalpiMessage[], opts: { writing: boolean; 
   if (!last || opts.writing || opts.input === 'closed') return false;
   return last.kind === 'text' && last.from === 'galpi' && !last.quickReply && messages.some(m => m.from === 'me');
 }
+
+/**
+ * 서버에 이어진 때 — 보내는 동안 버튼을 닫아 두 번 누르지 않게 하고(key), 실패하면 다시 연다(null).
+ * 고른 말과 갈피의 받는 말은 서버가 돌려준다
+ */
+export function markQuickReply(messages: GalpiMessage[], messageId: string, key: string | null): GalpiMessage[] {
+  const i = messages.findIndex(m => m.id === messageId);
+  const question = messages[i];
+  if (!question || question.kind !== 'text' || !question.quickReply) return messages;
+  const next = [...messages];
+  next[i] = { ...question, quickReply: { ...question.quickReply, answeredKey: key } };
+  return next;
+}

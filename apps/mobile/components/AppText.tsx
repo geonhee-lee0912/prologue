@@ -3,7 +3,7 @@
  * react-native 의 Text·TextInput 대신 이것을 쓴다. 굵기(fontWeight)는 글꼴 파일로 바뀌고,
  * 안쪽 Text 는 RN 처럼 바깥 굵기를 물려받는다.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, type Ref } from 'react';
 import {
   Platform,
   Text as RNText,
@@ -37,6 +37,7 @@ export function Text({ style, children, ...rest }: TextProps) {
   );
 }
 
-export function TextInput({ style, ...rest }: TextInputProps) {
-  return <RNTextInput {...rest} style={[TYPE.body, style, fontStyle(StyleSheet.flatten(style)?.fontWeight)]} />;
+/** ref 로 입력창을 열 수 있다 (갈피 "직접 말할래요") */
+export function TextInput({ style, ref, ...rest }: TextInputProps & { ref?: Ref<RNTextInput> }) {
+  return <RNTextInput ref={ref} {...rest} style={[TYPE.body, style, fontStyle(StyleSheet.flatten(style)?.fontWeight)]} />;
 }

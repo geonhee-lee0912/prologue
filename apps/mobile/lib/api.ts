@@ -134,6 +134,14 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+  /** 갈피가 건넨 버튼에 답하기 — 선택지면 고른 말과 상태, 그 밖에는 내 말과 갈피의 받는 말. 이미 답했으면 409 */
+  galpiAnswer(accessToken: string, messageId: string, key: string) {
+    return request<GalpiTurnResultDto>(`/galpi/messages/${encodeURIComponent(messageId)}/answer`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ key }),
+    });
+  },
   /** 그 말 뒤에 온 갈피 대화 */
   galpiAfter(accessToken: string, after: string) {
     return request<GalpiTurnResultDto>(`/galpi/messages?after=${encodeURIComponent(after)}`, {

@@ -29,7 +29,7 @@ import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
 import { isNewsReaction, type ConditionKind, type GalpiInputState, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
-import { answerQuickReplyLocally } from '../domain/galpi-quick-reply';
+import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
 export const MAX_QUESTION_REPLY = 100;
@@ -129,6 +129,8 @@ export interface AppStore extends AppState, ShopSlice {
   setGalpiInput: (input: GalpiInputState | null) => void;
   /** 갈피가 건넨 버튼에 답하기 — 앱 안의 예시. 서버에 이어져 있으면 서버의 답으로 바꾼다 */
   answerGalpiQuickReply: (messageId: string, key: string) => void;
+  /** 서버에 이어진 때 버튼 닫기(key)·다시 열기(null) — 고른 말은 서버가 돌려준다 */
+  markGalpiQuickReply: (messageId: string, key: string | null) => void;
   confirmMeetingAreas: (messageId: string, areas: string[]) => void;
   answerMeetingFollowup: (meetingKey: string, answer: A.MeetingAnswer) => void;
   saveMeetingFeedbackCriterion: (meetingKey: string, key: FeedbackKey | null, scope: FeedbackScope) => void;
@@ -221,6 +223,10 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setGalpiInput: input => set({ galpiInput: input }),
   answerGalpiQuickReply: (messageId, key) => set(s => {
     const galpiMessages = answerQuickReplyLocally(s.galpiMessages, messageId, key, ctx());
+    return galpiMessages === s.galpiMessages ? s : { galpiMessages };
+  }),
+  markGalpiQuickReply: (messageId, key) => set(s => {
+    const galpiMessages = markQuickReply(s.galpiMessages, messageId, key);
     return galpiMessages === s.galpiMessages ? s : { galpiMessages };
   }),
   trialEndsAt: null,

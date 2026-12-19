@@ -1,10 +1,15 @@
 /** 갈피 서버와 주고받은 결과를 대화방 상태에 넣는 규칙 — 서버 호출은 lib/galpi-server.ts */
+import type { GalpiInputState } from '@prologue/shared';
 import type { GalpiMessage } from './types';
 
 /** 실패 이유 — 화면이 안내 문구와 다음 행동을 고른다 */
 export type GalpiFailure = 'login' | 'identity' | 'consent' | 'blocked' | 'tooFast' | 'limit' | 'failed';
-/** writing: 갈피가 답을 쓰는 중 — 화면이 '쓰는 중'을 보이고 답을 가져온다. 모르면 비어 있다 */
-export type GalpiServerResult = { kind: 'ok'; messages: GalpiMessage[]; writing?: boolean } | { kind: 'failed'; reason: GalpiFailure };
+/**
+ * writing: 갈피가 답을 쓰는 중 — 화면이 '쓰는 중'을 보이고 답을 가져온다.
+ * input: 지금 말할 수 있는지(에이전트 설계 9장) — 화면이 입력창을 고른다. 둘 다 모르면 비어 있다
+ */
+export type GalpiServerResult = { kind: 'ok'; messages: GalpiMessage[]; writing?: boolean; input?: GalpiInputState }
+  | { kind: 'failed'; reason: GalpiFailure };
 
 /** 실패 안내 — 갈피의 말이 아니라 앱의 안내라 해요체 */
 export const GALPI_FAILURE_TEXT: Record<GalpiFailure, string> = {

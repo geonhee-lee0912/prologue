@@ -1,6 +1,6 @@
 import { GALPI_COPY } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
-import { answerQuickReplyLocally, openQuickReply, skipOffered } from './galpi-quick-reply';
+import { answerQuickReplyLocally, markQuickReply, openQuickReply, skipOffered } from './galpi-quick-reply';
 import type { GalpiMessage } from './types';
 
 const at = '2026-12-19T10:00:00.000Z';
@@ -65,5 +65,21 @@ describe('버튼과 건너뛰기를 보일 때', () => {
     expect(skipOffered([mine, ask()], { writing: true, input: 'free' })).toBe(false);
     expect(skipOffered([mine, ask()], { writing: false, input: 'closed' })).toBe(false);
     expect(skipOffered([], { writing: false, input: 'free' })).toBe(false);
+  });
+});
+
+describe('서버에 이어진 때 버튼 닫고 열기', () => {
+  it('보내는 동안 버튼을 닫아 두 번 누르지 않게 하고, 실패하면 다시 연다', () => {
+    const closed = markQuickReply([ask(choice)], 'q1', 'c1');
+    expect(closed).toHaveLength(1);
+    expect(openQuickReply(closed[0])).toBeUndefined();
+    const reopened = markQuickReply(closed, 'q1', null);
+    expect(openQuickReply(reopened[0])).toMatchObject({ answeredKey: null });
+  });
+
+  it('없는 말이나 버튼 없는 말은 그대로 둔다', () => {
+    const plain = [ask()];
+    expect(markQuickReply(plain, 'q1', 'c1')).toBe(plain);
+    expect(markQuickReply(plain, 'none', 'c1')).toBe(plain);
   });
 });
