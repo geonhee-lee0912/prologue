@@ -11,7 +11,7 @@ import {
   type IdentityVerificationStartResult,
   type SmsProvider,
 } from '@prologue/shared';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { AppException } from '../common/exceptions/app.exception';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -271,7 +271,8 @@ export class AuthService {
 
     const result = await this.identity.startVerification();
     this.sessionStore.start(result.sessionId, account);
-    this.logger.log(`identity session started: ${result.sessionId} (${provider ?? 'phone'})`);
+    // 세션 ID 는 끝난 뒤 다시 묻기에 쓰이므로 로그에 통째로 남기지 않는다
+    this.logger.log(`identity session started: ${result.sessionId.slice(0, 8)}… (${provider ?? 'phone'})`);
     return result;
   }
 
@@ -285,7 +286,21 @@ export class AuthService {
       );
     }
     // 앞서 끝난 요청의 응답을 앱이 못 받은 경우 — 본인인증 업체를 다시 부르지 않고 같은 계정을 돌려준다
+    const callbackHash = createHash('sha256').update(dto.callbackToken).digest('hex');
     if (session.completed) {
+      // 세션 ID 만으로는 토큰을 주지 않는다 — 같은 인증 결과를 들고 온 재요청만
+      if (session.completed.callbackHash !== callbackHash) {
+        throw new AppException(
+          ErrorCode.OTP_INVALID,
+          '본인 인증 세션이 만료되었거나 유효하지 않습니다. 다시 시작해 주세요.',
+          HttpStatus.UNAUTHORIZED,
+        );
+      }
+      const user = await this.prisma.user.findUnique({ where: { id: session.completed.userId } });
+      if (!user) {
+        throw new AppException(ErrorCode.UNAUTHORIZED, '계정을 찾을 수 없습니다.', HttpStatus.UNAUTHORIZED);
+      }
+      this.checkAccountStatus(user.status);
       return this.issueFor(session.completed.userId, session.completed.isNewUser);
     }
 
@@ -366,7 +381,7 @@ export class AuthService {
       this.logger.log(`new user signed up: ${user.id}`);
     }
 
-    this.sessionStore.complete(dto.sessionId, user.id, isNewUser);
+    this.sessionStore.complete(dto.sessionId, user.id, isNewUser, callbackHash);
     return this.issueFor(user.id, isNewUser);
   }
 

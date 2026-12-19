@@ -7,6 +7,7 @@ import { AppException } from '../common/exceptions/app.exception';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { PhotosService } from '../photos/photos.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { profileShapeIssue } from './profile-shape';
 import { FORM_FACT_KEYS, fromStored, toCriteria, toStored, type ReadFact } from './basic-profile.mapper';
 import { selfWrite, type FactRow } from './fact-rules';
 
@@ -61,7 +62,11 @@ export class BasicProfileService {
   }
 
   async save(userId: string, raw: SaveBasicProfileInput): Promise<BasicProfileView & { nextStep: OnboardingStep }> {
-    // 앱이 빠뜨린 칸은 빈 값으로 — 모양이 어긋나도 검사가 500 으로 깨지지 않게
+    const shapeIssue = profileShapeIssue((raw.profile ?? {}) as Record<string, unknown>);
+    if (shapeIssue) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR, '기본 프로필의 형식이 올바르지 않습니다.', HttpStatus.BAD_REQUEST, { field: shapeIssue });
+    }
+    // 앱이 빠뜨린 칸은 빈 값으로
     const input = { ...raw, profile: { ...emptyProfile, ...raw.profile, details: raw.profile?.details ?? {} } };
     const issues = profileIssues({ ...input.profile, photos: input.photoIds } as SignupProfile);
     if (issues.length) {
@@ -73,6 +78,11 @@ export class BasicProfileService {
     if (new Set(input.photoIds).size !== input.photoIds.length || input.photoIds.some((id) => !mineIds.has(id))) {
       throw new AppException(ErrorCode.VALIDATION_ERROR, '사진 목록이 올바르지 않습니다.', HttpStatus.BAD_REQUEST);
     }
+    // 사진 API 의 대표 지정과 같은 규칙 — 반려된 사진은 대표가 될 수 없다
+    if (mine.find((p) => p.id === input.photoIds[0])?.reviewStatus === 'rejected') {
+      throw new AppException(ErrorCode.VALIDATION_ERROR, '반려된 사진은 대표 사진으로 지정할 수 없습니다.', HttpStatus.BAD_REQUEST);
+    }
+    const removedKeys = mine.filter((p) => !input.photoIds.includes(p.id)).map((p) => p.storageKey);
 
     const stored = toStored(input.profile as SignupProfile, user.gender);
     const values = new Map(stored.facts.map((f) => [f.key, f]));
@@ -125,6 +135,8 @@ export class BasicProfileService {
         data: { deletedAt: new Date(), isMain: false },
       });
     });
+    // 빠진 사진은 저장소에서도 지운다 — 저장이 끝난 뒤에만(실패하면 사진이 그대로 남아야 한다)
+    if (removedKeys.length) await this.photos.removeStored(removedKeys);
     this.logger.log(`basic profile saved: ${userId}`);
 
     return { ...(await this.get(userId)), nextStep: await this.onboarding.nextStepFor(userId) };

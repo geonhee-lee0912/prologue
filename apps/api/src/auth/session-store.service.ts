@@ -7,7 +7,8 @@ interface IdentitySession {
   /** Apple 로그인으로 진입한 경우 appleId 보관 */
   appleId?: string;
   /** 본인인증을 마친 결과 — 응답을 못 받은 앱이 다시 물으면 같은 계정을 돌려준다 (가입 연결 설계 7장) */
-  completed?: { userId: string; isNewUser: boolean };
+  /** callbackHash — 끝낸 요청의 인증 결과 해시. 다시 묻는 요청도 같은 결과를 들고 와야 같은 계정을 준다 */
+  completed?: { userId: string; isNewUser: boolean; callbackHash: string };
 }
 
 /**
@@ -43,9 +44,9 @@ export class SessionStoreService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** 완료 결과를 남긴다 — 세션의 남은 시간 동안만 */
-  complete(sessionId: string, userId: string, isNewUser: boolean): void {
+  complete(sessionId: string, userId: string, isNewUser: boolean, callbackHash: string): void {
     const s = this.get(sessionId);
-    if (s) s.completed = { userId, isNewUser };
+    if (s) s.completed = { userId, isNewUser, callbackHash };
   }
 
   has(sessionId: string): boolean {

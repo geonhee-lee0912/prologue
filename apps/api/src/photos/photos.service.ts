@@ -158,6 +158,11 @@ export class PhotosService implements OnModuleInit {
     return { deleted: true };
   }
 
+  /** 프로필 저장에서 빠진 사진의 파일을 지운다 — 실패해도 던지지 않는다(저장소가 경고만 남긴다) */
+  async removeStored(keys: string[]): Promise<void> {
+    await this.storage.remove(keys);
+  }
+
   async setMain(userId: string, photoId: string): Promise<PhotoView[]> {
     const photo = await this.prisma.photo.findUnique({ where: { id: photoId } });
     if (!photo || photo.userId !== userId || photo.deletedAt !== null) {

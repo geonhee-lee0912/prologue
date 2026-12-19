@@ -25,7 +25,7 @@ export class MockIdentityVerificationService implements IdentityVerificationProv
 
   async startVerification(): Promise<IdentityVerificationStartResult> {
     const sessionId = randomUUID();
-    this.logger.log(`[mock-identity] startVerification → ${sessionId}`);
+    this.logger.log(`[mock-identity] startVerification → ${sessionId.slice(0, 8)}…`);
     return {
       sessionId,
       // 실제 PASS 가 반환할 redirect URL 자리. MVP 에선 모바일이 무시.
@@ -37,7 +37,7 @@ export class MockIdentityVerificationService implements IdentityVerificationProv
     sessionId: string,
     callbackToken: string,
   ): Promise<IdentityVerificationResult> {
-    this.logger.log(`[mock-identity] completeVerification ${sessionId}`);
+    this.logger.log(`[mock-identity] completeVerification ${sessionId.slice(0, 8)}…`);
 
     let input: {
       phoneNumber?: string;

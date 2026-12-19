@@ -158,6 +158,15 @@ describe('가입 — 재요청과 같은 사람', () => {
     expect(identity.completeVerification).toHaveBeenCalledTimes(1);
   });
 
+  it('같은 세션이라도 인증 결과가 다르면 토큰을 주지 않는다', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({});
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    await expect(service.completeIdentity({ sessionId, callbackToken: 'other', consents: allConsents }))
+      .rejects.toMatchObject({ code: 'OTP_INVALID' });
+  });
+
   it('같은 사람이 다른 계정으로 오면 기존 계정으로 로그인하고 잇지 않는다', async () => {
     const { db, prisma } = signupDb();
     const { service } = signupService(prisma);

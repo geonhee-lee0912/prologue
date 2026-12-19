@@ -72,7 +72,9 @@ function fakeDb(opts: { failOn?: string } = {}) {
   return { get db() { return db; }, prisma: prisma as unknown as PrismaService };
 }
 
+const removedKeys: string[][] = [];
 const photos = (prisma: PrismaService) => ({
+  removeStored: async (keys: string[]) => { removedKeys.push(keys); },
   listMyPhotos: async (userId: string) =>
     (await (prisma as any).photo.findMany({ where: { userId, deletedAt: null } })).map((p: Row) => ({ id: p.id, signedUrl: `https://x/${p.id}` })),
 });
@@ -135,6 +137,32 @@ describe('기본 프로필 저장', () => {
     expect(byId.p1).toMatchObject({ sortOrder: 1, isMain: false, deletedAt: null });
     expect(byId.p2.deletedAt).toBeInstanceOf(Date);
     expect(byId.px.deletedAt).toBeNull();
+  });
+
+  it('저장에서 빠진 사진은 저장소에서도 지운다 — 저장이 실패하면 지우지 않는다', async () => {
+    removedKeys.length = 0;
+    const f = fakeDb();
+    await save(f.prisma, {}, { photoIds: ['p3', 'p1'] });
+    expect(removedKeys).toEqual([['k2']]);
+    removedKeys.length = 0;
+    const g = fakeDb({ failOn: 'photo.updateMany' });
+    await expect(save(g.prisma, {}, { photoIds: ['p3', 'p1'] })).rejects.toThrow();
+    expect(removedKeys).toEqual([]);
+  });
+
+  it('반려된 사진은 대표 사진으로 둘 수 없다', async () => {
+    const f = fakeDb();
+    f.db.photos.find((p) => p.id === 'p1')!.reviewStatus = 'rejected';
+    await expect(save(f.prisma, {}, { photoIds: ['p1', 'p2'] })).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(save(f.prisma, {}, { photoIds: ['p2', 'p1'] })).resolves.toBeTruthy();
+  });
+
+  it('모양이 틀리거나 너무 긴 값은 500 이 아니라 VALIDATION_ERROR', async () => {
+    for (const over of [{ area: 1 }, { details: { school: 'x' } }, { hobbies: 'x' }, { politicalView: { value: 1, visible: true } },
+      { activities: [{ value: 'x' }] }, { area: 'x'.repeat(201) }, { meetingAreas: Array(21).fill('서울') }]) {
+      const f = fakeDb();
+      await expect(save(f.prisma, over as never)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
   });
 
   it('남의 사진 ID 는 거절한다', async () => {
