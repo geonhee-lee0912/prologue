@@ -11,7 +11,6 @@ import { busyInstruction, firstDayCloseInstruction, LIMIT_CLOSE_INSTRUCTION, MOV
 import { GALPI_SYSTEM_PROMPT } from './system-prompt';
 
 export const MISSING_PRACTICAL_LABEL = '아직 모르는 실용 정보';
-export const ASKABLE_CONDITION_LABEL = '편지 허락을 물을 수 있는 조건 정보';
 
 export interface HistoryLine {
   sender: 'galpi' | 'user';
@@ -42,7 +41,7 @@ export interface ReplyPromptInput {
   /** 빈칸인 보이는 장 */
   gaps: WikiPageKey[];
   missingPractical: PracticalFact[];
-  /** 값은 아는데 편지 허락을 아직 묻지 않은 조건 정보 */
+  /** 값은 아는데 편지 허락을 아직 받지 않은 조건 정보 — 프롬프트에는 넣지 않는다. 서버가 직접 묻는다(pending-reply conditionToAsk) */
   askableConditions: ConditionFact[];
   flags: { sensitiveJustNow: boolean; skipped: boolean };
   /** 가명처리를 마친 최근 대화 (오래된 것부터) */
@@ -82,7 +81,6 @@ export function buildContext(input: ReplyPromptInput): string {
   }
   if (input.gaps.length) lines.push(`[빈칸] ${input.gaps.map((p) => WIKI_PAGE_TITLES[p]).join(', ')}`);
   if (input.missingPractical.length) lines.push(`[${MISSING_PRACTICAL_LABEL}] ${input.missingPractical.join(', ')}`);
-  if (input.askableConditions.length) lines.push(`[${ASKABLE_CONDITION_LABEL}] ${input.askableConditions.join(', ')}`);
   if (input.flags.sensitiveJustNow) {
     lines.push('[주의] 방금 민감한 이야기가 나왔다. 들어 주고, 편지에 담지 않는다고 알리고, 이번에는 질문하지 않는다. 이모지를 쓰지 않는다.');
   }
