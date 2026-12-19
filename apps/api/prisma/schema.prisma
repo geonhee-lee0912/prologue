@@ -59,12 +59,19 @@ model User {
   email          String?        @unique
   // 카카오 로그인 사용자의 kakao user id. UNIQUE — 한 카카오 계정 = 한 User
   kakaoId        String?        @unique @map("kakao_id")
+  // Apple 로그인 사용자의 Apple ID. kakaoId 와 같은 역할 (가입 연결 설계 5.1)
+  appleId        String?        @unique @map("apple_id")
   loginProvider  LoginProvider  @map("login_provider")
   gender         Gender
   birthYear      Int            @map("birth_year")
   targetGender   Gender         @map("target_gender")
-  region1        String // 시/도
+  region1        String // 주 생활권 — 기본 프로필의 생활권 글 그대로 (가입 연결 설계 5.1)
   region2        String? // 시/군/구
+  // 소개 기준 칸 — 추천이 DB 조건으로 후보를 거를 때 읽는다. 나이 범위 둘 다 null = 상관없음
+  targetAgeMin   Int?           @map("target_age_min")
+  targetAgeMax   Int?           @map("target_age_max")
+  meetingAreas   String[]       @default([]) @map("meeting_areas")
+  longDistance   String?        @map("long_distance")
   status         UserStatus     @default(pending)
   membershipType MembershipType @default(free) @map("membership_type")
 
@@ -316,6 +323,8 @@ model Photo {
   photoType       PhotoType       @map("photo_type")
   storageKey      String          @map("storage_key") // S3 object key (전체 URL 아님)
   isMain          Boolean         @default(false) @map("is_main")
+  // 0 이 대표 (is_main 과 같게 둔다)
+  sortOrder       Int             @default(0) @map("sort_order")
   reviewStatus    ReviewStatus    @default(pending) @map("review_status")
   faceMatchStatus FaceMatchStatus @default(not_submitted) @map("face_match_status")
   // 자동 검수(NSFW 등) 결과
@@ -788,14 +797,11 @@ model WikiClaimSource {
   @@map("wiki_claim_sources")
 }
 
-enum ProfileFactKey {
-  school
-  income_band
-  housing
-  company
-  smoking
-  marriage_intent
-  children_intent
+// 사실 칸의 출처 — 직접 입력 / 갈피가 대화·버튼에서 들음 / 인증 (가입 연결 설계 5.2)
+enum ProfileFactSource {
+  self
+  galpi
+  verified
 }
 
 // 구조화 칸 (스펙 3.4)
@@ -803,12 +809,20 @@ model ProfileFact {
   id            String         @id @default(cuid())
   userId        String         @map("user_id") @db.Uuid
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  key           ProfileFactKey
+  // 허용 목록은 packages/shared 의 PROFILE_ITEMS (항목이 늘어도 DB 를 바꾸지 않는다)
+  key           String
+  // 선택지 항목은 공유 목록의 코드, 입력 글 항목은 글 그대로
   value         String?
-  // 조건 정보만 쓴다. null = 아직 묻지 않음, false = 서고에만 (하드룰 8)
+  source        ProfileFactSource @default(galpi)
+  // 공개를 고르는 항목만 쓴다. null = 아직 묻지 않음, false = 서고에만 (하드룰 8)
   letterAllowed Boolean?       @map("letter_allowed")
-  // 증빙은 편지(D1) 설계 때 (AI 엔진 문서 10장)
+  // 조건 인증 — 필터는 verified·verifiedLevel 만 본다 (컨셉 v2 6장)
   verified      Boolean        @default(false)
+  verifiedAt    DateTime?      @map("verified_at")
+  verifiedLevel Int?           @map("verified_level")
+  // 직접 적은·인증한 칸에 갈피가 다른 값을 들으면 값은 두고 여기에만 적는다
+  heardValue    String?        @map("heard_value")
+  heardAt       DateTime?      @map("heard_at")
   createdAt     DateTime       @default(now()) @map("created_at")
   updatedAt     DateTime       @updatedAt @map("updated_at")
 

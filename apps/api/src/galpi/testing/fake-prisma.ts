@@ -417,7 +417,7 @@ export class FakePrisma {
         return clone(row);
       }
       const now = new Date();
-      const created = { id: randomUUID(), value: null, letterAllowed: null, verified: false, createdAt: now, updatedAt: now, ...args.create };
+      const created = { id: randomUUID(), value: null, source: 'galpi', letterAllowed: null, verified: false, verifiedAt: null, verifiedLevel: null, heardValue: null, heardAt: null, createdAt: now, updatedAt: now, ...args.create };
       this.profileFacts.push(created);
       return clone(created);
     },
