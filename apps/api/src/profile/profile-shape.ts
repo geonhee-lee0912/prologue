@@ -14,6 +14,8 @@ const isDetail = (v: unknown) =>
   typeof v === 'object' && v !== null && isText((v as { value?: unknown }).value) && typeof (v as { visible?: unknown }).visible === 'boolean';
 
 export function profileShapeIssue(profile: Record<string, unknown>): string | null {
+  // 소개용 이름은 선택 칸이라 빈 프로필 표에 없다 — 따로 본다
+  if (profile.introductionName !== undefined && !isText(profile.introductionName)) return 'introductionName';
   for (const [key, expected] of Object.entries(emptyProfile)) {
     if (key === 'photos') continue;
     const v = profile[key];

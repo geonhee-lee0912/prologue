@@ -159,7 +159,8 @@ describe('기본 프로필 저장', () => {
 
   it('모양이 틀리거나 너무 긴 값은 500 이 아니라 VALIDATION_ERROR', async () => {
     for (const over of [{ area: 1 }, { details: { school: 'x' } }, { hobbies: 'x' }, { politicalView: { value: 1, visible: true } },
-      { activities: [{ value: 'x' }] }, { area: 'x'.repeat(201) }, { meetingAreas: Array(21).fill('서울') }]) {
+      { activities: [{ value: 'x' }] }, { area: 'x'.repeat(201) }, { meetingAreas: Array(21).fill('서울') },
+      { introductionName: 123 }, { introductionName: 'x'.repeat(201) }]) {
       const f = fakeDb();
       await expect(save(f.prisma, over as never)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     }
