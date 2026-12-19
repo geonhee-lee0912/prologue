@@ -54,9 +54,11 @@ export default function FriendsTab() {
   };
   const introduction = state.signupProfile?.selfIntroduction?.trim();
   const galpiLastAt = state.galpiMessages[state.galpiMessages.length - 1]?.at ?? '';
-  const firstMessage = state.galpiMessages[0];
+  // 첫 인사 앞의 손 흔드는 표정은 세지 않는다 — 인사 한 통만 있을 때 홈에 펼쳐 보인다
+  const greetingRows = state.galpiMessages.filter(message => message.kind !== 'emoticon');
+  const firstMessage = greetingRows[0];
   const expandedGreeting = state.firstRunDone && !state.connections.length &&
-    state.galpiMessages.length === 1 && firstMessage.from === 'galpi' && firstMessage.kind === 'text'
+    greetingRows.length === 1 && firstMessage.from === 'galpi' && firstMessage.kind === 'text'
     ? firstMessage.text : null;
   const threads = [
     ...chats.active.map(row => ({ kind: 'person' as const, lastAt: row.lastAt ?? '', row })),

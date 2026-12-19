@@ -23,6 +23,8 @@ describe('운영 공지 편집과 실제 대화방 표시', () => {
     expect(roomAnnouncements(reordered, 'expired', 1).map(n => n.id)).toEqual(['trial-ended', 'second', 'first']);
     expect(roomAnnouncements(reordered, 'member', null)).toEqual([second, first]);
     expect(roomAnnouncements([], 'member', null)).toHaveLength(0);
+    // 첫 인사에 답하기 전에는 체험 시작 안내가 없다
+    expect(roomAnnouncements(reordered, 'trial', null, false, false).map(n => n.id)).toEqual(['second', 'first']);
   });
 });
 

@@ -1,0 +1,203 @@
+import { ErrorCode, type GalpiTurnResultDto } from '@prologue/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api';
+import { fromServer, galpiFailure, galpiUsesServer, openGalpi, pollGalpi, sendToGalpiServer } from '../lib/galpi-server';
+import { latestServerId, mergeServerMessages, retryable } from './galpi-sync';
+import type { GalpiMessage } from './types';
+
+vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
+
+const greeting: GalpiTurnResultDto = { messages: [
+  { id: 'g0', from: 'galpi', kind: 'emoticon', expression: 'wave', at: '2026-12-12T00:00:00.001Z' },
+  { id: 'g1', from: 'galpi', kind: 'text', text: '안녕하세요, 갈피예요.', at: '2026-12-12T00:00:00.002Z' },
+] };
+// 보내면 내 말과 상태만 온다 — 갈피의 답은 텀 뒤에 따로 가져온다 (PR #14)
+const turn: GalpiTurnResultDto = {
+  messages: [{ id: 'm1', from: 'me', kind: 'text', text: '산책해요', at: '2026-12-12T00:01:00.000Z' }],
+  status: { input: 'free', writing: true },
+};
+const reply: GalpiTurnResultDto = { messages: [{ id: 'g2', from: 'galpi', kind: 'text', text: '좋네요', at: '2026-12-12T00:01:05.000Z' }] };
+
+function deps(token: string | null = 'token') {
+  return {
+    getAccessToken: vi.fn(async () => token),
+    start: vi.fn(async () => greeting),
+    send: vi.fn(async (_token: string, _input: { text: string; clientId: string }) => turn),
+    status: vi.fn(async () => ({ input: 'free' as const, writing: false })),
+    after: vi.fn(async (_token: string, _after: string) => reply),
+  };
+}
+
+describe('갈피 서버 연결', () => {
+  it('토큰이 있을 때만 서버에 잇는다', async () => {
+    await expect(galpiUsesServer(deps())).resolves.toBe(true);
+    await expect(galpiUsesServer(deps(null))).resolves.toBe(false);
+    const broken = deps();
+    broken.getAccessToken.mockRejectedValueOnce(new Error('storage'));
+    await expect(galpiUsesServer(broken)).resolves.toBe(false);
+  });
+
+  it('첫 만남은 표정과 첫 인사를 앱의 말로 돌려주고, 갈피가 답을 쓰는 중인지 함께 준다', async () => {
+    const d = deps();
+    d.status.mockResolvedValueOnce({ input: 'free', writing: true });
+    const result = await openGalpi(d);
+    expect(result).toEqual({ kind: 'ok', writing: true, messages: [
+      { id: 'g0', kind: 'emoticon', from: 'galpi', expression: 'wave', at: greeting.messages[0].at },
+      { id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요, 갈피예요.', at: greeting.messages[1].at },
+    ] });
+  });
+
+  it('보낼 때 중복 방지 번호(clientId)를 붙이고, 내 말과 쓰는 중 여부를 돌려준다', async () => {
+    const d = deps();
+    const result = await sendToGalpiServer('산책해요', 'local-abc-1', d);
+    expect(d.send).toHaveBeenCalledWith('token', { text: '산책해요', clientId: 'local-abc-1' });
+    expect(result).toEqual({ kind: 'ok', writing: true, messages: [{ id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: turn.messages[0].at }] });
+  });
+
+  it('갈피의 답은 마지막으로 받은 말 뒤를 가져온다 — 상태를 먼저 보고 그다음 말을 읽는다', async () => {
+    const d = deps();
+    const order: string[] = [];
+    d.status.mockImplementationOnce(async () => { order.push('status'); return { input: 'free', writing: false }; });
+    d.after.mockImplementationOnce(async () => { order.push('after'); return reply; });
+    const result = await pollGalpi('m1', d);
+    expect(d.after).toHaveBeenCalledWith('token', 'm1');
+    expect(order).toEqual(['status', 'after']);
+    expect(result).toEqual({ kind: 'ok', writing: false, messages: [{ id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: reply.messages[0].at }] });
+  });
+
+  it('다시 들어올 때도 상태를 먼저 보고 그다음 기록을 읽는다 — 그 사이에 저장된 답이 빠지지 않는다', async () => {
+    const d = deps();
+    const order: string[] = [];
+    d.status.mockImplementationOnce(async () => { order.push('status'); return { input: 'free', writing: false }; });
+    d.start.mockImplementationOnce(async () => { order.push('start'); return greeting; });
+    await openGalpi(d);
+    expect(order).toEqual(['status', 'start']);
+  });
+
+  it('가져오다 실패하면 이유를 준다 — 화면은 다음 차례에 다시 본다', async () => {
+    const d = deps();
+    d.status.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(pollGalpi('m1', d)).resolves.toEqual({ kind: 'failed', reason: 'failed' });
+  });
+
+  it('오늘 나눌 수 있는 횟수가 다 찼으면 천천히 보내 달라고 하지 않고, 다시 보내기도 두지 않는다', () => {
+    expect(galpiFailure(new ApiError(ErrorCode.GALPI_DAILY_LIMIT, 'x', 429))).toBe('limit');
+    expect(retryable('limit')).toBe(false);
+  });
+
+  it('실패는 이유로 나눈다', () => {
+    expect(galpiFailure(new ApiError('UNAUTHORIZED', 'x', 401))).toBe('login');
+    expect(galpiFailure(new ApiError(ErrorCode.IDENTITY_VERIFICATION_REQUIRED, 'x', 403))).toBe('identity');
+    expect(galpiFailure(new ApiError(ErrorCode.AI_CONSENT_REQUIRED, 'x', 403))).toBe('consent');
+    expect(galpiFailure(new ApiError(ErrorCode.ACCOUNT_SUSPENDED, 'x', 403))).toBe('blocked');
+    expect(galpiFailure(new ApiError('THROTTLED', 'x', 429))).toBe('tooFast');
+    expect(galpiFailure(new TypeError('Failed to fetch'))).toBe('failed');
+    expect([retryable('failed'), retryable('tooFast'), retryable('consent'), retryable('login')]).toEqual([true, true, false, false]);
+  });
+
+  it('첫 만남이 막히면 throw 하지 않고 이유를 준다', async () => {
+    const d = deps();
+    d.start.mockRejectedValueOnce(new ApiError(ErrorCode.AI_CONSENT_REQUIRED, 'x', 403));
+    await expect(openGalpi(d)).resolves.toEqual({ kind: 'failed', reason: 'consent' });
+  });
+
+  it('첫 인사 전이라고 하면 첫 만남을 연 뒤 한 번만 다시 보낸다', async () => {
+    const d = deps();
+    d.send.mockRejectedValueOnce(new ApiError(ErrorCode.GALPI_NOT_STARTED, 'x', 409));
+    const result = await sendToGalpiServer('산책해요', 'local-abc-1', d);
+    expect(d.start).toHaveBeenCalledOnce();
+    expect(d.send).toHaveBeenCalledTimes(2);
+    // 다시 보낼 때도 같은 번호 — 첫 요청이 저장됐어도 두 번 남지 않는다
+    expect(d.send.mock.calls.map(c => c[1].clientId)).toEqual(['local-abc-1', 'local-abc-1']);
+    expect(result.kind === 'ok' && result.messages.map(m => m.id)).toEqual(['g0', 'g1', 'm1']);
+  });
+
+  it('다시 보내도 첫 인사 전이면 실패로 끝난다 — 계속 되풀이하지 않는다', async () => {
+    const d = deps();
+    d.send.mockRejectedValue(new ApiError(ErrorCode.GALPI_NOT_STARTED, 'x', 409));
+    await expect(sendToGalpiServer('산책해요', 'local-abc-1', d)).resolves.toEqual({ kind: 'failed', reason: 'failed' });
+    expect(d.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('표정 없는 표정 말은 버린다', () => {
+    expect(fromServer({ id: 'x', from: 'galpi', kind: 'emoticon', at: 'a' })).toBeNull();
+  });
+});
+
+describe('서버의 말을 대화방에 넣기', () => {
+  const card: GalpiMessage = { id: 'card', kind: 'firstIntroReady', from: 'galpi', at: '2026-12-12T00:00:30.000Z' };
+  const mockGreeting: GalpiMessage = { id: 'local', kind: 'text', from: 'galpi', text: '예시 인사', at: '2026-12-11T00:00:00.000Z' };
+  const server = (r: GalpiTurnResultDto) => r.messages.map(fromServer).filter((m): m is GalpiMessage => m !== null);
+
+  it('다시 열면 글·표정은 서버 것으로 바꾸고 앱의 카드는 시간 순서대로 둔다', () => {
+    const merged = mergeServerMessages([mockGreeting, card], server(greeting), true);
+    expect(merged.map(m => m.id)).toEqual(['g0', 'g1', 'card']);
+  });
+
+  it('보낸 결과는 덧붙이고 이미 있는 말은 한 번만', () => {
+    const opened = mergeServerMessages([], server(greeting), true);
+    const merged = mergeServerMessages(opened, [...server(greeting), ...server(turn), ...server(reply)], false);
+    expect(merged.map(m => m.id)).toEqual(['g0', 'g1', 'm1', 'g2']);
+  });
+
+  it('다음에 가져올 자리는 서버에서 받은 말 중 가장 늦은 것 — 앱이 놓은 카드는 자리가 아니다', () => {
+    const merged = mergeServerMessages([card], [...server(greeting), ...server(turn)], false);
+    expect(latestServerId(merged)).toBe('m1');
+    expect(latestServerId([card])).toBeNull();
+  });
+});
+
+describe('서버로 보내는 말의 상태', () => {
+  it('보내는 중 → 실패면 이유를 남기고, 다시 보내 성공하면 대화에 들어간다', async () => {
+    const { useAppStore } = await import('../state/app-store');
+    const state = useAppStore.getState;
+    state().loadScenario('firstRun');
+    state().showServerGalpi([{ id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요', at: '2026-12-12T00:00:00.000Z' }]);
+    state().setGalpiDraft('산책해요');
+    const id = state().queueGalpiReply('산책해요');
+    expect(state().galpiDraft).toBe('');
+    expect(state().failedGalpiReplies).toMatchObject([{ id, text: '산책해요', sending: true }]);
+
+    state().settleGalpiReply(id, { kind: 'failed', reason: 'tooFast' });
+    expect(state().failedGalpiReplies).toMatchObject([{ id, sending: false, reason: 'tooFast' }]);
+
+    expect(state().queueGalpiReply('산책해요', id)).toBe(id);
+    expect(state().failedGalpiReplies).toMatchObject([{ id, sending: true }]);
+    state().settleGalpiReply(id, { kind: 'ok', messages: [
+      { id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: '2026-12-12T00:01:00.000Z' },
+      { id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: '2026-12-12T00:01:00.001Z' },
+    ] });
+    expect(state().failedGalpiReplies).toEqual([]);
+    expect(state().galpiMessages.filter(m => m.kind === 'text').map(m => m.id)).toEqual(['g1', 'm1', 'g2']);
+    state().loadScenario('firstRun');
+  });
+
+  it('보내는 사이 계정이 바뀌었으면(보내던 말이 지워졌으면) 늦게 온 결과를 넣지 않는다', async () => {
+    const { useAppStore, resetAccountState } = await import('../state/app-store');
+    const state = useAppStore.getState;
+    state().loadScenario('firstRun');
+    const id = state().queueGalpiReply('산책해요');
+    resetAccountState();
+    const before = state().galpiMessages;
+    state().settleGalpiReply(id, { kind: 'ok', messages: [
+      { id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: '2026-12-12T00:01:00.000Z' },
+    ] });
+    expect(state().galpiMessages).toBe(before);
+    expect(state().failedGalpiReplies).toEqual([]);
+    state().settleGalpiReply(id, { kind: 'failed', reason: 'tooFast' });
+    expect(state().failedGalpiReplies).toEqual([]);
+    state().loadScenario('firstRun');
+  });
+
+  it('나중에 가져온 갈피의 답은 대화에 덧붙고, 같은 말은 한 번만 들어간다', async () => {
+    const { useAppStore } = await import('../state/app-store');
+    const state = useAppStore.getState;
+    state().loadScenario('firstRun');
+    state().showServerGalpi([{ id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: '2026-12-12T00:01:00.000Z' }]);
+    const answer: GalpiMessage = { id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: '2026-12-12T00:01:05.000Z' };
+    state().addServerGalpi([answer]);
+    state().addServerGalpi([answer]);
+    expect(state().galpiMessages.filter(m => m.kind === 'text').map(m => m.id)).toEqual(['m1', 'g2']);
+    state().loadScenario('firstRun');
+  });
+});
