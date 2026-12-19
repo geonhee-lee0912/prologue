@@ -116,6 +116,5 @@ it('무료 회원도 만남 여부·후기를 남기고 반영을 거절할 수 
   read().saveMeetingFeedbackCriterion(key, 'listen', 'none');
   expect(read().meetings[0].feedbackGiven).toBe(true);
   expect(activeFeedbackCriteria(read(), 'introduction')).toEqual([]);
-  expect(read().membershipNoticeShown).toBe(false);
   expect(read().galpiChatAccess).toBe('expired');
 });

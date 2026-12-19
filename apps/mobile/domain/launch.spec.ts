@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { emptyState } from './fixtures';
-import { chatsFreely } from './galpi-access';
 import { gathering, launchProgressNote } from './launch';
 import { waitingDays } from './letter-wait';
 
 describe('출시 전 모이는 기간 (컨셉 v2 8장)', () => {
   const before = { ...emptyState(), launch: { progress: 64, openedAt: null } };
 
-  it('열리기 전에는 누구나 갈피와 자유롭게 대화한다', () => {
+  it('열리기 전에는 모이는 기간이다', () => {
     expect(gathering(before)).toBe(true);
-    expect(chatsFreely({ galpiChatAccess: 'expired', trialEndsAt: null, launch: before.launch }, new Date())).toBe(true);
-    expect(chatsFreely({ galpiChatAccess: 'expired', trialEndsAt: null, launch: emptyState().launch }, new Date())).toBe(false);
+    expect(gathering(emptyState())).toBe(false);
   });
 
   it('갈피는 25% 단위를 넘을 때만 말로 전하고, 열림은 따로 알린다', () => {

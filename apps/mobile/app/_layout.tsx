@@ -76,8 +76,6 @@ export default function RootLayout() {
       }
       if (preview === 'trial-ended') {
         store.loadScenario('trialEnded');
-        // 프레임 링크는 사용자가 자유 대화 입력창을 한 번 눌러본 장면이다.
-        store.showMembershipNotice();
       }
       if (preview === 'my-daily-answer') {
         store.saveQuestionAnswer('meet-again', '헤어지고 나서도 같이 걷던 길이 자꾸 생각났을 때요.', 'post');

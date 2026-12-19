@@ -30,7 +30,7 @@ export const createShopSlice: StateCreator<AppStore, [], [], ShopSlice> = (set, 
     if (!result) return false;
     set({ shopLedger: result.shop, tickets: [...state.tickets, ...result.granted],
       ...(outcome === 'paid' && membershipMonths(state.shopLedger.order?.product ?? 'ticket') !== null
-        ? { galpiChatAccess: 'member', membershipNoticeShown: false } : {}) });
+        ? { galpiChatAccess: 'member' } : {}) });
     return true;
   },
   resolveShopGrace: outcome => {

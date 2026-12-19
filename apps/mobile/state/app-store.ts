@@ -10,7 +10,6 @@ import { criteriaFrom, remainingIntroductions, savedCriteria, type IntroductionC
 import { validAgeRange } from '../domain/signup-profile';
 import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { mergeServerMessages, type GalpiFailure, type GalpiServerResult } from '../domain/galpi-sync';
-import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
 import { dismissFadeCheck, fadeCheckDue } from '../domain/conversation-end';
@@ -98,8 +97,6 @@ export interface AppStore extends AppState, ShopSlice {
   setConditionFilter: (kind: ConditionKind, filter: number | null) => void;
   setConditionVisible: (kind: ConditionKind, visible: boolean) => void;
   shareNewsAnswer: (id: string, share: 'posted' | 'kept') => void;
-  membershipNoticeShown: boolean;
-  showMembershipNotice: () => void;
   requestNextIntroduction: () => boolean;
   introductionRequest: IntroductionRequest | null;
   cancelIntroductionRequest: () => void;
@@ -184,7 +181,7 @@ function confirmAreaCard(state: AppStore, messageId: string, criteria: Introduct
   }
   if (firstReady) {
     messages.push({ id: context.newId(), kind: 'firstIntroReady', from: 'galpi', at },
-      { id: context.newId(), kind: 'text', from: 'galpi', at, text: '기다리는 동안에도 편하게 이야기해요. 다음에 만나면 들러 보고 싶은 곳이 있어요?', asks: true });
+      { id: context.newId(), kind: 'text', from: 'galpi', at, text: '기다리는 동안에도 편하게 이야기해요. 다음에 만나면 들러 보고 싶은 곳이 있어요?' });
   }
   return { introductionCriteria: criteria, signupProfile: state.signupProfile ? { ...state.signupProfile, ...criteria } : null,
     interview: firstReady ? { ...state.interview, completed: true } : state.interview, galpiMessages: messages,
@@ -337,8 +334,6 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       ...(share === 'posted' ? { questionActivity: { ...s.questionActivity, [message.questionId]: { ...activity, answer: message.answer } } } : {}),
     };
   }),
-  membershipNoticeShown: false,
-  showMembershipNotice: () => set({ membershipNoticeShown: true }),
   introductionRequest: null,
   introductionCriteria: null,
   saveIntroductionCriteria: input => set(s => {
@@ -469,7 +464,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       shopLedger: longWait ? { ...emptyShop(), membership: { startedAt: new Date(Date.now() - 14 * 86_400_000).toISOString(), months: 1, period: 0, renews: false } } : emptyShop(),
       introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
-      galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
+      galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', pitchRestUntil: null,
       trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiInput: null, galpiReadIds: [],
       chatConsent: false, advertisingPushConsent: false, signupChecked: [] });
   },
@@ -482,20 +477,16 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const context = ctx();
     const retry = opts?.retryId ? s.failedGalpiReplies.find(reply => reply.id === opts.retryId) : undefined;
     if (opts?.retryId && !retry) return s;
-    const raw = (retry ? retry.text : text).trim();
-    if (!raw) return s;
+    const body = (retry ? retry.text : text).trim();
+    if (!body) return s;
     const trialOver = s.galpiChatAccess === 'trial' && s.trialEndsAt !== null && context.now.getTime() >= s.trialEndsAt;
     const current = trialOver ? { ...s, galpiChatAccess: 'expired' as const } : s;
-    // 무료는 갈피가 물을 때만 짧게 답한다 (컨셉 v2 5.2)
-    const mode = galpiChatMode(current, context.now);
-    if (mode === 'listen') return { galpiChatAccess: current.galpiChatAccess, membershipNoticeShown: true };
-    const body = mode === 'answer' ? freeAnswer(raw) : raw;
     if (opts?.offline) {
       if (retry) return s;
       return { galpiDraft: '', failedGalpiReplies: [...s.failedGalpiReplies,
         { id: context.newId(), kind: 'text', from: 'me', text: body, at: context.now.toISOString() }] };
     }
-    const next = A.sendToGalpi(s, body, context, { ...opts, free: mode === 'answer' });
+    const next = A.sendToGalpi(s, body, context, opts);
     return { ...next, galpiChatAccess: current.galpiChatAccess, galpiDraft: retry ? s.galpiDraft : '',
       failedGalpiReplies: retry ? s.failedGalpiReplies.filter(reply => reply.id !== retry.id) : s.failedGalpiReplies };
   }),
