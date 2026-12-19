@@ -5,7 +5,9 @@ import type { AppStore } from '../state/app-store';
 import { SCENARIOS } from './scenarios';
 
 export const GALPI_CHAT_PREVIEWS = ['galpi-choice', 'galpi-choice-answered', 'galpi-condition', 'galpi-practical', 'galpi-speech',
-  'galpi-pitch', 'galpi-reply-only', 'galpi-writing'] as const;
+  'galpi-pitch', 'galpi-reply-only', 'galpi-writing',
+  // 선택지 모양 시안 — 장면은 galpi-choice 와 같고 버튼 모양만 다르다
+  'galpi-choice-look-list', 'galpi-choice-look-attached', 'galpi-choice-look-grid', 'galpi-choice-look-dock'] as const;
 export type GalpiChatPreview = typeof GALPI_CHAT_PREVIEWS[number];
 export const isGalpiChatPreview = (key: string | null): key is GalpiChatPreview => (GALPI_CHAT_PREVIEWS as readonly string[]).includes(key ?? '');
 
@@ -24,8 +26,10 @@ export function galpiChatPreview(key: GalpiChatPreview, now: Date): Partial<AppS
   const me = (text: string): GalpiMessage => ({ id: `pv-${n + 1}`, kind: 'text', from: 'me', text, at: at() });
   // 앞선 대화의 id 는 바꾼다 — 화면이 처음 열릴 때 기억한 '안 읽은 첫 말'과 겹치면 그 말로 스크롤한다
   const earlier = base.galpiMessages.filter(m => m.kind === 'text').map(m => ({ ...m, id: `pv-earlier-${m.id}` }));
+  const choice = () => [me('오늘은 좀 일찍 끝났어'), galpi('일찍 끝난 날은 괜히 기분 좋죠. 쉬는 날엔 주로 어떻게 보내요?', buttons(weekend))];
   const today: Record<GalpiChatPreview, GalpiMessage[]> = {
     'galpi-choice': [me('오늘은 좀 일찍 끝났어'), galpi('일찍 끝난 날은 괜히 기분 좋죠. 쉬는 날엔 주로 어떻게 보내요?', buttons(weekend))],
+    'galpi-choice-look-list': choice(), 'galpi-choice-look-attached': choice(), 'galpi-choice-look-grid': choice(), 'galpi-choice-look-dock': choice(),
     'galpi-choice-answered': [me('오늘은 좀 일찍 끝났어'), galpi('일찍 끝난 날은 괜히 기분 좋죠. 쉬는 날엔 주로 어떻게 보내요?', buttons(weekend, 'c2')),
       me('밖으로 나가요'), galpi('결국 나가는 쪽이구나 😄 주로 어디로 나가요?')],
     'galpi-condition': [me('회사 일이 요즘 재밌어'), galpi('재밌다니 다행이에요. 어떤 일이 제일 재밌어요?'), me('새 서비스 만드는 거'),

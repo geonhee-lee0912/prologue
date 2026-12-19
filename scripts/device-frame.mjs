@@ -184,6 +184,11 @@ const server = http.createServer((req, res) => {
       ['말 놓기', '/app/galpi/chat?preview=galpi-speech'], ['갈피가 적는 중', '/app/galpi/chat?preview=galpi-writing'],
       ['꺼낸 이야기에만 답', '/app/galpi/chat?preview=galpi-reply-only'], ['오늘은 닫힘·구독 이야기', '/app/galpi/chat?preview=galpi-pitch'],
     ]],
+    choices: ['갈피 선택지 모양', [
+      ['A 지금 · 칩', '/app/galpi/chat?preview=galpi-choice'], ['B 세로 목록', '/app/galpi/chat?preview=galpi-choice-look-list'],
+      ['C 말풍선에 붙은 버튼', '/app/galpi/chat?preview=galpi-choice-look-attached'], ['D 두 줄 격자', '/app/galpi/chat?preview=galpi-choice-look-grid'],
+      ['E 입력창 위 추천 답', '/app/galpi/chat?preview=galpi-choice-look-dock'],
+    ]],
     letter: ['소개 편지', [
       ['대화 속 편지', '/app/galpi/chat?preview=chat-letter'], ['편지 열기', '/app/letter/L-one?preview=chat-letter'],
       ['공개 대기', '/galpi-chat/letter/sharing-waiting'], ['프로필 공개', '/galpi-chat/letter/profile-open'],

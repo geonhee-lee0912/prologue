@@ -12,7 +12,7 @@ import { Text, TextInput } from '../../components/AppText';
 import { ChatAnnouncement } from '../../components/ChatAnnouncement';
 import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
-import { GalpiQuickReplies, GalpiSkip, GalpiWriting } from '../../components/GalpiQuickReplies';
+import { GalpiQuickReplies, GalpiReplyDock, GalpiSkip, GalpiWriting, type QuickReplyLook } from '../../components/GalpiQuickReplies';
 import { openQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
 import { GALPI_SKIP_TEXT } from '@prologue/shared';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
@@ -237,6 +237,14 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const inputLabel = galpiInput === 'reply_only' || (galpiInput === null && mode === 'answer') ? '갈피에게 답하기' : '갈피에게 말하기';
   // 버튼 답·건너뛰기는 앱 안의 예시에서 먼저 보인다. 서버 연결은 시안 확인 뒤 (BACKLOG 11절)
   const buttons = source !== 'server';
+  // 선택지 모양 시안 — 미리보기에서만 바꿔 본다 (운영자 검토 2026-12-19)
+  const look: QuickReplyLook = (__DEV__ && preview?.startsWith('galpi-choice-look-') ? preview.slice('galpi-choice-look-'.length) : 'chips') as QuickReplyLook;
+  const lastMessage = messages[messages.length - 1];
+  const dockReply = buttons && look === 'dock' && lastMessage ? openQuickReply(lastMessage) : undefined;
+  const answerAndScroll = (id: string, key: string) => {
+    answerQuickReply(id, key);
+    requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  };
   const skip = () => { sendToGalpi(GALPI_SKIP_TEXT, { skipped: true }); requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true })); };
   const send = (text: string, retryId?: string) => {
     if (!text.trim() || source === 'checking') return;
@@ -277,6 +285,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       <NoShowNoticeRow />
       <LaunchProgressRow />
       <IntroductionRequestRow />
+      {dockReply && lastMessage && <GalpiReplyDock reply={dockReply} onAnswer={key => answerAndScroll(lastMessage.id, key)} />}
       {galpiInput === 'reply_only' && <Text style={[TYPE.caption, styles.inputHint, { color: t.sub }]}>오늘은 갈피가 꺼낸 이야기에 답할 수 있어요</Text>}
       <View style={styles.inputRow}>
         {galpiInput === 'closed' ? (
@@ -358,10 +367,8 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           checkVisible();
         }}>
           {row}
-          {buttons && openQuickReply(m) && <GalpiQuickReplies reply={openQuickReply(m)!} onAnswer={key => {
-            answerQuickReply(m.id, key);
-            requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
-          }} />}
+          {buttons && openQuickReply(m) && <GalpiQuickReplies reply={openQuickReply(m)!} look={look} width={maxBubbleWidth}
+            onAnswer={key => answerAndScroll(m.id, key)} />}
           {hasSuggestedStory && <Pressable accessibilityRole="button" style={styles.storyLink}
             onPress={() => router.push({ pathname: '/me/letter-stories/[id]', params: { id: letter.id } })}>
             <Ionicons name="reader-outline" size={16} color={t.ink} />
