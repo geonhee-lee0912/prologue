@@ -6,7 +6,9 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiStatusDto, GalpiTurnResultDto, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { GalpiStatusDto, GalpiTurnResultDto, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { IntroductionCriteria } from '../domain/introduction-criteria';
+import type { SocialCredential } from './social-auth';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
 
@@ -39,11 +41,12 @@ export interface ConsentItem {
   version: string;
 }
 
-export interface IdentityInput {
-  phoneNumber: string;
-  name: string;
-  birthYear: number;
-  gender: 'male' | 'female';
+export type BasicProfileView = SignupProfile & { photoIds: string[] };
+export interface SaveBasicProfileBody {
+  profile: Omit<SignupProfile, 'photos'>;
+  photoIds: string[];
+  religionConsent: boolean;
+  politicalViewConsent: boolean;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -78,20 +81,39 @@ export const api = {
     return request<VenueRecommendationSummary | null>('/venues/' + encodeURIComponent(venueId) + '/feedback-summary',
       { headers: { Authorization: 'Bearer ' + token }, signal });
   },
-  identityStart(kakaoAccessToken?: string) {
+  /** 가입 시작 — 카카오·Apple 로 시작하면 그 계정을, 비우면 휴대폰 가입 (가입 연결 설계 6.1) */
+  identityStart(credential?: SocialCredential) {
     return request<{ sessionId: string; redirectUrl: string }>('/auth/identity/start', {
       method: 'POST',
-      body: JSON.stringify({ kakaoAccessToken }),
+      body: JSON.stringify(credential ? { provider: credential.provider, token: credential.token } : {}),
     });
   },
-  identityComplete(sessionId: string, input: IdentityInput, consents: ConsentItem[]) {
+  /** 본인인증 결과(callbackToken)를 넘겨 가입을 끝낸다 — 같은 세션으로 다시 물어도 같은 계정이 온다 */
+  identityComplete(sessionId: string, callbackToken: string, consents: ConsentItem[]) {
     return request<AuthResponse>('/auth/identity/complete', {
       method: 'POST',
-      body: JSON.stringify({
-        sessionId,
-        callbackToken: JSON.stringify(input),
-        consents,
-      }),
+      body: JSON.stringify({ sessionId, callbackToken, consents }),
+    });
+  },
+  loginApple(appleIdentityToken: string) {
+    return request<AuthResponse>('/auth/login/apple', {
+      method: 'POST',
+      body: JSON.stringify({ appleIdentityToken }),
+    });
+  },
+  /** 내 기본 프로필 — 본인이 적은 칸과 사진(순서대로) */
+  getBasicProfile(token: string, signal?: AbortSignal) {
+    return request<BasicProfileView>('/me/basic-profile', { headers: { Authorization: `Bearer ${token}` }, signal });
+  },
+  /** 기본 프로필 저장 — 필수 항목이 다 차면 가입이 끝난다 */
+  saveBasicProfile(token: string, body: SaveBasicProfileBody) {
+    return request<BasicProfileView & { nextStep: OnboardingStep }>('/me/basic-profile', {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+    });
+  },
+  saveIntroductionCriteria(token: string, body: IntroductionCriteria) {
+    return request<{ saved: true }>('/me/introduction-criteria', {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body),
     });
   },
   loginOtpSend(phoneNumber: string) {
