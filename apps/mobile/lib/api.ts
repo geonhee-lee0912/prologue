@@ -43,7 +43,9 @@ export interface ConsentItem {
   version: string;
 }
 
-export type BasicProfileView = SignupProfile & { photoIds: string[] };
+export type IdentitySummary = { gender: 'male' | 'female' | null; birthYear: number | null };
+/** identity — 본인인증에서 받은 성별·출생연도 (새 기기에서 나이·성별을 되살린다) */
+export type BasicProfileView = SignupProfile & { photoIds: string[]; identity: IdentitySummary };
 export interface SaveBasicProfileBody {
   profile: Omit<SignupProfile, 'photos'>;
   photoIds: string[];

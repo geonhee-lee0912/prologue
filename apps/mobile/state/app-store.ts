@@ -111,7 +111,7 @@ export interface AppStore extends AppState, ShopSlice {
   serverPhotoIds: Record<string, string>;
   setServerPhotoIds: (ids: Record<string, string>) => void;
   /** 서버에 저장된 기본 프로필을 내 프로필로 둔다 — 다른 기기·다시 로그인할 때 */
-  loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>) => void;
+  loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>, identity?: { gender: 'male' | 'female' | null; birthYear: number | null }) => void;
   saveIntroductionCriteria: (input: IntroductionCriteria) => void;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
@@ -348,14 +348,16 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   introductionCriteria: null,
   serverPhotoIds: {},
   setServerPhotoIds: ids => set({ serverPhotoIds: ids }),
-  loadServerProfile: (input, photoIds) => set((s) => {
+  loadServerProfile: (input, photoIds, identity) => set((s) => {
     if (!isBasicProfileComplete(input)) return s;
+    const known = { ...(identity?.gender ? { gender: identity.gender } : {}),
+      ...(identity?.birthYear ? { age: new Date().getFullYear() - identity.birthYear } : {}) };
     const criteria = criteriaFrom(input);
     const profile = { ...input, ...criteria };
     return {
       signupProfile: profile, introductionCriteria: criteria, serverPhotoIds: photoIds,
       me: {
-        ...s.me, area: profile.area, selfIntroduction: profile.selfIntroduction, allowedConditions: letterDetails(profile, 'labeled'),
+        ...s.me, ...known, area: profile.area, selfIntroduction: profile.selfIntroduction, allowedConditions: letterDetails(profile, 'labeled'),
         practical: [activityLine(profile), ...introductionFacts(profile)],
       },
     };

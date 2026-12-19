@@ -14,9 +14,9 @@ function deps(over: Partial<ProfileServerDeps['api']> = {}, token: string | null
       uploadPhoto: async (_t, asset) => { calls.uploads.push(asset.uri); return { id: 'new-' + asset.uri } as never; },
       saveBasicProfile: async (_t, body) => {
         calls.saved.push(body);
-        return { ...body.profile, photos: body.photoIds.map(id => 'https://x/' + id), photoIds: body.photoIds, nextStep: 'completed' };
+        return { ...body.profile, photos: body.photoIds.map(id => 'https://x/' + id), photoIds: body.photoIds, identity: { gender: 'female', birthYear: 1995 }, nextStep: 'completed' };
       },
-      getBasicProfile: async () => ({ ...emptyProfile, introductionName: '지은', photos: ['https://x/1', 'https://x/2'], photoIds: ['p1', 'p2'] }) as BasicProfileView,
+      getBasicProfile: async () => ({ ...emptyProfile, introductionName: '지은', photos: ['https://x/1', 'https://x/2'], photoIds: ['p1', 'p2'], identity: { gender: 'female', birthYear: 1995 } }) as BasicProfileView,
       saveIntroductionCriteria: async (_t, body) => { calls.criteria.push(body); return { saved: true }; },
       ...over,
     },
@@ -47,6 +47,14 @@ describe('기본 프로필을 서버에 저장 (가입 연결 설계 6.4)', () =
     expect(calls.saved).toEqual([]);
   });
 
+  it('사진을 올리다 연결이 끊기면 network — 기기에서 사진을 못 읽으면 photoFailed', async () => {
+    const down = deps({ uploadPhoto: async () => { throw new TypeError('Failed to fetch'); } });
+    expect(await saveProfileToServer(down.d, job)).toEqual({ kind: 'network' });
+    const unreadable = deps();
+    unreadable.d.toUpload = async uri => { if (uri === 'file:a') throw new Error('blob gone'); return { uri }; };
+    expect(await saveProfileToServer(unreadable.d, job)).toEqual({ kind: 'photoFailed', uri: 'file:a' });
+  });
+
   it('서버 검사 실패는 빠진 항목 이름으로', async () => {
     const { d } = deps({ saveBasicProfile: async () => { throw new ApiError(ErrorCode.PROFILE_INVALID, '', 400, { issues: ['대표 사진', '흡연'] }); } });
     expect(await saveProfileToServer(d, job)).toEqual({ kind: 'invalid', issues: ['대표 사진', '흡연'] });
@@ -65,10 +73,11 @@ describe('기본 프로필을 서버에 저장 (가입 연결 설계 6.4)', () =
 
   it('불러온 프로필의 사진은 URL→ID 표로 남는다', async () => {
     const res = await loadProfileFromServer(deps().d);
-    expect(res).toMatchObject({ kind: 'ok', photoIds: { 'https://x/1': 'p1', 'https://x/2': 'p2' } });
+    expect(res).toMatchObject({ kind: 'ok', photoIds: { 'https://x/1': 'p1', 'https://x/2': 'p2' }, identity: { gender: 'female', birthYear: 1995 } });
     if (res.kind === 'ok') {
       expect(res.profile.photos).toEqual(['https://x/1', 'https://x/2']);
       expect(res.profile).not.toHaveProperty('photoIds');
+      expect(res.profile).not.toHaveProperty('identity');
     }
   });
 

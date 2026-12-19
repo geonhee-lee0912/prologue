@@ -13,7 +13,7 @@ const match = (row: Row, where: Row = {}) => Object.entries(where).every(([k, v]
 /** 기본 프로필 저장이 쓰는 표만 흉내 낸다. $transaction 은 실패하면 되돌린다 */
 function fakeDb(opts: { failOn?: string } = {}) {
   let db = {
-    users: [{ id: 'u1', gender: 'female', status: 'pending', targetGender: 'male', targetAgeMin: null, targetAgeMax: null,
+    users: [{ id: 'u1', gender: 'female', birthYear: 1995, status: 'pending', targetGender: 'male', targetAgeMin: null, targetAgeMax: null,
       region1: '미설정', meetingAreas: [] as string[], longDistance: null }] as Row[],
     facts: [] as Row[], consents: [] as Row[], profiles: [] as Row[],
     photos: [
@@ -156,6 +156,11 @@ describe('기본 프로필 저장', () => {
     const got = await service(f.prisma).get('u1');
     expect(got.details.company).toBeUndefined();
     expect(got).toMatchObject({ smoking: '비흡연', introductionName: '하루', photos: ['https://x/p1'], photoIds: ['p1'] });
+  });
+
+  it('GET 은 본인인증의 성별·출생연도를 함께 준다 — 새 기기에서 나이·성별을 되살린다', async () => {
+    const got = await service(fakeDb().prisma).get('u1');
+    expect(got.identity).toEqual({ gender: 'female', birthYear: 1995 });
   });
 
   it('소개 기준만 저장 — 사실 칸은 안 건드린다', async () => {

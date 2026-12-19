@@ -1,6 +1,6 @@
 import { ErrorCode, type OnboardingStep, type SignupProfile } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
-import { ApiError, type api } from './api';
+import { ApiError, type api, type IdentitySummary } from './api';
 
 /**
  * 기본 프로필·사진·소개 기준을 서버에 저장하고 불러온다 (가입 연결 설계 6.4)
@@ -40,10 +40,17 @@ export async function saveProfileToServer(
   for (const uri of photos) {
     const known = input.photoIds[uri];
     if (known) { ids.push(known); continue; }
+    let asset: UploadAsset;
     try {
-      ids.push((await deps.api.uploadPhoto(token, await deps.toUpload(uri))).id);
+      asset = await deps.toUpload(uri);
+    } catch {
+      return { kind: 'photoFailed', uri };
+    }
+    try {
+      ids.push((await deps.api.uploadPhoto(token, asset)).id);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) return { kind: 'expired' };
+      if (!(e instanceof ApiError)) return { kind: 'network' };
+      if (e.status === 401) return { kind: 'expired' };
       return { kind: 'photoFailed', uri };
     }
   }
@@ -51,7 +58,7 @@ export async function saveProfileToServer(
     const res = await deps.api.saveBasicProfile(token, {
       profile, photoIds: ids, religionConsent: input.religionConsent, politicalViewConsent: input.politicalViewConsent,
     });
-    const { photoIds: _ids, nextStep, ...saved } = res;
+    const { photoIds: _ids, identity: _identity, nextStep, ...saved } = res;
     return { kind: 'ok', profile: { ...saved, photos }, photoIds: Object.fromEntries(photos.map((uri, i) => [uri, ids[i]])), nextStep };
   } catch (e) {
     if (e instanceof ApiError && e.code === ErrorCode.PROFILE_INVALID) {
@@ -62,12 +69,12 @@ export async function saveProfileToServer(
   }
 }
 
-export async function loadProfileFromServer(deps: ProfileServerDeps, signal?: AbortSignal): Promise<{ kind: 'ok'; profile: SignupProfile; photoIds: PhotoIdMap } | Failure> {
+export async function loadProfileFromServer(deps: ProfileServerDeps, signal?: AbortSignal): Promise<{ kind: 'ok'; profile: SignupProfile; photoIds: PhotoIdMap; identity: IdentitySummary } | Failure> {
   const token = await deps.getAccessToken();
   if (!token) return { kind: 'expired' };
   try {
-    const { photoIds, ...profile } = await deps.api.getBasicProfile(token, signal);
-    return { kind: 'ok', profile, photoIds: Object.fromEntries(profile.photos.map((url, i) => [url, photoIds[i]])) };
+    const { photoIds, identity, ...profile } = await deps.api.getBasicProfile(token, signal);
+    return { kind: 'ok', profile, identity, photoIds: Object.fromEntries(profile.photos.map((url, i) => [url, photoIds[i]])) };
   } catch (e) {
     return failure(e);
   }

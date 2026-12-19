@@ -43,7 +43,7 @@ export default function A01Splash() {
           // 가입을 마친 계정은 서버의 기본 프로필을 읽어 둔다 — 못 읽어도 들어가고, 기기에 있던 값을 쓴다
           if (result.kind === 'ready') {
             const loaded = await loadProfileFromServer(liveProfileDeps, controller.signal);
-            if (active && loaded.kind === 'ok') useAppStore.getState().loadServerProfile(loaded.profile, loaded.photoIds);
+            if (active && loaded.kind === 'ok') useAppStore.getState().loadServerProfile(loaded.profile, loaded.photoIds, loaded.identity);
           }
           clearTimeout(deadline);
           if (!active) return;

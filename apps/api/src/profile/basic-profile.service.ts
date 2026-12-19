@@ -10,7 +10,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { FORM_FACT_KEYS, fromStored, toCriteria, toStored, type ReadFact } from './basic-profile.mapper';
 import { selfWrite, type FactRow } from './fact-rules';
 
-export type BasicProfileView = SignupProfile & { photoIds: string[] };
+/** identity — 본인인증에서 받은 성별·출생연도. 새 기기에서 내 나이·성별을 되살린다(이름·생년월일은 저장하지 않는다) */
+export type BasicProfileView = SignupProfile & {
+  photoIds: string[];
+  identity: { gender: 'male' | 'female' | null; birthYear: number | null };
+};
 export interface SaveBasicProfileInput {
   profile: Omit<SignupProfile, 'photos'>;
   photoIds: string[];
@@ -46,12 +50,14 @@ export class BasicProfileService {
       this.prisma.profile.findUnique({ where: { userId } }),
       this.photos.listMyPhotos(userId),
     ]);
-    return fromStored({
+    const stored = fromStored({
       user,
       facts: facts as ReadFact[],
       photos: photos.filter((p) => p.signedUrl).map((p) => ({ id: p.id, url: p.signedUrl! })),
       displayName: profile?.displayName ?? null,
     });
+    const gender = user.gender === 'male' || user.gender === 'female' ? user.gender : null;
+    return { ...stored, identity: { gender, birthYear: user.birthYear ?? null } };
   }
 
   async save(userId: string, raw: SaveBasicProfileInput): Promise<BasicProfileView & { nextStep: OnboardingStep }> {
