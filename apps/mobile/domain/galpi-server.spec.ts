@@ -152,9 +152,20 @@ describe('갈피 서버 연결', () => {
       messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
   });
 
-  it('이미 답한 버튼이라고 하면(다른 기기 등) 실패가 아니라 답한 것으로 본다', async () => {
+  it('이미 답한 버튼이라고 하면(다른 기기·응답을 못 받은 재시도) 답한 것으로 보고, 서버에 저장된 그 뒤의 말과 상태를 바로 가져온다 (PR #17 Codex)', async () => {
     const d = deps();
     d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', 409));
+    d.status.mockResolvedValueOnce({ input: 'free', writing: true });
+    d.after.mockResolvedValueOnce({ messages: [{ id: 'm3', from: 'me', kind: 'text', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'ok', writing: true, input: 'free',
+      messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
+    expect(d.after).toHaveBeenCalledWith('token', 'g3');
+  });
+
+  it('이미 답했다는데 다시 가져오기도 실패하면 답한 것으로만 본다 — 다음에 열 때 서버 기록으로 맞춰진다', async () => {
+    const d = deps();
+    d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', 409));
+    d.status.mockRejectedValueOnce(new Error('network'));
     await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'ok', messages: [] });
   });
 

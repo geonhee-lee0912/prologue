@@ -126,7 +126,8 @@ export async function pollGalpi(after: string, deps: Deps = live): Promise<Galpi
 
 /**
  * 버튼 답 — 선택지는 고른 말(갈피의 반응은 텀 뒤), 조건 허락·실용 정보·말 놓기는 내 말과 갈피의 받는 말이 온다.
- * "직접 말할래요"·구독 이야기는 말 없이 끝난다. 이미 답했다고 하면(다른 기기·재시도) 답한 것으로 본다
+ * "직접 말할래요"·구독 이야기는 말 없이 끝난다. 이미 답했다고 하면(다른 기기·응답을 못 받은 재시도) 답한 것으로 보고,
+ * 서버에 저장된 그 질문 뒤의 말과 상태를 바로 가져온다 — 고른 말·갈피의 답이 다시 열 때까지 숨지 않게 (PR #17 Codex)
  */
 export async function answerOnGalpiServer(messageId: string, key: string, deps: Deps = live): Promise<GalpiServerResult> {
   try {
@@ -136,7 +137,13 @@ export async function answerOnGalpiServer(messageId: string, key: string, deps: 
     return { kind: 'ok', messages: toApp(answered),
       ...(answered.status ? { writing: answered.status.writing, input: answered.status.input } : {}) };
   } catch (error) {
-    if (error instanceof ApiError && error.code === ErrorCode.QUICK_REPLY_INVALID && error.status === 409) return { kind: 'ok', messages: [] };
+    if (error instanceof ApiError && error.code === ErrorCode.QUICK_REPLY_INVALID && error.status === 409) return answeredElsewhere(messageId, deps);
     return { kind: 'failed', reason: galpiFailure(error) };
   }
+}
+
+/** 이미 답한 버튼 — 가져오기가 실패해도 답한 것으로 본다(다음에 열 때 서버 기록으로 맞춰진다) */
+async function answeredElsewhere(messageId: string, deps: Deps): Promise<GalpiServerResult> {
+  const fetched = await pollGalpi(messageId, deps);
+  return fetched.kind === 'ok' ? fetched : { kind: 'ok', messages: [] };
 }
