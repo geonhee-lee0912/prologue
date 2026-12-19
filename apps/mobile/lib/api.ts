@@ -417,15 +417,8 @@ export interface FaceVerificationResult {
 
 // ============== 온보딩 (FR-B03~B06) ==============
 
-export type OnboardingStep =
-  | 'identity_verification'
-  | 'face_verification'
-  | 'age_check'
-  | 'relationship_survey'
-  | 'manner_pledge'
-  | 'single_pledge'
-  | 'profile_intro'
-  | 'completed';
+export type { OnboardingStep } from '@prologue/shared';
+import type { OnboardingStep } from '@prologue/shared';
 
 export interface OnboardingStatus {
   identityVerified: boolean;

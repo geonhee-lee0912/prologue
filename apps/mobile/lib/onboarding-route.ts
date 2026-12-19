@@ -2,16 +2,15 @@ import { ApiError, sessionReadFailure, type OnboardingStatus, type OnboardingSte
 
 type PendingStep = Exclude<OnboardingStep, 'completed'>;
 export const stepLabels: Record<PendingStep, string> = {
-  identity_verification: '본인인증', face_verification: '얼굴 인증', age_check: '나이 확인',
-  relationship_survey: '관계 설문', manner_pledge: '매너 서약', single_pledge: '싱글 서약', profile_intro: '내 소개',
+  identity_verification: '본인인증', basic_profile: '기본 프로필',
 };
 
+/** 남은 가입 단계로 바로 이어 간다 — 본인인증 전이면 약관 동의부터, 기본 프로필이 비면 작성 화면 (가입 연결 설계 6.4) */
 export function routeForStep(step: 'completed', returnTo?: string): '/friends' | '/my/j03-verifications';
-export function routeForStep(step: PendingStep, returnTo?: string): '/my/j03-verifications?entry=onboarding' | null;
+export function routeForStep(step: PendingStep, returnTo?: string): '/a03-login?mode=signup&step=consent' | '/me/write-profile';
 export function routeForStep(step: OnboardingStep, returnTo?: string) {
   if (step === 'completed') return returnTo === 'verification' ? '/my/j03-verifications' : '/friends';
-  if (['identity_verification', 'face_verification', 'age_check'].includes(step)) return '/my/j03-verifications?entry=onboarding';
-  return null;
+  return step === 'identity_verification' ? '/a03-login?mode=signup&step=consent' : '/me/write-profile';
 }
 
 export type SessionEntry =

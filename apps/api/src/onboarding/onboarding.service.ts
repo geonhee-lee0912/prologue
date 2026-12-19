@@ -68,18 +68,10 @@ export class OnboardingService {
     return { ...view, nextStep: this.computeNextStep(view) };
   }
 
-  /** 온보딩 단계 결정 — 화면 순서: 본인→얼굴→나이확인→관계설문→매너→싱글→프로필→완료 */
+  /** 가입 단계 — 본인인증 → 기본 프로필 → 완료. 기본 프로필 판정은 Task 6(가입 연결 계획)에서 사실 칸으로 바꾼다 */
   private computeNextStep(s: Omit<OnboardingStatusView, 'nextStep'>): OnboardingStep {
     if (!s.identityVerified) return 'identity_verification';
-    if (!s.hasMainPhoto || s.faceMatchStatus !== 'verified') {
-      // 얼굴 인증은 대표 사진 필요 — 둘 다 합쳐서 face_verification 단계로
-      return 'face_verification';
-    }
-    if (!s.ageVerified) return 'age_check';
-    if (!s.relationshipSurveyCompleted) return 'relationship_survey';
-    if (!s.mannerPledgeAgreed) return 'manner_pledge';
-    if (!s.singlePledgeAgreed) return 'single_pledge';
-    if (!s.hasProfileIntro) return 'profile_intro';
+    if (!s.hasMainPhoto) return 'basic_profile';
     return 'completed';
   }
 
