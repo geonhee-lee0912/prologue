@@ -48,6 +48,7 @@ describe('로컬 mock 응답', () => {
         pages: emptyPages(),
         gaps: [],
         missingPractical: ['smoking'],
+        profile: [],
         askableConditions: [],
         flags: { sensitiveJustNow: false, skipped: false },
         history: [

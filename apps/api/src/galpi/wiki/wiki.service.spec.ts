@@ -34,7 +34,7 @@ describe('서고', () => {
     expect(snap.pages.now.map((c) => c.text)).toEqual(['퇴근 뒤에는 혼자 걷는다']);
     expect(snap.pages.attraction).toHaveLength(1);
     expect(snap.pages.met).toEqual([]);
-    expect(snap.facts.company).toEqual({ value: 'A사', letterAllowed: null });
+    expect(snap.facts.company).toEqual({ value: 'A사', letterAllowed: null, source: 'galpi' });
   });
 
   it('갈피가 기억하는 것에는 AI 만 보는 장이 나오지 않는다 (스펙 3.3)', async () => {

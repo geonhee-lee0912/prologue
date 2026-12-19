@@ -51,6 +51,7 @@ function scenario(
       askableConditions: [],
       flags: { sensitiveJustNow: false, skipped: false },
       turn: { move: 'follow', firstDayClose: false, busyReason: null, limitClose: false, today: '2026-12-13' },
+      profile: [],
       ...over,
       history: [
         { sender: 'galpi', text: '가볍게 시작해 볼까요? 요즘 하루를 마치면 주로 뭐 해요?' },

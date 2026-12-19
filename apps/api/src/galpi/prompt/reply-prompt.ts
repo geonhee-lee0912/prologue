@@ -5,6 +5,9 @@ import {
   WIKI_PAGE_TITLES,
   WIKI_PAGES,
   type WikiPageKey,
+  decodeChoice,
+  PROFILE_ITEMS,
+  type ProfileItemKey,
 } from '@prologue/shared';
 import type { Move } from '../agent/move';
 import { busyInstruction, firstDayCloseInstruction, LIMIT_CLOSE_INSTRUCTION, MOVE_INSTRUCTIONS } from './move-instruction';
@@ -48,6 +51,43 @@ export interface ReplyPromptInput {
   history: HistoryLine[];
   /** 이번 턴의 수. 먼저 말 걸기는 null */
   turn: TurnDirection | null;
+  /** 갈피가 아는 프로필 "라벨: 값" — 민감·비공개 항목은 없다 (가입 연결 설계 5.4). 가명처리를 마친 줄 */
+  profile: string[];
+}
+
+const PROFILE_LABELS: Partial<Record<ProfileItemKey, string>> = {
+  area: '주 생활권', height: '키(cm)', activity: '현재 활동', field: '하는 일', marriage: '혼인 상태', children: '자녀',
+  lives_with_children: '자녀 동거', raises_children: '직접 양육', smoking: '흡연', drinking: '음주',
+  relationship_pace: '연애를 시작할 때', mbti: 'MBTI', self_introduction: '내 소개', marriage_intent: '결혼 의향',
+  children_intent: '자녀 의향', body: '체형', company: '회사명', position: '직급', education_level: '학력 구분',
+  school: '학교명', major: '전공', degree: '학위', enrollment: '재학·졸업 상태', income_band: '연봉 구간',
+  annual_income: '연간 소득', household: '생활 형태', housing: '주거 형태', strength: '강점·경험', hobbies: '취미', activities: '추가 활동',
+};
+
+function readable(key: ProfileItemKey, value: string): string {
+  try {
+    if (key === 'hobbies') {
+      const { items = [], note = '' } = JSON.parse(value) as { items?: string[]; note?: string };
+      return [...items, note].filter(Boolean).join(', ');
+    }
+    if (key === 'activities') return (JSON.parse(value) as { value: string }[]).map((a) => a.value).filter(Boolean).join(', ');
+  } catch {
+    return '';
+  }
+  return decodeChoice(key, value) ?? value;
+}
+
+/** 사실 칸 → 갈피 지시의 프로필 줄. 민감(종교·정치 성향)·비공개(이메일)·조건 인증 칸은 넣지 않는다 */
+export function profileLines(facts: Partial<Record<string, { value: string | null }>>): string[] {
+  const lines: string[] = [];
+  for (const key of Object.keys(PROFILE_ITEMS) as ProfileItemKey[]) {
+    const label = PROFILE_LABELS[key];
+    const value = facts[key]?.value;
+    if (!label || !value || PROFILE_ITEMS[key].kind === 'sensitive' || PROFILE_ITEMS[key].kind === 'private') continue;
+    const text = readable(key, value);
+    if (text) lines.push(`${label}: ${text}`);
+  }
+  return lines;
 }
 
 /** [고정 system — 캐시] + [사용자별 system] + [대화 기록] */
@@ -79,6 +119,7 @@ export function buildContext(input: ReplyPromptInput): string {
     const claims = input.pages[page];
     lines.push(`- ${WIKI_PAGE_TITLES[page]}: ${claims.length ? claims.join(' / ') : '(비어 있음)'}`);
   }
+  if (input.profile.length) lines.push('[프로필]', ...input.profile.map((line) => `- ${line}`));
   if (input.gaps.length) lines.push(`[빈칸] ${input.gaps.map((p) => WIKI_PAGE_TITLES[p]).join(', ')}`);
   if (input.missingPractical.length) lines.push(`[${MISSING_PRACTICAL_LABEL}] ${input.missingPractical.join(', ')}`);
   if (input.flags.sensitiveJustNow) {

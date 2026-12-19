@@ -15,7 +15,7 @@ import { describeError } from '../common/describe-error';
 import type { PrismaService } from '../prisma/prisma.service';
 import { pageGaps } from './known';
 import { stripUnstorableChars } from './messages';
-import type { HistoryLine, ReplyPromptInput } from './prompt/reply-prompt';
+import { profileLines, type HistoryLine, type ReplyPromptInput } from './prompt/reply-prompt';
 import { type ParsedReply, parseReply, readCrisisSignal } from './reply';
 import type { CrisisKind } from './safety/crisis';
 import { enforceVoice } from './voice';
@@ -67,6 +67,7 @@ export async function loadReplyInput(
       flags,
       history,
       turn: null,
+      profile: profileLines(snapshot.facts).map((line) => pseudonymize(line, { name: displayName })),
     },
   };
 }

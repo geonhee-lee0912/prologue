@@ -4,6 +4,7 @@ import { LLM_PROVIDER, type LlmProvider, POLICY, pseudonymize, type WikiPageKey 
 import { describeError } from '../../common/describe-error';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
+import { writeGalpiFact } from '../../profile/fact-rules';
 import { GalpiAccessService } from '../access.service';
 import { KnownService } from '../known.service';
 import { kstDateKey } from '../time';
@@ -93,7 +94,7 @@ export class IngestService {
     if (claimed.count === 0 || userMessages.length === 0) return false;
 
     try {
-      await this.ingestBatch(userId, batch, userMessages, state.lastIngestAt);
+      await this.ingestBatch(userId, batch, userMessages, state.lastIngestAt, now);
     } catch (error) {
       await this.prisma.galpiState.updateMany({ where: { userId, lastIngestAt: batchEnd }, data: { lastIngestAt: state.lastIngestAt } });
       // 원인(상태·code·시간 초과, DB 오류 code)만 남긴다 — 오류 메시지는 쓰지 않는다 (CLAUDE.md 10.3)
@@ -138,7 +139,7 @@ export class IngestService {
     return recent.reverse();
   }
 
-  private async ingestBatch(userId: string, batch: GalpiMessage[], userMessages: GalpiMessage[], previousEnd: Date | null): Promise<void> {
+  private async ingestBatch(userId: string, batch: GalpiMessage[], userMessages: GalpiMessage[], previousEnd: Date | null, now: Date): Promise<void> {
     const [claims, facts, user, before] = await Promise.all([
       // 출처까지 읽는다 — 합쳐서 빠지는 문장의 출처를 남는 문장으로 옮긴다(carriedSources)
       this.prisma.wikiClaim.findMany({ where: { userId }, orderBy: { createdAt: 'asc' }, include: { sources: true } }),
@@ -187,13 +188,8 @@ export class IngestService {
           data: { userId, page: add.page, text: add.text, sources: { create: sources.map((messageId) => ({ messageId })) } },
         });
       }
-      for (const fact of ops.facts) {
-        await tx.profileFact.upsert({
-          where: { userId_key: { userId, key: fact.key } },
-          create: { userId, key: fact.key, value: fact.value },
-          update: { value: fact.value },
-        });
-      }
+      // 직접 적은·인증한 칸은 덮지 않고 들은 값만 남긴다 (가입 연결 설계 5.2 규칙 2)
+      for (const fact of ops.facts) await writeGalpiFact(tx, userId, fact.key, fact.value, now);
       await tx.galpiState.update({ where: { userId }, data: { turnsSinceIngest: 0 } });
     });
     this.logger.log(

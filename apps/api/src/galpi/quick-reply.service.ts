@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ErrorCode, GALPI_COPY, type GalpiTurnResultDto, POLICY, type QuickReplySpec, quickReplyOptions } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
+import { writeGalpiFact } from '../profile/fact-rules';
 import { GalpiAccessService } from './access.service';
 import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
@@ -47,7 +48,7 @@ export class QuickReplyService {
       if (claimed.count === 0) {
         throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', HttpStatus.CONFLICT);
       }
-      const ack = await applyAnswer(tx, userId, spec, key);
+      const ack = await applyAnswer(tx, userId, spec, key, now);
       // 버튼 답은 턴으로 세지 않는다(성의 검증은 직접 한 말로, 스펙 5.4). 돌아온 것으로는 본다 (스펙 7장)
       // 상태 행을 먼저 잠그고, 요청이 늦게 처리됐으면 이미 저장된 말 뒤에 놓는다 (PR 14 Codex 7차)
       await tx.galpiState.update({ where: { userId }, data: { unansweredProactive: 0 } });
@@ -105,7 +106,7 @@ export class QuickReplyService {
 }
 
 /** 답을 반영하고 갈피의 고정 대사를 고른다 */
-async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, key: string): Promise<string> {
+async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, key: string, now: Date): Promise<string> {
   if (spec.type === 'speech_level') {
     if (key === 'casual') await tx.galpiState.update({ where: { userId }, data: { speechLevel: 'casual' } });
     return key === 'casual' ? GALPI_COPY.speechAck.casual : GALPI_COPY.speechAck.keep;
@@ -117,6 +118,7 @@ async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, k
     await tx.profileFact.upsert({ where, create: { userId, key: spec.fact, letterAllowed }, update: { letterAllowed } });
     return letterAllowed ? GALPI_COPY.conditionAck.allow : GALPI_COPY.conditionAck.deny;
   }
-  await tx.profileFact.upsert({ where, create: { userId, key: spec.fact, value: key }, update: { value: key } });
+  // 직접 적은 칸은 덮지 않는다 (가입 연결 설계 5.2 규칙 2)
+  await writeGalpiFact(tx, userId, spec.fact, key, now);
   return GALPI_COPY.practicalAck;
 }

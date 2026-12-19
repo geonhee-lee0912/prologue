@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { galpiWrite, selfWrite, type FactRow } from './fact-rules';
+import type { PrismaService } from '../prisma/prisma.service';
+import { FakePrisma } from '../galpi/testing/fake-prisma';
+import { galpiWrite, selfWrite, writeGalpiFact, type FactRow } from './fact-rules';
 
 const row = (source: FactRow['source'], value: string | null, extra: Partial<FactRow> = {}): FactRow =>
   ({ source, value, verified: source === 'verified', heardValue: null, ...extra });
@@ -31,5 +33,28 @@ describe('사실 칸 쓰기 규칙 (가입 연결 설계 5.2)', () => {
     expect(galpiWrite(row('self', 'no'), 'yes', NOW)).toEqual({ heardValue: 'yes', heardAt: NOW });
     expect(galpiWrite(row('verified', '3'), '5', NOW)).toEqual({ heardValue: '5', heardAt: NOW });
     expect(galpiWrite(row('self', 'no'), 'no', NOW)).toBeNull();
+  });
+});
+
+describe('갈피가 들은 값 적기', () => {
+  const tx = (db: FakePrisma) => db as unknown as PrismaService;
+
+  it('버튼 글로 들어온 흡연은 코드로 적는다', async () => {
+    const db = new FakePrisma();
+    await writeGalpiFact(tx(db), 'u1', 'smoking', '안 피워요', NOW);
+    expect(db.profileFacts[0]).toMatchObject({ key: 'smoking', value: 'no', source: 'galpi' });
+  });
+
+  it('선택지 항목인데 코드로 못 바꾸는 글은 값이 아니라 들은 값으로만', async () => {
+    const db = new FakePrisma();
+    await writeGalpiFact(tx(db), 'u1', 'smoking', '끊는 중', NOW);
+    expect(db.profileFacts[0]).toMatchObject({ key: 'smoking', value: null, heardValue: '끊는 중' });
+  });
+
+  it('글 항목은 그대로 — 직접 적은 값과 같으면 아무것도 바꾸지 않는다', async () => {
+    const db = new FakePrisma();
+    await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사', source: 'self' }, update: {} });
+    await writeGalpiFact(tx(db), 'u1', 'company', 'A사', NOW);
+    expect(db.profileFacts[0]).toMatchObject({ value: 'A사', source: 'self', heardValue: null });
   });
 });

@@ -121,6 +121,7 @@ const promptInput = (over: Partial<ReplyPromptInput> = {}): ReplyPromptInput => 
   pages: { ...emptyPages(), next_topics: ['금요일에 발표가 있다'] },
   gaps: ['people'],
   missingPractical: [],
+  profile: [],
   askableConditions: [],
   flags: { sensitiveJustNow: false, skipped: false },
   history: [{ sender: 'user', text: '내일 발표라 떨려요' }],

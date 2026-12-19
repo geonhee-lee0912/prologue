@@ -19,7 +19,8 @@ export interface WikiClaimView {
 
 export interface WikiSnapshot {
   pages: Record<WikiPageKey, WikiClaimView[]>;
-  facts: Partial<Record<ProfileFactKey, { value: string | null; letterAllowed: boolean | null }>>;
+  /** 사실 칸 전부 — 수집 칸(7개)과 프로필 항목. 출처를 함께 둔다 (가입 연결 설계 5.2) */
+  facts: Partial<Record<string, { value: string | null; letterAllowed: boolean | null; source?: 'self' | 'galpi' | 'verified' }>>;
 }
 
 /**
@@ -33,12 +34,12 @@ export class WikiService {
   async snapshot(userId: string): Promise<WikiSnapshot> {
     const [claims, facts] = await Promise.all([
       this.prisma.wikiClaim.findMany({ where: { userId }, orderBy: { createdAt: 'asc' }, select: { id: true, page: true, text: true } }),
-      this.prisma.profileFact.findMany({ where: { userId }, select: { key: true, value: true, letterAllowed: true } }),
+      this.prisma.profileFact.findMany({ where: { userId }, select: { key: true, value: true, letterAllowed: true, source: true } }),
     ]);
     const pages = Object.fromEntries(WIKI_PAGES.map((p) => [p, [] as WikiClaimView[]])) as Record<WikiPageKey, WikiClaimView[]>;
     for (const claim of claims) pages[claim.page as WikiPageKey].push({ id: claim.id, text: claim.text });
     const factMap: WikiSnapshot['facts'] = {};
-    for (const fact of facts) factMap[fact.key as ProfileFactKey] = { value: fact.value, letterAllowed: fact.letterAllowed };
+    for (const fact of facts) factMap[fact.key] = { value: fact.value, letterAllowed: fact.letterAllowed, source: fact.source };
     return { pages, facts: factMap };
   }
 
