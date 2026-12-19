@@ -12,6 +12,15 @@ export function openQuickReply(message: GalpiMessage): GalpiQuickReplyDto | unde
   return message.kind === 'text' && message.quickReply && message.quickReply.answeredKey === null ? message.quickReply : undefined;
 }
 
+/**
+ * 대화방에 보일 버튼 — 답하지 않았고, 그 뒤에 내가 한 마디도 하지 않았을 때만.
+ * 버튼 대신 직접 말했으면 지난 카드는 닫는다. 갈피가 이어 말하는 것만으로는 닫지 않는다 (운영자 12-19)
+ */
+export function shownQuickReply(messages: GalpiMessage[], index: number): GalpiQuickReplyDto | undefined {
+  const reply = openQuickReply(messages[index]);
+  return reply && !messages.slice(index + 1).some(m => m.from === 'me') ? reply : undefined;
+}
+
 /** 정해진 버튼의 갈피 답 — 서버와 같은 문구 */
 function ack(reply: GalpiQuickReplyDto, key: string): string | null {
   if (reply.type === 'speech_level') return key === 'casual' ? GALPI_COPY.speechAck.casual : GALPI_COPY.speechAck.keep;

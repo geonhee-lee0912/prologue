@@ -13,7 +13,7 @@ import { ChatAnnouncement } from '../../components/ChatAnnouncement';
 import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
 import { GalpiQuickReplies, GalpiSkip, GalpiWriting } from '../../components/GalpiQuickReplies';
-import { openQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
+import { shownQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
 import { GALPI_SKIP_TEXT } from '@prologue/shared';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
@@ -382,7 +382,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           checkVisible();
         }}>
           {row}
-          {buttons && openQuickReply(m) && <GalpiQuickReplies reply={openQuickReply(m)!} width={maxBubbleWidth}
+          {buttons && shownQuickReply(messages, i) && <GalpiQuickReplies reply={shownQuickReply(messages, i)!} width={maxBubbleWidth}
             onAnswer={key => void answerAndScroll(m.id, key)} />}
           {answerFailure?.id === m.id && <View style={styles.answerFailure}>
             <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">{GALPI_FAILURE_TEXT[answerFailure.reason]}</Text>

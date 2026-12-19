@@ -1,6 +1,6 @@
 import { GALPI_COPY } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
-import { answerQuickReplyLocally, markQuickReply, openQuickReply, skipOffered } from './galpi-quick-reply';
+import { answerQuickReplyLocally, markQuickReply, openQuickReply, shownQuickReply, skipOffered } from './galpi-quick-reply';
 import type { GalpiMessage } from './types';
 
 const at = '2026-12-19T10:00:00.000Z';
@@ -54,6 +54,15 @@ describe('버튼과 건너뛰기를 보일 때', () => {
     expect(openQuickReply(ask(choice))).toBe(choice);
     expect(openQuickReply(ask({ ...choice, answeredKey: 'c1' }))).toBeUndefined();
     expect(openQuickReply(ask())).toBeUndefined();
+  });
+
+  it('버튼 대신 내가 한 마디라도 하면 그 카드는 닫는다 — 갈피가 이어 말하는 것만으로는 닫지 않는다 (운영자 12-19)', () => {
+    const mine: GalpiMessage = { id: 'm1', kind: 'text', from: 'me', text: '주말엔 카페 가', at };
+    const next: GalpiMessage = { id: 'g2', kind: 'text', from: 'galpi', text: '오늘은 어땠어요?', at };
+    expect(shownQuickReply([ask(choice)], 0)).toBe(choice);
+    expect(shownQuickReply([ask(choice), next], 0)).toBe(choice);
+    expect(shownQuickReply([ask(choice), mine], 0)).toBeUndefined();
+    expect(shownQuickReply([ask(choice), next, mine], 0)).toBeUndefined();
   });
 
   it('"다른 얘기 할래요"는 마지막 말이 버튼 없는 갈피의 말이고, 갈피가 쓰는 중이 아니고, 입력이 열려 있고, 내가 한 번이라도 말한 뒤에만', () => {
