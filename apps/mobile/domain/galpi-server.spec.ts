@@ -1,7 +1,7 @@
-import { ErrorCode, type GalpiTurnResultDto } from '@prologue/shared';
+import { ErrorCode, GALPI_SKIP_TEXT, type GalpiStatusDto, type GalpiTurnResultDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
-import { fromServer, galpiFailure, galpiUsesServer, openGalpi, pollGalpi, sendToGalpiServer } from '../lib/galpi-server';
+import { answerOnGalpiServer, fromServer, galpiFailure, galpiUsesServer, openGalpi, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../lib/galpi-server';
 import { latestServerId, mergeServerMessages, retryable } from './galpi-sync';
 import type { GalpiMessage } from './types';
 
@@ -22,9 +22,10 @@ function deps(token: string | null = 'token') {
   return {
     getAccessToken: vi.fn(async () => token),
     start: vi.fn(async () => greeting),
-    send: vi.fn(async (_token: string, _input: { text: string; clientId: string }) => turn),
-    status: vi.fn(async () => ({ input: 'free' as const, writing: false })),
+    send: vi.fn(async (_token: string, _input: { text: string; clientId: string; skipped?: boolean }) => turn),
+    status: vi.fn(async (): Promise<GalpiStatusDto> => ({ input: 'free', writing: false })),
     after: vi.fn(async (_token: string, _after: string) => reply),
+    answer: vi.fn(async (_token: string, _id: string, _key: string): Promise<GalpiTurnResultDto> => ({ messages: [] })),
   };
 }
 
@@ -41,7 +42,7 @@ describe('갈피 서버 연결', () => {
     const d = deps();
     d.status.mockResolvedValueOnce({ input: 'free', writing: true });
     const result = await openGalpi(d);
-    expect(result).toEqual({ kind: 'ok', writing: true, messages: [
+    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', messages: [
       { id: 'g0', kind: 'emoticon', from: 'galpi', expression: 'wave', at: greeting.messages[0].at },
       { id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요, 갈피예요.', at: greeting.messages[1].at },
     ] });
@@ -51,7 +52,7 @@ describe('갈피 서버 연결', () => {
     const d = deps();
     const result = await sendToGalpiServer('산책해요', 'local-abc-1', d);
     expect(d.send).toHaveBeenCalledWith('token', { text: '산책해요', clientId: 'local-abc-1' });
-    expect(result).toEqual({ kind: 'ok', writing: true, messages: [{ id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: turn.messages[0].at }] });
+    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', messages: [{ id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: turn.messages[0].at }] });
   });
 
   it('갈피의 답은 마지막으로 받은 말 뒤를 가져온다 — 상태를 먼저 보고 그다음 말을 읽는다', async () => {
@@ -62,7 +63,7 @@ describe('갈피 서버 연결', () => {
     const result = await pollGalpi('m1', d);
     expect(d.after).toHaveBeenCalledWith('token', 'm1');
     expect(order).toEqual(['status', 'after']);
-    expect(result).toEqual({ kind: 'ok', writing: false, messages: [{ id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: reply.messages[0].at }] });
+    expect(result).toEqual({ kind: 'ok', writing: false, input: 'free', messages: [{ id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: reply.messages[0].at }] });
   });
 
   it('다시 들어올 때도 상태를 먼저 보고 그다음 기록을 읽는다 — 그 사이에 저장된 답이 빠지지 않는다', async () => {
@@ -119,6 +120,85 @@ describe('갈피 서버 연결', () => {
     expect(d.send).toHaveBeenCalledTimes(2);
   });
 
+  it('갈피가 건넨 버튼은 말과 함께 가져온다 — 답했는지도', () => {
+    const quickReply = { type: 'choice' as const, answeredKey: null, options: [{ key: 'c1', label: '누워 있어요' }, { key: 'own', label: '직접 말할래요' }] };
+    expect(fromServer({ id: 'g3', from: 'galpi', kind: 'text', text: '쉬는 날엔?', quickReply, at: '2026-12-12T00:02:00.000Z' }))
+      .toEqual({ id: 'g3', kind: 'text', from: 'galpi', text: '쉬는 날엔?', quickReply, at: '2026-12-12T00:02:00.000Z' });
+    expect(fromServer({ id: 'm2', from: 'me', kind: 'text', text: '네', at: '2026-12-12T00:02:00.000Z' })).not.toHaveProperty('quickReply');
+  });
+
+  it('지금 말할 수 있는지(입력 상태)를 열 때·보낼 때·가져올 때마다 함께 준다', async () => {
+    const d = deps();
+    d.status.mockResolvedValue({ input: 'reply_only', writing: false });
+    d.send.mockResolvedValueOnce({ ...turn, status: { input: 'closed', writing: true } });
+    await expect(openGalpi(d)).resolves.toMatchObject({ kind: 'ok', input: 'reply_only' });
+    await expect(sendToGalpiServer('산책해요', 'local-abc-1', d)).resolves.toMatchObject({ kind: 'ok', input: 'closed' });
+    await expect(pollGalpi('m1', d)).resolves.toMatchObject({ kind: 'ok', input: 'reply_only' });
+  });
+
+  it('건너뛰기는 "건너뜀" 표시를 달아 보낸다 — 서버가 정해진 말로 저장한다', async () => {
+    const d = deps();
+    await skipOnGalpiServer('local-skip-1', d);
+    expect(d.send).toHaveBeenCalledWith('token', expect.objectContaining({ clientId: 'local-skip-1', skipped: true }));
+  });
+
+  it('버튼 답은 그 말과 고른 key 를 서버에 보내고, 돌아온 내 말·쓰는 중·입력 상태를 준다', async () => {
+    const d = deps();
+    d.answer.mockResolvedValueOnce({ messages: [{ id: 'm3', from: 'me', kind: 'text', text: '나가요', at: '2026-12-12T00:03:00.000Z' }],
+      status: { input: 'free', writing: true } });
+    const result = await answerOnGalpiServer('g3', 'c2', d);
+    expect(d.answer).toHaveBeenCalledWith('token', 'g3', 'c2');
+    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free',
+      messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
+  });
+
+  it('선택지 답이 "쓰는 중 아님"으로 오면(그 사이 답이 끝났으면) 그 질문 뒤의 말을 한 번 더 가져온다 (PR #17 Codex)', async () => {
+    const d = deps();
+    const mine = { id: 'm3', from: 'me' as const, kind: 'text' as const, text: '나가요', at: '2026-12-12T00:03:00.000Z' };
+    const galpi = { id: 'g4', from: 'galpi' as const, kind: 'text' as const, text: '좋다, 어디로요?', at: '2026-12-12T00:03:01.000Z' };
+    d.answer.mockResolvedValueOnce({ messages: [mine], status: { input: 'free', writing: false } });
+    d.after.mockResolvedValueOnce({ messages: [mine, galpi] });
+    const result = await answerOnGalpiServer('g3', 'c2', d);
+    expect(d.after).toHaveBeenCalledWith('token', 'g3');
+    expect(result).toMatchObject({ kind: 'ok', writing: false, messages: [{ id: 'm3' }, { id: 'g4', text: '좋다, 어디로요?' }] });
+  });
+
+  it('선택지 답이 쓰는 중이면 그대로 두고(화면이 가져온다), 더 가져오기가 실패해도 고른 말은 남긴다', async () => {
+    const d = deps();
+    const mine = { id: 'm3', from: 'me' as const, kind: 'text' as const, text: '나가요', at: '2026-12-12T00:03:00.000Z' };
+    d.answer.mockResolvedValueOnce({ messages: [mine], status: { input: 'free', writing: true } });
+    await answerOnGalpiServer('g3', 'c2', d);
+    expect(d.after).not.toHaveBeenCalled();
+    d.answer.mockResolvedValueOnce({ messages: [mine], status: { input: 'free', writing: false } });
+    d.status.mockRejectedValueOnce(new Error('network'));
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toMatchObject({ kind: 'ok', writing: false, messages: [{ id: 'm3' }] });
+  });
+
+  it('이미 답한 버튼이라고 하면(다른 기기·응답을 못 받은 재시도) 답한 것으로 보고, 서버에 저장된 그 뒤의 말과 상태를 바로 가져온다 (PR #17 Codex)', async () => {
+    const d = deps();
+    d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', 409));
+    d.status.mockResolvedValueOnce({ input: 'free', writing: true });
+    d.after.mockResolvedValueOnce({ messages: [{ id: 'm3', from: 'me', kind: 'text', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'ok', writing: true, input: 'free',
+      messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
+    expect(d.after).toHaveBeenCalledWith('token', 'g3');
+  });
+
+  it('이미 답했다는데 다시 가져오기도 실패하면 답한 것으로만 본다 — 다음에 열 때 서버 기록으로 맞춰진다', async () => {
+    const d = deps();
+    d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', 409));
+    d.status.mockRejectedValueOnce(new Error('network'));
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'ok', messages: [] });
+  });
+
+  it('버튼 답이 막히면 이유를 준다 — 오늘 횟수가 다 찼으면 limit', async () => {
+    const d = deps();
+    d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.GALPI_DAILY_LIMIT, 'x', 429));
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'failed', reason: 'limit' });
+    d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, 'x', 400));
+    await expect(answerOnGalpiServer('g3', 'zz', d)).resolves.toEqual({ kind: 'failed', reason: 'failed' });
+  });
+
   it('표정 없는 표정 말은 버린다', () => {
     expect(fromServer({ id: 'x', from: 'galpi', kind: 'emoticon', at: 'a' })).toBeNull();
   });
@@ -169,6 +249,20 @@ describe('서버로 보내는 말의 상태', () => {
     ] });
     expect(state().failedGalpiReplies).toEqual([]);
     expect(state().galpiMessages.filter(m => m.kind === 'text').map(m => m.id)).toEqual(['g1', 'm1', 'g2']);
+    state().loadScenario('firstRun');
+  });
+
+  it('건너뛰기는 보내지 못한 말에 건너뛰기라고 남아, 대화방을 나갔다 와서 다시 보내도 건너뛰기로 간다 (PR #17 Codex)', async () => {
+    const { useAppStore } = await import('../state/app-store');
+    const state = useAppStore.getState;
+    state().loadScenario('firstRun');
+    const id = state().queueGalpiReply(GALPI_SKIP_TEXT, undefined, true);
+    state().settleGalpiReply(id, { kind: 'failed', reason: 'failed' });
+    expect(state().failedGalpiReplies).toMatchObject([{ id, skipped: true, sending: false }]);
+    expect(state().queueGalpiReply(GALPI_SKIP_TEXT, id)).toBe(id);
+    expect(state().failedGalpiReplies).toMatchObject([{ id, skipped: true, sending: true }]);
+    const typed = state().queueGalpiReply('산책해요');
+    expect(state().failedGalpiReplies.find(r => r.id === typed)?.skipped).toBeUndefined();
     state().loadScenario('firstRun');
   });
 

@@ -113,7 +113,7 @@ export function answerMeetingFollowup(state: AppState, key: string, answer: Meet
     galpiMessages: [...state.galpiMessages, { id: ctx.newId(), from: 'me', kind: 'text', at: ctx.now.toISOString(), text }, response] };
 }
 
-export function sendToGalpi(state: AppState, text: string, ctx: Ctx, opts: { skipped?: boolean; free?: boolean } = {}): AppState {
+export function sendToGalpi(state: AppState, text: string, ctx: Ctx, opts: { skipped?: boolean } = {}): AppState {
   const trimmed = text.trim();
   if (!trimmed) return state;
   const asked = askedMeeting(state, ctx.now);
@@ -129,7 +129,7 @@ export function sendToGalpi(state: AppState, text: string, ctx: Ctx, opts: { ski
   }
   const mine: GalpiMessage = { id: ctx.newId(), kind: 'text', from: 'me', text: trimmed, at: ctx.now.toISOString() };
   const base: AppState = { ...state, askingMeetingFeedback: null, galpiMessages: [...state.galpiMessages, mine] };
-  const result = replyToUser(base, { skipped: opts.skipped ?? false, free: opts.free ?? false }, ctx);
+  const result = replyToUser(base, { skipped: opts.skipped ?? false }, ctx);
   return {
     ...base,
     interview: result.interview,
@@ -156,7 +156,7 @@ export function openGalpiChat(state: AppState, ctx: Ctx): AppState {
   const used = base.galpiOpeners.date === today ? base.galpiOpeners.count : 0;
   if (used >= POLICY.galpi.proactiveMessagesPerDay) return base;
   const opener = (text: string): Pick<AppState, 'galpiMessages' | 'galpiOpeners'> => ({
-    galpiMessages: [...base.galpiMessages, { id: ctx.newId(), kind: 'text', from: 'galpi', text, at: ctx.now.toISOString(), asks: true }],
+    galpiMessages: [...base.galpiMessages, { id: ctx.newId(), kind: 'text', from: 'galpi', text, at: ctx.now.toISOString() }],
     galpiOpeners: { date: today, count: used + 1 },
   });
 

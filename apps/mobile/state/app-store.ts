@@ -10,7 +10,6 @@ import { criteriaFrom, remainingIntroductions, savedCriteria, type IntroductionC
 import { validAgeRange } from '../domain/signup-profile';
 import { readVisibleGalpiMessages } from '../domain/galpi-read';
 import { mergeServerMessages, type GalpiFailure, type GalpiServerResult } from '../domain/galpi-sync';
-import { freeAnswer, galpiChatMode } from '../domain/galpi-access';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
 import { dismissFadeCheck, fadeCheckDue } from '../domain/conversation-end';
@@ -28,12 +27,16 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type ConditionKind, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type ConditionKind, type GalpiInputState, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
 export const MAX_QUESTION_REPLY = 100;
-/** 아직 대화에 들어가지 못한 내 말 — 서버로 보내는 중(sending)이거나 보내지 못했다(reason 은 서버 연결 때만) */
-export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string; sending?: boolean; reason?: GalpiFailure };
+/**
+ * 아직 대화에 들어가지 못한 내 말 — 서버로 보내는 중(sending)이거나 보내지 못했다(reason 은 서버 연결 때만).
+ * skipped: "다른 얘기 할래요"로 보낸 말 — 대화방을 나갔다 와서 다시 보내도 건너뛰기로 간다 (PR #17 Codex)
+ */
+export type FailedGalpiReply = { id: string; kind: 'text'; from: 'me'; text: string; at: string; sending?: boolean; reason?: GalpiFailure; skipped?: true };
 type QuestionActivity = {
   answer?: string;
   /** 답변 키별 내 반응. 한 답변에 여러 개 달 수 있다 */
@@ -97,8 +100,6 @@ export interface AppStore extends AppState, ShopSlice {
   setConditionFilter: (kind: ConditionKind, filter: number | null) => void;
   setConditionVisible: (kind: ConditionKind, visible: boolean) => void;
   shareNewsAnswer: (id: string, share: 'posted' | 'kept') => void;
-  membershipNoticeShown: boolean;
-  showMembershipNotice: () => void;
   requestNextIntroduction: () => boolean;
   introductionRequest: IntroductionRequest | null;
   cancelIntroductionRequest: () => void;
@@ -116,10 +117,20 @@ export interface AppStore extends AppState, ShopSlice {
   showServerGalpi: (messages: AppState['galpiMessages']) => void;
   /** 서버 연결 — 나중에 가져온 갈피의 답을 덧붙인다(같은 말은 한 번만) */
   addServerGalpi: (messages: AppState['galpiMessages']) => void;
-  /** 서버 연결 — 보낼 말을 '보내는 중'으로 놓고 그 id 를 준다. 다시 보내기면 같은 id */
-  queueGalpiReply: (text: string, retryId?: string) => string;
+  /** 서버 연결 — 보낼 말을 '보내는 중'으로 놓고 그 id 를 준다. 다시 보내기면 같은 id(건너뛰기였는지도 그 말에 남아 있다) */
+  queueGalpiReply: (text: string, retryId?: string, skipped?: boolean) => string;
   /** 서버 연결 — 보낸 결과로 '보내는 중'을 대화에 넣거나 실패로 바꾼다 */
   settleGalpiReply: (id: string, result: GalpiServerResult) => void;
+  /**
+   * 지금 갈피에게 말할 수 있는가 — 서버가 준 입력 상태(에이전트 설계 9장). null 이면 앱 안의 예시 규칙을 따른다.
+   * 앱이 막는 것은 편의이고 지키는 것은 서버다
+   */
+  galpiInput: GalpiInputState | null;
+  setGalpiInput: (input: GalpiInputState | null) => void;
+  /** 갈피가 건넨 버튼에 답하기 — 앱 안의 예시. 서버에 이어져 있으면 서버의 답으로 바꾼다 */
+  answerGalpiQuickReply: (messageId: string, key: string) => void;
+  /** 서버에 이어진 때 버튼 닫기(key)·다시 열기(null) — 고른 말은 서버가 돌려준다 */
+  markGalpiQuickReply: (messageId: string, key: string | null) => void;
   confirmMeetingAreas: (messageId: string, areas: string[]) => void;
   answerMeetingFollowup: (meetingKey: string, answer: A.MeetingAnswer) => void;
   saveMeetingFeedbackCriterion: (meetingKey: string, key: FeedbackKey | null, scope: FeedbackScope) => void;
@@ -173,7 +184,7 @@ function confirmAreaCard(state: AppStore, messageId: string, criteria: Introduct
   }
   if (firstReady) {
     messages.push({ id: context.newId(), kind: 'firstIntroReady', from: 'galpi', at },
-      { id: context.newId(), kind: 'text', from: 'galpi', at, text: '기다리는 동안에도 편하게 이야기해요. 다음에 만나면 들러 보고 싶은 곳이 있어요?', asks: true });
+      { id: context.newId(), kind: 'text', from: 'galpi', at, text: '기다리는 동안에도 편하게 이야기해요. 다음에 만나면 들러 보고 싶은 곳이 있어요?' });
   }
   return { introductionCriteria: criteria, signupProfile: state.signupProfile ? { ...state.signupProfile, ...criteria } : null,
     interview: firstReady ? { ...state.interview, completed: true } : state.interview, galpiMessages: messages,
@@ -208,6 +219,16 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   galpiDraft: '',
   setGalpiDraft: text => set({ galpiDraft: text }),
   failedGalpiReplies: [],
+  galpiInput: null,
+  setGalpiInput: input => set({ galpiInput: input }),
+  answerGalpiQuickReply: (messageId, key) => set(s => {
+    const galpiMessages = answerQuickReplyLocally(s.galpiMessages, messageId, key, ctx());
+    return galpiMessages === s.galpiMessages ? s : { galpiMessages };
+  }),
+  markGalpiQuickReply: (messageId, key) => set(s => {
+    const galpiMessages = markQuickReply(s.galpiMessages, messageId, key);
+    return galpiMessages === s.galpiMessages ? s : { galpiMessages };
+  }),
   trialEndsAt: null,
   setMockLaunchProgress: progress => set(s => {
     if (!gathering(s)) return s;
@@ -316,8 +337,6 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       ...(share === 'posted' ? { questionActivity: { ...s.questionActivity, [message.questionId]: { ...activity, answer: message.answer } } } : {}),
     };
   }),
-  membershipNoticeShown: false,
-  showMembershipNotice: () => set({ membershipNoticeShown: true }),
   introductionRequest: null,
   introductionCriteria: null,
   saveIntroductionCriteria: input => set(s => {
@@ -448,8 +467,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       shopLedger: longWait ? { ...emptyShop(), membership: { startedAt: new Date(Date.now() - 14 * 86_400_000).toISOString(), months: 1, period: 0, renews: false } } : emptyShop(),
       introductionRequest: key === 'firstIntroReady' ? introductionRequest('first') : null,
       seenHomeItems: { friends: [], news: [] }, reportReceipts: [], letterAlertsEnabled: false,
-      galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', membershipNoticeShown: false, pitchRestUntil: null,
-      trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiReadIds: [],
+      galpiChatAccess: ended ? 'expired' : longWait ? 'member' : 'trial', pitchRestUntil: null,
+      trialEndsAt: ended ? Date.now() - 3_600_000 : null, galpiDraft: '', failedGalpiReplies: [], galpiInput: null, galpiReadIds: [],
       chatConsent: false, advertisingPushConsent: false, signupChecked: [] });
   },
   beginSession: () => {
@@ -461,20 +480,16 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const context = ctx();
     const retry = opts?.retryId ? s.failedGalpiReplies.find(reply => reply.id === opts.retryId) : undefined;
     if (opts?.retryId && !retry) return s;
-    const raw = (retry ? retry.text : text).trim();
-    if (!raw) return s;
+    const body = (retry ? retry.text : text).trim();
+    if (!body) return s;
     const trialOver = s.galpiChatAccess === 'trial' && s.trialEndsAt !== null && context.now.getTime() >= s.trialEndsAt;
     const current = trialOver ? { ...s, galpiChatAccess: 'expired' as const } : s;
-    // 무료는 갈피가 물을 때만 짧게 답한다 (컨셉 v2 5.2)
-    const mode = galpiChatMode(current, context.now);
-    if (mode === 'listen') return { galpiChatAccess: current.galpiChatAccess, membershipNoticeShown: true };
-    const body = mode === 'answer' ? freeAnswer(raw) : raw;
     if (opts?.offline) {
       if (retry) return s;
       return { galpiDraft: '', failedGalpiReplies: [...s.failedGalpiReplies,
         { id: context.newId(), kind: 'text', from: 'me', text: body, at: context.now.toISOString() }] };
     }
-    const next = A.sendToGalpi(s, body, context, { ...opts, free: mode === 'answer' });
+    const next = A.sendToGalpi(s, body, context, opts);
     return { ...next, galpiChatAccess: current.galpiChatAccess, galpiDraft: retry ? s.galpiDraft : '',
       failedGalpiReplies: retry ? s.failedGalpiReplies.filter(reply => reply.id !== retry.id) : s.failedGalpiReplies };
   }),
@@ -498,12 +513,12 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   showServerGalpi: messages => set(s => ({ firstRunDone: true, galpiMessages: mergeServerMessages(s.galpiMessages, messages, true) })),
   addServerGalpi: messages => set(s => messages.length ? { galpiMessages: mergeServerMessages(s.galpiMessages, messages, false) } : s),
-  queueGalpiReply: (text, retryId) => {
+  queueGalpiReply: (text, retryId, skipped) => {
     const id = retryId ?? ctx().newId();
     set(s => retryId
       ? { failedGalpiReplies: s.failedGalpiReplies.map(r => r.id === id ? { ...r, sending: true, reason: undefined } : r) }
       : { galpiDraft: '', failedGalpiReplies: [...s.failedGalpiReplies,
-        { id, kind: 'text', from: 'me', text, at: new Date().toISOString(), sending: true }] });
+        { id, kind: 'text', from: 'me', text, at: new Date().toISOString(), sending: true, ...(skipped ? { skipped: true as const } : {}) }] });
     return id;
   },
   // 보내던 말이 없으면(계정이 바뀌어 상태가 지워졌으면) 늦게 온 결과는 버린다 — 직전 계정의 대화가 되살아나지 않게

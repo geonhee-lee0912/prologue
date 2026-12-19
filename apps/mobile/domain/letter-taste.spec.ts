@@ -18,7 +18,7 @@ it('체험 뒤에도 직접 저장한 취향만 기억하고 공개 동의·답�
   expect(before.saveLetterTaste('L-one', '  ')).toBe(false);
   expect(before.saveLetterTaste('L-one', LETTER_TASTE_EXAMPLE)).toBe(true);
   expect(store().privateLetterTaste?.corrections).toEqual([{ letterId: 'L-one', text: LETTER_TASTE_EXAMPLE }]);
-  for (const field of ['letters', 'galpiMessages', 'connections', 'tickets', 'me', 'trialEndsAt', 'galpiChatAccess', 'galpiDraft', 'membershipNoticeShown'] as const) {
+  for (const field of ['letters', 'galpiMessages', 'connections', 'tickets', 'me', 'trialEndsAt', 'galpiChatAccess', 'galpiDraft'] as const) {
     expect(store()[field]).toBe(before[field]);
   }
   expect(store().saveLetterTaste('L-one', '다시 적은 기준')).toBe(true);

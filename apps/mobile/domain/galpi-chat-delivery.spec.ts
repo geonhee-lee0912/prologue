@@ -56,25 +56,22 @@ it('체험은 사용자가 시작하고 한 번만, 7일과 연결권 한 장을
   expect(state().startTrial()).toBe(false);
 });
 
-it('작성 중 만료되면 초안을 보존하고 구독 후 직접 보낸다', () => {
+it('앱 안의 예시에서는 체험이 끝나도 먼저 말을 걸고, 긴 말도 자르지 않는다 (에이전트 설계 9장)', () => {
   vi.useFakeTimers();
   state().loadScenario('firstRun');
   state().startFirstRun();
   state().startTrial();
-  state().sendToGalpi('첫 인사');
-  state().setGalpiDraft('나중에 보내고 싶은 이야기');
-  // 인터뷰 질문에는 무료로도 답할 수 있으니(컨셉 v2 5.2) 인터뷰를 마친 뒤로 본다
   useAppStore.setState({ interview: { step: 12, completed: true } });
   vi.advanceTimersByTime(week);
-  state().sendToGalpi(state().galpiDraft);
+  const long = '가'.repeat(500);
+  state().sendToGalpi(long);
   expect(state().galpiChatAccess).toBe('expired');
-  expect(state().membershipNoticeShown).toBe(true);
-  expect(state().galpiDraft).toBe('나중에 보내고 싶은 이야기');
-  useAppStore.setState({ galpiChatAccess: 'member', trialEndsAt: null });
-  expect(state().galpiMessages.filter(m => m.from === 'me')).toHaveLength(1);
-  state().sendToGalpi(state().galpiDraft);
-  expect(state().galpiMessages.filter(m => m.from === 'me')).toHaveLength(2);
-  expect(state().galpiDraft).toBe('');
+  const mine = state().galpiMessages.filter(m => m.from === 'me');
+  expect(mine.at(-1)).toMatchObject({ kind: 'text', text: long });
+  // 무료라고 대화를 맺지 않는다 — 하루 횟수는 아직 정해지지 않아 세지 않는다
+  const reply = state().galpiMessages.at(-1)!;
+  expect(reply.from).toBe('galpi');
+  expect(reply.kind === 'text' && reply.text).not.toBe('들려줘서 고마워요. 잘 적어 둘게요.');
 });
 
 it('같은 시각에 온 답장 중 화면에 보인 답장만 읽고 다음 미확인 위치를 찾는다', () => {
