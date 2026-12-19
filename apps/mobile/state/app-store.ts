@@ -506,7 +506,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
         { id, kind: 'text', from: 'me', text, at: new Date().toISOString(), sending: true }] });
     return id;
   },
-  settleGalpiReply: (id, result) => set(s => result.kind === 'ok'
+  // 보내던 말이 없으면(계정이 바뀌어 상태가 지워졌으면) 늦게 온 결과는 버린다 — 직전 계정의 대화가 되살아나지 않게
+  settleGalpiReply: (id, result) => set(s => !s.failedGalpiReplies.some(r => r.id === id) ? s : result.kind === 'ok'
     ? { galpiMessages: mergeServerMessages(s.galpiMessages, result.messages, false),
       failedGalpiReplies: s.failedGalpiReplies.filter(r => r.id !== id) }
     : { failedGalpiReplies: s.failedGalpiReplies.map(r => r.id === id ? { ...r, sending: false, reason: result.reason } : r) }),

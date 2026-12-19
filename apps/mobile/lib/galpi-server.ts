@@ -60,13 +60,16 @@ export async function galpiUsesServer(deps: Pick<Deps, 'getAccessToken'> = live)
   }
 }
 
-/** 첫 만남 — 처음이면 첫 인사가 생기고, 이미 만났으면 최근 대화를 돌려받는다(이어가기). 기다리는 답이 있으면 writing */
+/**
+ * 첫 만남 — 처음이면 첫 인사가 생기고, 이미 만났으면 최근 대화를 돌려받는다(이어가기). 기다리는 답이 있으면 writing.
+ * 가져오기와 같은 까닭으로 상태를 먼저 본다 — 쓰는 중이 아니라고 본 뒤에 읽은 기록에는 그 답이 들어 있다
+ */
 export async function openGalpi(deps: Deps = live): Promise<GalpiServerResult> {
   try {
     const token = await deps.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };
-    const messages = toApp(await deps.start(token));
-    return { kind: 'ok', messages, writing: (await deps.status(token)).writing };
+    const { writing } = await deps.status(token);
+    return { kind: 'ok', messages: toApp(await deps.start(token)), writing };
   } catch (error) {
     return { kind: 'failed', reason: galpiFailure(error) };
   }

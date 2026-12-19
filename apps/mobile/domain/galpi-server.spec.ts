@@ -65,6 +65,15 @@ describe('갈피 서버 연결', () => {
     expect(result).toEqual({ kind: 'ok', writing: false, messages: [{ id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: reply.messages[0].at }] });
   });
 
+  it('다시 들어올 때도 상태를 먼저 보고 그다음 기록을 읽는다 — 그 사이에 저장된 답이 빠지지 않는다', async () => {
+    const d = deps();
+    const order: string[] = [];
+    d.status.mockImplementationOnce(async () => { order.push('status'); return { input: 'free', writing: false }; });
+    d.start.mockImplementationOnce(async () => { order.push('start'); return greeting; });
+    await openGalpi(d);
+    expect(order).toEqual(['status', 'start']);
+  });
+
   it('가져오다 실패하면 이유를 준다 — 화면은 다음 차례에 다시 본다', async () => {
     const d = deps();
     d.status.mockRejectedValueOnce(new TypeError('Failed to fetch'));
@@ -160,6 +169,23 @@ describe('서버로 보내는 말의 상태', () => {
     ] });
     expect(state().failedGalpiReplies).toEqual([]);
     expect(state().galpiMessages.filter(m => m.kind === 'text').map(m => m.id)).toEqual(['g1', 'm1', 'g2']);
+    state().loadScenario('firstRun');
+  });
+
+  it('보내는 사이 계정이 바뀌었으면(보내던 말이 지워졌으면) 늦게 온 결과를 넣지 않는다', async () => {
+    const { useAppStore, resetAccountState } = await import('../state/app-store');
+    const state = useAppStore.getState;
+    state().loadScenario('firstRun');
+    const id = state().queueGalpiReply('산책해요');
+    resetAccountState();
+    const before = state().galpiMessages;
+    state().settleGalpiReply(id, { kind: 'ok', messages: [
+      { id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: '2026-12-12T00:01:00.000Z' },
+    ] });
+    expect(state().galpiMessages).toBe(before);
+    expect(state().failedGalpiReplies).toEqual([]);
+    state().settleGalpiReply(id, { kind: 'failed', reason: 'tooFast' });
+    expect(state().failedGalpiReplies).toEqual([]);
     state().loadScenario('firstRun');
   });
 
