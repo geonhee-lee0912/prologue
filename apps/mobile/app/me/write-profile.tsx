@@ -9,7 +9,7 @@ import { ProfileDisclosurePreview } from '../../components/ProfileDisclosurePrev
 import { IntroductionCriteriaFields } from '../../components/IntroductionCriteriaFields';
 import { Button, Header, Screen } from '../../components/ui';
 import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
-  introductionLimit, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
+  childrenOptions, introductionLimit, livesWithChildrenOptions, raisesChildrenOptions, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -139,15 +139,15 @@ export default function WriteProfileScreen() {
             <Field title="혼인 상태">
               <Choices options={marriageOptions} selected={p.marriage} onSelect={marriage => update({ marriage })} />
               {!!p.marriage && (p.marriage !== '미혼' || !!p.children) && (
-                <Field title="자녀 여부"><Choices columns={2} options={['있음', '없음']} selected={p.children} onSelect={v => {
+                <Field title="자녀 여부"><Choices columns={2} options={childrenOptions} selected={p.children} onSelect={v => {
                   const children = p.children === v ? '' : v;
                   update({ children, livesWithChildren: children === '있음' ? p.livesWithChildren : '', raisesChildren: children === '있음' ? p.raisesChildren : '' });
                 }} /></Field>
               )}
               {p.children === '있음' && <>
-                <Field title="자녀와 함께 사나요?"><Choices columns={2} options={['함께 살아요', '따로 살아요']} selected={p.livesWithChildren}
+                <Field title="자녀와 함께 사나요?"><Choices columns={2} options={livesWithChildrenOptions} selected={p.livesWithChildren}
                   onSelect={v => update({ livesWithChildren: v === p.livesWithChildren ? '' : v })} /></Field>
-                <Field title="직접 양육하나요?"><Choices columns={1} options={['직접 양육해요', '직접 양육하지 않아요']} selected={p.raisesChildren}
+                <Field title="직접 양육하나요?"><Choices columns={1} options={raisesChildrenOptions} selected={p.raisesChildren}
                   onSelect={v => update({ raisesChildren: v === p.raisesChildren ? '' : v })} /></Field>
               </>}
             </Field>
