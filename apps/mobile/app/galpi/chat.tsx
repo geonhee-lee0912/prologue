@@ -368,6 +368,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
         }}>
           {row}
           {buttons && openQuickReply(m) && <GalpiQuickReplies reply={openQuickReply(m)!} look={look} width={maxBubbleWidth}
+            mine={{ bg: colors.outgoing, ink: colors.outgoingText }}
             onAnswer={key => answerAndScroll(m.id, key)} />}
           {hasSuggestedStory && <Pressable accessibilityRole="button" style={styles.storyLink}
             onPress={() => router.push({ pathname: '/me/letter-stories/[id]', params: { id: letter.id } })}>
