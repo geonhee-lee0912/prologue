@@ -1,18 +1,19 @@
 import { ErrorCode, emptyProfile, type SignupProfile } from '@prologue/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type BasicProfileView, type SaveBasicProfileBody } from '../lib/api';
-import { loadProfileFromServer, religionSave, saveCriteriaToServer, saveProfileToServer, type ProfileServerDeps } from '../lib/profile-server';
+import { loadProfileFromServer, loadProfileWithin, onlyOneAtATime, religionSave, saveCriteriaToServer, saveProfileToServer, type ProfileServerDeps } from '../lib/profile-server';
 
 const profile: SignupProfile = { ...emptyProfile, introductionName: '지은', photos: ['file:a', 'file:b', 'file:c'] };
 
 function deps(over: Partial<ProfileServerDeps['api']> = {}, token: string | null = 'tok') {
-  const calls = { uploads: [] as string[], saved: [] as SaveBasicProfileBody[], criteria: [] as unknown[] };
+  const calls = { uploads: [] as string[], saved: [] as SaveBasicProfileBody[], criteria: [] as unknown[], order: [] as string[] };
   const d: ProfileServerDeps = {
     getAccessToken: async () => token,
     refresh: async () => null,
     toUpload: async uri => ({ uri }),
     api: {
-      uploadPhoto: async (_t, asset) => { calls.uploads.push(asset.uri); return { id: 'new-' + asset.uri } as never; },
+      uploadPhoto: async (_t, asset) => { calls.uploads.push(asset.uri); calls.order.push('upload ' + asset.uri); return { id: 'new-' + asset.uri } as never; },
+      deletePhoto: async (_t, id) => { calls.order.push('delete ' + id); return { deleted: true }; },
       saveBasicProfile: async (_t, body) => {
         calls.saved.push(body);
         return { ...body.profile, photos: body.photoIds.map(id => 'https://x/' + id), photoIds: body.photoIds, identity: { gender: 'female', birthYear: 1995 }, nextStep: 'completed' };
@@ -65,6 +66,28 @@ describe('기본 프로필을 서버에 저장 (가입 연결 설계 6.4)', () =
     calls.uploads.length = 0;
     await saveProfileToServer(d, { ...job, photoIds: { ...job.photoIds, ...remembered } });
     expect(calls.uploads).toEqual([]);
+  });
+
+  it('뺀 사진은 새 사진을 올리기 전에 지운다 — 사진 6장인 사람도 한 장을 바꿀 수 있게', async () => {
+    const { d, calls } = deps();
+    const removed: string[] = [];
+    await saveProfileToServer(d, { ...job, photoIds: { 'file:old': 'pold', 'file:b': 'pb' }, onRemoved: uri => removed.push(uri) });
+    expect(calls.order).toEqual(['delete pold', 'upload file:a', 'upload file:c']);
+    expect(removed).toEqual(['file:old']);
+  });
+
+  it('올릴 사진이 없으면 미리 지우지 않는다 — 빠진 사진은 저장이 지운다', async () => {
+    const { d, calls } = deps();
+    await saveProfileToServer(d, { ...job, photoIds: { 'file:old': 'pold', 'file:a': 'pa', 'file:b': 'pb', 'file:c': 'pc' } });
+    expect(calls.order).toEqual([]);
+  });
+
+  it('이미 지워진 사진(404)은 지운 것으로 본다', async () => {
+    const { d, calls } = deps({ deletePhoto: async () => { throw new ApiError(ErrorCode.NOT_FOUND, '', 404); } });
+    const removed: string[] = [];
+    expect(await saveProfileToServer(d, { ...job, photoIds: { 'file:old': 'pold' }, onRemoved: uri => removed.push(uri) })).toMatchObject({ kind: 'ok' });
+    expect(removed).toEqual(['file:old']);
+    expect(calls.uploads).toEqual(['file:a', 'file:b', 'file:c']);
   });
 
   it('토큰이 끝났으면 한 번 새로 받아 다시 보낸다', async () => {
@@ -123,5 +146,45 @@ describe('기본 프로필을 서버에 저장 (가입 연결 설계 6.4)', () =
     const { d, calls } = deps();
     expect(await saveCriteriaToServer(d, { ...profile, targetGender: '남성', anyAge: false, minAge: '28', maxAge: '35', meetingAreas: ['서울 마포구'], longDistance: '가까우면 좋아요' })).toBe('ok');
     expect(calls.criteria).toEqual([{ targetGender: '남성', anyAge: false, minAge: '28', maxAge: '35', meetingAreas: ['서울 마포구'], longDistance: '가까우면 좋아요' }]);
+  });
+});
+
+describe('토큰 새로 받기는 한 번에 하나만', () => {
+  it('동시에 부르면 진행 중인 한 번을 같이 기다린다 — 갱신 토큰을 두 번 쓰지 않게', async () => {
+    let calls = 0;
+    let release!: (v: string) => void;
+    const refresh = onlyOneAtATime(() => { calls += 1; return new Promise<string | null>(r => { release = r; }); });
+    const a = refresh();
+    const b = refresh();
+    release('tok2');
+    expect(await Promise.all([a, b])).toEqual(['tok2', 'tok2']);
+    expect(calls).toBe(1);
+  });
+
+  it('끝난 뒤에 다시 부르면 새로 받는다', async () => {
+    let calls = 0;
+    const refresh = onlyOneAtATime(async () => { calls += 1; return 'tok' + calls; });
+    expect(await refresh()).toBe('tok1');
+    expect(await refresh()).toBe('tok2');
+  });
+});
+
+describe('스플래시의 프로필 읽기는 따로 시간을 잰다', () => {
+  it('정한 시간 안에 오지 않으면 읽기를 멈추고 network 로 끝낸다 — 들어가는 것을 막지 않게', async () => {
+    vi.useFakeTimers();
+    let aborted = false;
+    const { d } = deps({ getBasicProfile: (_t, signal) => new Promise((_r, reject) => {
+      signal?.addEventListener('abort', () => { aborted = true; reject(new TypeError('aborted')); });
+    }) });
+    const pending = loadProfileWithin(d, 4000);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await pending).toEqual({ kind: 'network' });
+    expect(aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it('시간 안에 오면 그대로 돌려준다', async () => {
+    const { d } = deps();
+    expect(await loadProfileWithin(d, 4000)).toMatchObject({ kind: 'ok' });
   });
 });

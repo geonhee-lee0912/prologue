@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { Text } from '../../components/AppText';
 import { Button, Screen } from '../../components/ui';
 import { api } from '../../lib/api';
-import { loadProfileFromServer } from '../../lib/profile-server';
+import { loadProfileWithin } from '../../lib/profile-server';
 import { liveProfileDeps } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
 import { authStorage } from '../../lib/auth-storage';
@@ -19,6 +19,9 @@ import { useTheme } from '../../theme/use-theme';
  *
  * 재진입과 로그인 직후 모두 서버의 최신 가입 단계로 이어진다.
  */
+/** 스플래시에서 서버 프로필을 기다리는 최대 시간 — 넘으면 기기 값으로 들어간다 */
+const PROFILE_LOAD_MS = 5_000;
+
 export default function A01Splash() {
   const router = useRouter();
   const t = useTheme();
@@ -40,12 +43,13 @@ export default function A01Splash() {
     const timer = setTimeout(() => {
       void readSessionEntry(authStorage.getAccessToken, token => api.getOnboardingStatus(token, controller.signal), returnTo)
         .then(async result => {
-          // 가입을 마친 계정은 서버의 기본 프로필을 읽어 둔다 — 못 읽어도 들어가고, 기기에 있던 값을 쓴다
-          if (result.kind === 'ready') {
-            const loaded = await loadProfileFromServer(liveProfileDeps, controller.signal);
+          // 가입 상태를 읽었으면 전체 제한 시간은 끝 — 프로필 읽기는 따로 짧게 잰다
+          clearTimeout(deadline);
+          // 가입을 마친 계정은 서버의 기본 프로필을 읽어 둔다 — 못 읽거나 늦어도 들어가고, 기기에 있던 값을 쓴다
+          if (active && result.kind === 'ready') {
+            const loaded = await loadProfileWithin(liveProfileDeps, PROFILE_LOAD_MS, controller.signal);
             if (active && loaded.kind === 'ok') useAppStore.getState().loadServerProfile(loaded.profile, loaded.photoIds, loaded.identity);
           }
-          clearTimeout(deadline);
           if (!active) return;
           if (result.kind === 'ready') router.replace(result.destination);
           else if (result.kind === 'pending') router.replace(routeForStep(result.step));

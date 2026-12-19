@@ -2,7 +2,7 @@ import { Alert, Platform } from 'react-native';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import { api } from './api';
 import { authStorage } from './auth-storage';
-import { saveCriteriaToServer, type ProfileServerDeps } from './profile-server';
+import { onlyOneAtATime, saveCriteriaToServer, type ProfileServerDeps } from './profile-server';
 
 type UploadAsset = Parameters<typeof api.uploadPhoto>[1];
 
@@ -14,7 +14,7 @@ async function toUpload(uri: string): Promise<UploadAsset> {
   return { uri, mimeType: type, file: new File([blob], `photo.${type.split('/')[1] ?? 'jpg'}`, { type }) };
 }
 
-async function refresh(): Promise<string | null> {
+const refresh = onlyOneAtATime(async (): Promise<string | null> => {
   const refreshToken = await authStorage.getRefreshToken();
   if (!refreshToken) return null;
   try {
@@ -24,7 +24,7 @@ async function refresh(): Promise<string | null> {
   } catch {
     return null;
   }
-}
+});
 
 export const liveProfileDeps: ProfileServerDeps = { getAccessToken: authStorage.getAccessToken, refresh, api, toUpload };
 

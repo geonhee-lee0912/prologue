@@ -26,6 +26,8 @@ export default function SettingsTab() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const logout = async () => {
     await signOut();
+    // 이 기기에 남은 내 프로필을 다음 계정이 보지 않게 비운다
+    useAppStore.getState().resetAccountData();
     router.replace('/a01-splash');
   };
   return <SettingsPage title="설정" back={() => router.canGoBack() ? router.back() : router.replace('/friends')}>

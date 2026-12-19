@@ -23,6 +23,7 @@ const signupDeps: SignupDeps = {
   api,
   setTokens: (accessToken, refreshToken) => authStorage.setTokens(accessToken, refreshToken),
   setIdentityResult: result => useAppStore.getState().setIdentityResult(result),
+  resetAccount: () => useAppStore.getState().resetAccountData(),
 };
 
 const ALREADY_JOINED = ['이미 가입한 계정이 있어요', '그 계정으로 들어갈게요.'] as const;

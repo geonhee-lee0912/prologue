@@ -12,6 +12,8 @@ export type SignupDeps = {
   api: Pick<typeof api, 'loginKakao' | 'loginApple' | 'identityComplete'>;
   setTokens: (accessToken: string, refreshToken: string) => Promise<void>;
   setIdentityResult: (result: { gender: 'male' | 'female'; birthYear: number }) => void;
+  /** 이 기기에 남은 앞 계정의 프로필·사진 ID 를 비운다 — 같은 기기에서 다른 계정으로 들어갈 때 섞이지 않게 */
+  resetAccount: () => void;
 };
 
 /** 약관 화면의 체크 → 서버에 남기는 동의 네 개. 광고는 체크하지 않아도 agreed:false 로 보낸다 */
@@ -32,6 +34,7 @@ export async function startSignup(deps: SignupDeps, credential: SocialCredential
     const res = credential.provider === 'kakao'
       ? await deps.api.loginKakao(credential.token)
       : await deps.api.loginApple(credential.token);
+    deps.resetAccount();
     await deps.setTokens(res.accessToken, res.refreshToken);
     return { kind: 'loggedIn' };
   } catch (e) {
@@ -49,6 +52,7 @@ export async function finishIdentity(
 ): Promise<FinishIdentityResult> {
   try {
     const res = await deps.api.identityComplete(sessionId, callbackFor(input), signupConsents(checked));
+    deps.resetAccount();
     await deps.setTokens(res.accessToken, res.refreshToken);
     deps.setIdentityResult({ gender: input.gender, birthYear: input.birthYear });
     return { kind: 'ok', isNewUser: res.isNewUser };

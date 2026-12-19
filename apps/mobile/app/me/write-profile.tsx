@@ -43,6 +43,11 @@ function toggle(list: string[], item: string) {
   return list.includes(item) ? list.filter(value => value !== item) : [...list, item];
 }
 
+function forgetServerPhoto(uri: string) {
+  const { [uri]: _removed, ...rest } = useAppStore.getState().serverPhotoIds;
+  useAppStore.getState().setServerPhotoIds(rest);
+}
+
 function saveFailureText(res: Exclude<SaveProfileResult, { kind: 'ok' }>): string {
   if (res.kind === 'photoFailed') return '사진 한 장을 올리지 못했어요. 다시 시도해 주세요.';
   if (res.kind === 'invalid') return res.issues.length ? `빠진 항목이 있어요: ${res.issues.join(', ')}` : '빠진 항목이 있어요. 확인해 주세요.';
@@ -91,6 +96,7 @@ export default function WriteProfileScreen() {
         religionConsent: !!religion, politicalViewConsent: !!cleaned.politicalView,
         photoIds: useAppStore.getState().serverPhotoIds,
         onUploaded: (uri, id) => useAppStore.getState().setServerPhotoIds({ ...useAppStore.getState().serverPhotoIds, [uri]: id }),
+        onRemoved: forgetServerPhoto,
       });
       setSaving(false);
       if (res.kind !== 'ok') return setSaveError(saveFailureText(res));
@@ -108,6 +114,7 @@ export default function WriteProfileScreen() {
     const res = await saveProfileToServer(liveProfileDeps, {
       ...religionSave(current, value, useAppStore.getState().serverPhotoIds),
       onUploaded: (uri, id) => useAppStore.getState().setServerPhotoIds({ ...useAppStore.getState().serverPhotoIds, [uri]: id }),
+      onRemoved: forgetServerPhoto,
     });
     if (res.kind !== 'ok') setSaveError('종교 변경을 저장하지 못했어요. 아래 저장 버튼으로 다시 시도해 주세요.');
   }

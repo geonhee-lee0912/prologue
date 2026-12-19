@@ -8,7 +8,7 @@ const auth = (isNewUser = true): AuthResponse => ({ accessToken: 'a', refreshTok
 const input = { name: '지은', birthYear: 1995, gender: 'female' as const };
 
 function deps(over: Partial<SignupDeps['api']> = {}) {
-  const calls: { complete: unknown[][]; tokens: string[][]; identity: unknown[] } = { complete: [], tokens: [], identity: [] };
+  const calls: { complete: unknown[][]; tokens: string[][]; identity: unknown[]; order: string[] } = { complete: [], tokens: [], identity: [], order: [] };
   const d: SignupDeps = {
     api: {
       loginKakao: async () => { throw new ApiError(ErrorCode.KAKAO_NOT_REGISTERED, '', 404); },
@@ -16,13 +16,32 @@ function deps(over: Partial<SignupDeps['api']> = {}) {
       identityComplete: async (...args) => { calls.complete.push(args); return auth(); },
       ...over,
     },
-    setTokens: async (a, r) => { calls.tokens.push([a, r]); },
-    setIdentityResult: result => { calls.identity.push(result); },
+    setTokens: async (a, r) => { calls.tokens.push([a, r]); calls.order.push('tokens'); },
+    setIdentityResult: result => { calls.identity.push(result); calls.order.push('identity'); },
+    resetAccount: () => { calls.order.push('reset'); },
   };
   return { d, calls };
 }
 
 describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
+  it('다른 계정으로 들어가기 전에 이 기기에 남은 앞 계정의 프로필을 비운다 — 로그인', async () => {
+    const { d, calls } = deps({ loginKakao: async () => auth(false) });
+    await startSignup(d, { provider: 'kakao', token: 't' });
+    expect(calls.order).toEqual(['reset', 'tokens']);
+  });
+
+  it('다른 계정으로 들어가기 전에 이 기기에 남은 앞 계정의 프로필을 비운다 — 가입', async () => {
+    const { d, calls } = deps();
+    await finishIdentity(d, { sessionId: 's', input, checked: ['terms', 'privacy', 'sensitive'] });
+    expect(calls.order).toEqual(['reset', 'tokens', 'identity']);
+  });
+
+  it('가입이 실패하면 기기의 프로필을 비우지 않는다', async () => {
+    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError(ErrorCode.AGE_NOT_ELIGIBLE, '', 400); } });
+    await finishIdentity(d, { sessionId: 's', input, checked: [] });
+    expect(calls.order).toEqual([]);
+  });
+
   it('동의 네 개가 서버 종류·버전으로 간다(광고 미체크면 agreed:false)', () => {
     expect(signupConsents(['terms', 'privacy', 'sensitive'])).toEqual([
       { type: 'terms_of_service', required: true, agreed: true, version: CONSENT_VERSION },

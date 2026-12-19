@@ -110,6 +110,8 @@ export interface AppStore extends AppState, ShopSlice {
   /** 서버에 올린 사진 — 사진 주소 → 서버 사진 ID. 저장할 때 다시 올리지 않으려고 쓴다 */
   serverPhotoIds: Record<string, string>;
   setServerPhotoIds: (ids: Record<string, string>) => void;
+  /** 계정이 바뀔 때 — 앞 계정의 프로필·사진 ID·대화를 비우고 앱을 처음 연 상태로 */
+  resetAccountData: () => void;
   /** 서버에 저장된 기본 프로필을 내 프로필로 둔다 — 다른 기기·다시 로그인할 때 */
   loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>, identity?: { gender: 'male' | 'female' | null; birthYear: number | null }) => void;
   saveIntroductionCriteria: (input: IntroductionCriteria) => void;
@@ -348,6 +350,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   introductionCriteria: null,
   serverPhotoIds: {},
   setServerPhotoIds: ids => set({ serverPhotoIds: ids }),
+  resetAccountData: () => { get().loadScenario(get().scenario); set({ serverPhotoIds: {} }); },
   loadServerProfile: (input, photoIds, identity) => set((s) => {
     if (!isBasicProfileComplete(input)) return s;
     const known = { ...(identity?.gender ? { gender: identity.gender } : {}),
