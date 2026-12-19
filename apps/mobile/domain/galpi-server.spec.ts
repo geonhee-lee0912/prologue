@@ -152,6 +152,28 @@ describe('갈피 서버 연결', () => {
       messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
   });
 
+  it('선택지 답이 "쓰는 중 아님"으로 오면(그 사이 답이 끝났으면) 그 질문 뒤의 말을 한 번 더 가져온다 (PR #17 Codex)', async () => {
+    const d = deps();
+    const mine = { id: 'm3', from: 'me' as const, kind: 'text' as const, text: '나가요', at: '2026-12-12T00:03:00.000Z' };
+    const galpi = { id: 'g4', from: 'galpi' as const, kind: 'text' as const, text: '좋다, 어디로요?', at: '2026-12-12T00:03:01.000Z' };
+    d.answer.mockResolvedValueOnce({ messages: [mine], status: { input: 'free', writing: false } });
+    d.after.mockResolvedValueOnce({ messages: [mine, galpi] });
+    const result = await answerOnGalpiServer('g3', 'c2', d);
+    expect(d.after).toHaveBeenCalledWith('token', 'g3');
+    expect(result).toMatchObject({ kind: 'ok', writing: false, messages: [{ id: 'm3' }, { id: 'g4', text: '좋다, 어디로요?' }] });
+  });
+
+  it('선택지 답이 쓰는 중이면 그대로 두고(화면이 가져온다), 더 가져오기가 실패해도 고른 말은 남긴다', async () => {
+    const d = deps();
+    const mine = { id: 'm3', from: 'me' as const, kind: 'text' as const, text: '나가요', at: '2026-12-12T00:03:00.000Z' };
+    d.answer.mockResolvedValueOnce({ messages: [mine], status: { input: 'free', writing: true } });
+    await answerOnGalpiServer('g3', 'c2', d);
+    expect(d.after).not.toHaveBeenCalled();
+    d.answer.mockResolvedValueOnce({ messages: [mine], status: { input: 'free', writing: false } });
+    d.status.mockRejectedValueOnce(new Error('network'));
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toMatchObject({ kind: 'ok', writing: false, messages: [{ id: 'm3' }] });
+  });
+
   it('이미 답한 버튼이라고 하면(다른 기기·응답을 못 받은 재시도) 답한 것으로 보고, 서버에 저장된 그 뒤의 말과 상태를 바로 가져온다 (PR #17 Codex)', async () => {
     const d = deps();
     d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', 409));

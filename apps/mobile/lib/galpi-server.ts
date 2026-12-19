@@ -134,8 +134,15 @@ export async function answerOnGalpiServer(messageId: string, key: string, deps: 
     const token = await deps.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };
     const answered = await deps.answer(token, messageId, key);
-    return { kind: 'ok', messages: toApp(answered),
+    const result: GalpiServerResult = { kind: 'ok', messages: toApp(answered),
       ...(answered.status ? { writing: answered.status.writing, input: answered.status.input } : {}) };
+    // 선택지 답인데 쓰는 중이 아니라면 그 사이 답이 끝났을 수 있다 — 화면은 쓰는 중일 때만 가져오므로 여기서 한 번 가져온다 (PR #17 Codex)
+    if (answered.status && !answered.status.writing) {
+      const fetched = await pollGalpi(messageId, deps);
+      const have = new Set(result.messages.map(m => m.id));
+      if (fetched.kind === 'ok') return { ...fetched, messages: [...result.messages, ...fetched.messages.filter(m => !have.has(m.id))] };
+    }
+    return result;
   } catch (error) {
     if (error instanceof ApiError && error.code === ErrorCode.QUICK_REPLY_INVALID && error.status === 409) return answeredElsewhere(messageId, deps);
     return { kind: 'failed', reason: galpiFailure(error) };
