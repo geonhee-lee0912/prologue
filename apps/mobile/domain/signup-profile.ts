@@ -6,7 +6,7 @@ import {
 // 기본 프로필의 모양·선택지·필수 항목 검사는 서버와 같이 쓰려고 공유 패키지로 옮겼다 (가입 연결 설계 2026-12-19 6.4)
 export {
   activityOptions, childrenOptions, detailLabels, drinkingChoices, drinkingOptions, educationKeys, educationLevels, emptyProfile,
-  introductionLimit, livesWithChildrenOptions, marriageOptions, mbtiOptions, profileIssues, profilePhotoLimit,
+  introductionLimit, isBasicProfileComplete, livesWithChildrenOptions, marriageOptions, mbtiOptions, profileIssues, profilePhotoLimit,
   raisesChildrenOptions, relationshipPaceOptions, religionOptions, smokingOptions, validAgeRange,
   type Detail, type DetailKey, type SignupProfile,
 } from '@prologue/shared';

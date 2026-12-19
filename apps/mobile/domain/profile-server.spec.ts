@@ -1,0 +1,80 @@
+import { ErrorCode, emptyProfile, type SignupProfile } from '@prologue/shared';
+import { describe, expect, it } from 'vitest';
+import { ApiError, type BasicProfileView, type SaveBasicProfileBody } from '../lib/api';
+import { loadProfileFromServer, saveCriteriaToServer, saveProfileToServer, type ProfileServerDeps } from '../lib/profile-server';
+
+const profile: SignupProfile = { ...emptyProfile, introductionName: '지은', photos: ['file:a', 'file:b', 'file:c'] };
+
+function deps(over: Partial<ProfileServerDeps['api']> = {}, token: string | null = 'tok') {
+  const calls = { uploads: [] as string[], saved: [] as SaveBasicProfileBody[], criteria: [] as unknown[] };
+  const d: ProfileServerDeps = {
+    getAccessToken: async () => token,
+    toUpload: async uri => ({ uri }),
+    api: {
+      uploadPhoto: async (_t, asset) => { calls.uploads.push(asset.uri); return { id: 'new-' + asset.uri } as never; },
+      saveBasicProfile: async (_t, body) => {
+        calls.saved.push(body);
+        return { ...body.profile, photos: body.photoIds.map(id => 'https://x/' + id), photoIds: body.photoIds, nextStep: 'completed' };
+      },
+      getBasicProfile: async () => ({ ...emptyProfile, introductionName: '지은', photos: ['https://x/1', 'https://x/2'], photoIds: ['p1', 'p2'] }) as BasicProfileView,
+      saveIntroductionCriteria: async (_t, body) => { calls.criteria.push(body); return { saved: true }; },
+      ...over,
+    },
+  };
+  return { d, calls };
+}
+const job = { profile, religionConsent: false, politicalViewConsent: false, photoIds: { 'file:b': 'pb' } };
+
+describe('기본 프로필을 서버에 저장 (가입 연결 설계 6.4)', () => {
+  it('이미 올린 사진은 다시 올리지 않는다', async () => {
+    const { d, calls } = deps();
+    await saveProfileToServer(d, job);
+    expect(calls.uploads).toEqual(['file:a', 'file:c']);
+  });
+
+  it('사진 순서대로 ID 를 보낸다', async () => {
+    const { d, calls } = deps();
+    const res = await saveProfileToServer(d, job);
+    expect(calls.saved[0].photoIds).toEqual(['new-file:a', 'pb', 'new-file:c']);
+    expect(calls.saved[0].profile).not.toHaveProperty('photos');
+    expect(res).toMatchObject({ kind: 'ok', nextStep: 'completed', photoIds: { 'file:a': 'new-file:a', 'file:b': 'pb', 'file:c': 'new-file:c' } });
+    if (res.kind === 'ok') expect(res.profile.photos).toEqual(profile.photos);
+  });
+
+  it('사진 하나가 실패하면 그 URI 를 알려 주고 프로필은 보내지 않는다', async () => {
+    const { d, calls } = deps({ uploadPhoto: async (_t, asset) => { if (asset.uri === 'file:c') throw new ApiError(ErrorCode.VALIDATION_ERROR, '', 400); return { id: 'x' } as never; } });
+    expect(await saveProfileToServer(d, job)).toEqual({ kind: 'photoFailed', uri: 'file:c' });
+    expect(calls.saved).toEqual([]);
+  });
+
+  it('서버 검사 실패는 빠진 항목 이름으로', async () => {
+    const { d } = deps({ saveBasicProfile: async () => { throw new ApiError(ErrorCode.PROFILE_INVALID, '', 400, { issues: ['대표 사진', '흡연'] }); } });
+    expect(await saveProfileToServer(d, job)).toEqual({ kind: 'invalid', issues: ['대표 사진', '흡연'] });
+  });
+
+  it('401 은 expired', async () => {
+    const { d } = deps({ saveBasicProfile: async () => { throw new ApiError(ErrorCode.UNAUTHORIZED, '', 401); } });
+    expect(await saveProfileToServer(d, job)).toEqual({ kind: 'expired' });
+    expect(await saveProfileToServer(deps({}, null).d, job)).toEqual({ kind: 'expired' });
+  });
+
+  it('연결 실패는 network', async () => {
+    const { d } = deps({ saveBasicProfile: async () => { throw new TypeError('Network request failed'); } });
+    expect(await saveProfileToServer(d, job)).toEqual({ kind: 'network' });
+  });
+
+  it('불러온 프로필의 사진은 URL→ID 표로 남는다', async () => {
+    const res = await loadProfileFromServer(deps().d);
+    expect(res).toMatchObject({ kind: 'ok', photoIds: { 'https://x/1': 'p1', 'https://x/2': 'p2' } });
+    if (res.kind === 'ok') {
+      expect(res.profile.photos).toEqual(['https://x/1', 'https://x/2']);
+      expect(res.profile).not.toHaveProperty('photoIds');
+    }
+  });
+
+  it('소개 기준 저장은 기준 값만 보낸다', async () => {
+    const { d, calls } = deps();
+    expect(await saveCriteriaToServer(d, { ...profile, targetGender: '남성', anyAge: false, minAge: '28', maxAge: '35', meetingAreas: ['서울 마포구'], longDistance: '가까우면 좋아요' })).toBe('ok');
+    expect(calls.criteria).toEqual([{ targetGender: '남성', anyAge: false, minAge: '28', maxAge: '35', meetingAreas: ['서울 마포구'], longDistance: '가까우면 좋아요' }]);
+  });
+});

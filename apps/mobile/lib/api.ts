@@ -17,6 +17,8 @@ export class ApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly status: number,
+    /** 서버가 덧붙인 내용 — 예: 프로필 검사에서 빠진 항목 { issues } */
+    public readonly details?: unknown,
   ) {
     super(message);
   }
@@ -55,13 +57,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
   });
   const body = (await res.json().catch(() => null)) as
-    | { data?: T; error?: { code: string; message: string } }
+    | { data?: T; error?: { code: string; message: string; details?: unknown } }
     | null;
 
   if (!res.ok) {
     const code = body?.error?.code ?? 'UNKNOWN';
     const message = body?.error?.message ?? `HTTP ${res.status}`;
-    throw new ApiError(code, message, res.status);
+    throw new ApiError(code, message, res.status, body?.error?.details);
   }
   return body?.data as T;
 }

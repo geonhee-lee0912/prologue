@@ -19,7 +19,7 @@ import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, typ
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, MeetingDetails } from '../domain/types';
-import { activityLine, introductionFacts, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
+import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
 import type { SignupDocument } from '../domain/signup-documents';
 import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenarios';
 import { findNewsQuestion } from '../mock/news-questions';
@@ -107,6 +107,11 @@ export interface AppStore extends AppState, ShopSlice {
   cancelIntroductionRequest: () => void;
   deliverRequestedIntroduction: (requestId: string, recipient?: string | null) => void;
   introductionCriteria: IntroductionCriteria | null;
+  /** 서버에 올린 사진 — 사진 주소 → 서버 사진 ID. 저장할 때 다시 올리지 않으려고 쓴다 */
+  serverPhotoIds: Record<string, string>;
+  setServerPhotoIds: (ids: Record<string, string>) => void;
+  /** 서버에 저장된 기본 프로필을 내 프로필로 둔다 — 다른 기기·다시 로그인할 때 */
+  loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>) => void;
   saveIntroductionCriteria: (input: IntroductionCriteria) => void;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
@@ -341,6 +346,20 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   introductionRequest: null,
   introductionCriteria: null,
+  serverPhotoIds: {},
+  setServerPhotoIds: ids => set({ serverPhotoIds: ids }),
+  loadServerProfile: (input, photoIds) => set((s) => {
+    if (!isBasicProfileComplete(input)) return s;
+    const criteria = criteriaFrom(input);
+    const profile = { ...input, ...criteria };
+    return {
+      signupProfile: profile, introductionCriteria: criteria, serverPhotoIds: photoIds,
+      me: {
+        ...s.me, area: profile.area, selfIntroduction: profile.selfIntroduction, allowedConditions: letterDetails(profile, 'labeled'),
+        practical: [activityLine(profile), ...introductionFacts(profile)],
+      },
+    };
+  }),
   saveIntroductionCriteria: input => set(s => {
     if (!validAgeRange(input)) return s;
     const criteria = criteriaFrom(input);

@@ -10,6 +10,9 @@ import { IntroductionCriteriaFields } from '../../components/IntroductionCriteri
 import { Button, Header, Screen } from '../../components/ui';
 import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
   childrenOptions, introductionLimit, livesWithChildrenOptions, raisesChildrenOptions, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
+import { authStorage } from '../../lib/auth-storage';
+import { saveProfileToServer, type SaveProfileResult } from '../../lib/profile-server';
+import { liveProfileDeps } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
 import { COLORS as c, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -40,6 +43,14 @@ function toggle(list: string[], item: string) {
   return list.includes(item) ? list.filter(value => value !== item) : [...list, item];
 }
 
+function saveFailureText(res: Exclude<SaveProfileResult, { kind: 'ok' }>): string {
+  if (res.kind === 'photoFailed') return '사진 한 장을 올리지 못했어요. 다시 시도해 주세요.';
+  if (res.kind === 'invalid') return res.issues.length ? `빠진 항목이 있어요: ${res.issues.join(', ')}` : '빠진 항목이 있어요. 확인해 주세요.';
+  if (res.kind === 'expired') return '로그인이 끝났어요. 다시 로그인해 주세요.';
+  if (res.kind === 'network') return '연결이 불안정해요. 다시 시도해 주세요.';
+  return '저장하지 못했어요. 다시 시도해 주세요.';
+}
+
 export default function WriteProfileScreen() {
   const router = useRouter();
   const { mode } = useLocalSearchParams<{ mode?: string }>();
@@ -60,15 +71,31 @@ export default function WriteProfileScreen() {
   const [emailTouched, setEmailTouched] = useState(false);
   const [chosenDetails, setChosenDetails] = useState<DetailKey[]>(() => detailKeys.filter(key => p.details[key]));
   const issues = profileIssues(p);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   function update(changes: Partial<SignupProfile>) { setProfile(previous => ({ ...previous, ...changes })); }
   function chooseActivity(activity: string) {
     if (activity === p.activity) return;
     setActivityDrafts(previous => ({ ...previous, [p.activity]: p.field ?? '' }));
     update({ activity, field: activityDrafts[activity] ?? (p.activity ? '' : p.field) });
   }
-  function finish() {
-    if (issues.length) return;
-    save({ ...p, field: p.field?.trim(), area: p.area.trim(), email: p.email.trim() }, religion);
+  async function finish() {
+    if (issues.length || saving) return;
+    const cleaned = { ...p, field: p.field?.trim(), area: p.area.trim(), email: p.email.trim() };
+    // 로그인한 계정이면 서버에 먼저 저장한다. 실패하면 입력은 그대로 두고 다시 시도하게 한다 (가입 연결 설계 6.4)
+    if (await authStorage.getAccessToken()) {
+      setSaving(true);
+      setSaveError(null);
+      const res = await saveProfileToServer(liveProfileDeps, {
+        profile: { ...cleaned, religion: religion ? { value: religion, visible: false } : null },
+        religionConsent: !!religion, politicalViewConsent: !!cleaned.politicalView,
+        photoIds: useAppStore.getState().serverPhotoIds,
+      });
+      setSaving(false);
+      if (res.kind !== 'ok') return setSaveError(saveFailureText(res));
+      useAppStore.getState().setServerPhotoIds(res.photoIds);
+    }
+    save(cleaned, religion);
     if (!isSignup && router.canGoBack()) { router.back(); return; }
     router.dismissTo('/friends');
   }
@@ -214,7 +241,11 @@ export default function WriteProfileScreen() {
         </Group>
         </>}
         {issues.length > 0 && <Text style={s.remaining} accessibilityLiveRegion="polite">{remainingNote(issues)}</Text>}
-        <View style={s.footer}><Button label={isSignup ? "저장하고 홈으로" : "수정한 내용 저장"} disabled={issues.length > 0} onPress={finish} /></View>
+        {saveError && <Text style={s.saveError} accessibilityLiveRegion="polite">{saveError}</Text>}
+        <View style={s.footer}>
+          <Button label={saving ? '저장하고 있어요' : saveError ? '다시 시도' : isSignup ? '저장하고 홈으로' : '수정한 내용 저장'}
+            disabled={issues.length > 0 || saving} onPress={() => void finish()} />
+        </View>
         {isSignup && <Text style={s.footerNote}>취향과 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -241,6 +272,7 @@ const s = StyleSheet.create({
   smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
   footerNote: { ...TYPE.supporting, color: c.sub, textAlign: 'center', marginTop: SPACE.s },
+  saveError: { ...TYPE.supporting, color: c.ink, marginTop: SPACE.l },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.s },
   optional: { ...TYPE.supporting, color: c.sub },
   subSection: { gap: SPACE.xl, marginTop: SPACE.s },

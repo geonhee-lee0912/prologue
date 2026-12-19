@@ -7,6 +7,7 @@ import { IntroductionCriteriaFields } from '../../components/IntroductionCriteri
 import { Button, Header, Screen } from '../../components/ui';
 import { savedCriteria } from '../../domain/introduction-criteria';
 import { validAgeRange } from '../../domain/signup-profile';
+import { syncCriteria } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -42,7 +43,7 @@ export default function IntroductionSettingsScreen() {
         </View>
         <IntroductionCriteriaFields value={draft} update={changes => setDraft(previous => ({ ...previous, ...changes }))} />
       </ScrollView>
-      <View style={styles.footer}><Button label="기준 저장하기" disabled={!validAgeRange(draft)} onPress={() => { save(draft); back(); }} /></View>
+      <View style={styles.footer}><Button label="기준 저장하기" disabled={!validAgeRange(draft)} onPress={() => { save(draft); back(); void syncCriteria(useAppStore.getState().introductionCriteria); }} /></View>
     </KeyboardAvoidingView>
   </Screen>;
 }
