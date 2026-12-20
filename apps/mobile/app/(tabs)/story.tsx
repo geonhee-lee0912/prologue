@@ -6,7 +6,7 @@ import { Text } from '../../components/AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { ForgetMemorySheet } from '../../components/ForgetMemorySheet';
 import { Button, Header, Screen, SectionLabel } from '../../components/ui';
-import { libraryTitle, shelfSections } from '../../domain/story-shelf';
+import { libraryTitle, shelfSections, storyMode } from '../../domain/story-shelf';
 import { galpiUsesServer } from '../../lib/galpi-server';
 import { forgetGalpiMemory, loadGalpiMemories } from '../../lib/galpi-memories';
 import { localDateKey } from '../../domain/time';
@@ -22,17 +22,19 @@ export default function StoryTab() {
   const params = useLocalSearchParams<{ preview?: string }>();
   // 로그인했으면 서버의 "갈피가 기억하는 것"을 장별로 보인다. 미리보기는 _layout 이 넣은 예시 기억을 보인다 (설계 2026-12-20 내 서고 화면)
   const preview = __DEV__ && !!params.preview;
-  const [server, setServer] = useState(false);
+  // null = 로그인 확인 전. 확인 전에는 그리지 않아 옛 예시 화면이 잠깐 비치지 않게 한다
+  const [server, setServer] = useState<boolean | null>(preview ? false : null);
   const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
     if (preview) return;
     let live = true;
-    void galpiUsesServer().then(uses => { if (live) setServer(uses); });
+    void galpiUsesServer().then(uses => { if (live) setServer(current => current ?? uses); });
     return () => { live = false; };
   }, [preview]);
   const load = useCallback(() => {
     if (preview) return;
-    void loadGalpiMemories().then(result => setLoadFailed(result === 'failed'));
+    // 포커스마다 다시 정한다 — 로그아웃 뒤에도 탭이 남아 있으면 옛 예시 화면으로 돌아간다
+    void loadGalpiMemories().then(result => { setServer(result !== 'mock'); setLoadFailed(result === 'failed'); });
   }, [preview]);
   useFocusEffect(load);
   const memories = state.galpiMemories;
@@ -59,7 +61,9 @@ export default function StoryTab() {
   };
   const keep = () => { if (!forgetBusy) { setForgetting(null); setForgetFailed(false); } };
 
-  if (server || memories !== null) {
+  const mode = storyMode(server, memories);
+  if (mode === 'checking') return <Screen edges={['top', 'bottom']}><View /></Screen>;
+  if (mode === 'shelf') {
     const sections = shelfSections(memories ?? []);
     const empty = sections.every(section => !section.memories.length);
     return (

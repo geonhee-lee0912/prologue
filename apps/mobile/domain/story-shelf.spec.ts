@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GalpiMemoryDto } from '@prologue/shared';
-import { libraryTitle, shelfBooks, shelfSections } from './story-shelf';
+import { libraryTitle, shelfBooks, shelfSections, storyMode } from './story-shelf';
 
 const TITLES = { now: '요즘의 나', people: '사람들', relationship: '바라는 관계', met: '만난 뒤 이야기' } as const;
 let n = 0;
@@ -43,5 +43,18 @@ describe('libraryTitle', () => {
     expect(libraryTitle('지은')).toBe('지은 님의 서고');
     expect(libraryTitle('')).toBe('내 서고');
     expect(libraryTitle(null)).toBe('내 서고');
+  });
+});
+
+describe('storyMode — 어느 서고를 그릴지', () => {
+  it('waits while the login check is pending, so the old sample screen never flashes', () => {
+    expect(storyMode(null, null)).toBe('checking');
+  });
+  it('shows the server shelf when logged in or memories are held', () => {
+    expect(storyMode(true, null)).toBe('shelf');
+    expect(storyMode(false, [])).toBe('shelf');
+  });
+  it('keeps the old sample screen when logged out', () => {
+    expect(storyMode(false, null)).toBe('mock');
   });
 });

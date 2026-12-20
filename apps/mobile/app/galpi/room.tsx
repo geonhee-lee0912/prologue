@@ -60,8 +60,8 @@ export default function GalpiRoomScreen() {
         keepsakes={state.keepsakes}
         // 로그인했으면 서버의 서고 — 문장이 두 개 이상인 장마다 한 권 (설계 2026-12-20 내 서고 화면)
         books={state.galpiMemories ? Math.min(15, shelfBooks(state.galpiMemories)) : Math.min(15, state.chapters.length * 3)}
-        // 모달 위에서 navigate 하면 (tabs)가 한 겹 더 쌓인다. dismissTo 로 기존 탭 화면으로 돌아간다
-        onShelfPress={() => router.dismissTo('/story')}
+        // 서고는 방 위에 연다 — 뒤로 가면 방으로 돌아온다 (설계 2026-12-20 내 서고 화면: 들어온 곳으로. 내 프로필의 "내 이야기"와 같은 방식)
+        onShelfPress={() => router.push('/story')}
       />
       <SafeAreaView edges={['top']} style={styles.closeWrap}>
         {/* 밤에도 읽히도록 방 색과 무관한 흰 칩 위에 둔다 (앱 IA 3.6: 틀은 그대로, 방 안만 바뀐다) */}

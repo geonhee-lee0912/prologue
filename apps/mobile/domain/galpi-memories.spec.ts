@@ -63,19 +63,38 @@ describe('forgetGalpiMemory — 기억 빼기', () => {
     const { d, calls } = deps();
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
     expect(d.forget).toHaveBeenCalledWith('token', 'w1');
-    expect(calls).toEqual(['remove:w1']);
+    expect(calls).toEqual(['remove:w1', 'show:1']);
   });
   it('treats a memory already gone (404) as forgotten', async () => {
     const { d, calls } = deps({ forget: async () => { throw new ApiError('NOT_FOUND', 'gone', 404); } });
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
-    expect(calls).toEqual(['remove:w1']);
+    expect(calls).toEqual(['remove:w1', 'show:1']);
   });
   it('retries once with a fresh token after 401', async () => {
     const forget = vi.fn().mockRejectedValueOnce(unauthorized()).mockResolvedValueOnce(null);
     const { d, calls } = deps({ forget });
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
     expect(forget).toHaveBeenLastCalledWith('fresh', 'w1');
-    expect(calls).toEqual(['remove:w1']);
+    expect(calls).toEqual(['remove:w1', 'show:1']);
+  });
+  it('reloads after forgetting, since the server may drop other sentences from the same talk', async () => {
+    const list = vi.fn(async (_token: string) => [] as GalpiMemoryDto[]);
+    const { d, calls } = deps({ list });
+    expect(await forgetGalpiMemory('w1', d)).toBe('ok');
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(['remove:w1', 'show:0']);
+  });
+  it('drops a load that started before a forget finished', async () => {
+    let release!: (memories: GalpiMemoryDto[]) => void;
+    const slow = new Promise<GalpiMemoryDto[]>(resolve => { release = resolve; });
+    const list = vi.fn().mockReturnValueOnce(slow).mockResolvedValue([]);
+    const { d, calls } = deps({ list });
+    const loading = loadGalpiMemories(d);
+    await new Promise(r => setTimeout(r, 0));
+    await forgetGalpiMemory('w1', d);
+    release([walk]);
+    expect(await loading).toBe('failed');
+    expect(calls).toEqual(['remove:w1', 'show:0']);
   });
   it('keeps the memory when forgetting fails', async () => {
     const { d, calls } = deps({ forget: async () => { throw new ApiError('INTERNAL', 'boom', 500); } });

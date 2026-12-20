@@ -25,3 +25,12 @@ export function shelfBooks(memories: readonly GalpiMemoryDto[]): number {
 export function libraryTitle(name: string | null | undefined): string {
   return name ? name + ' 님의 서고' : '내 서고';
 }
+
+/**
+ * 서고 화면이 그릴 것 — 로그인 확인 전(null)에는 아무것도 그리지 않아 옛 예시 화면이 잠깐 비치지 않게 한다.
+ * 로그인했거나 기억을 가졌으면 서버의 서고, 로그인 전이면 옛 예시 화면
+ */
+export function storyMode(server: boolean | null, memories: readonly GalpiMemoryDto[] | null): 'checking' | 'shelf' | 'mock' {
+  if (memories !== null || server === true) return 'shelf';
+  return server === null ? 'checking' : 'mock';
+}

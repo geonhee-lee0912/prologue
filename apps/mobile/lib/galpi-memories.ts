@@ -45,13 +45,17 @@ async function withToken<T>(deps: MemoryDeps, call: (token: string) => Promise<T
   }
 }
 
+/** 불러오기·빼기 번호표 — 빼기 전에 시작한 불러오기가 늦게 와 뺀 문장을 되살리지 않게 한다 */
+let ticket = 0;
+
 /** 'mock' = 로그인 안 함(부르지 않음). 실패하면 스토어는 그대로 — 가진 목록을 계속 보인다 */
 export async function loadGalpiMemories(deps: MemoryDeps = live): Promise<'mock' | 'ok' | 'failed'> {
+  const mine = ++ticket;
   const account = await deps.currentAccount().catch(() => null);
   if (!account) return 'mock';
   try {
     const memories = await withToken(deps, deps.list);
-    if (await deps.currentAccount().catch(() => null) !== account) return 'failed';
+    if (mine !== ticket || await deps.currentAccount().catch(() => null) !== account) return 'failed';
     deps.show(memories ?? []);
     return 'ok';
   } catch {
@@ -59,13 +63,16 @@ export async function loadGalpiMemories(deps: MemoryDeps = live): Promise<'mock'
   }
 }
 
-/** 이미 없는 기억(404 — 다른 기기에서 뺐다)도 뺀 것으로 본다 */
+/** 이미 없는 기억(404 — 다른 기기에서 뺐다)도 뺀 것으로 본다. 뺀 뒤 다시 불러온다(실패해도 빼기는 끝난 것) */
 export async function forgetGalpiMemory(id: string, deps: MemoryDeps = live): Promise<'ok' | 'failed'> {
   try {
     await withToken(deps, token => deps.forget(token, id));
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404)) return 'failed';
   }
+  ticket++;
   deps.remove(id);
+  // 서버는 근거 대화를 지우며 그 대화에서만 나온 다른 문장도 함께 지운다 — 다시 불러와 화면을 맞춘다
+  await loadGalpiMemories(deps);
   return 'ok';
 }
