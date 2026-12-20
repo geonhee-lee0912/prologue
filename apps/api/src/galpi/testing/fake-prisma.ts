@@ -20,6 +20,8 @@ export interface FakeUserInput {
   status?: 'pending' | 'active' | 'suspended' | 'withdrawn';
   identityVerified?: boolean;
   displayName?: string | null;
+  /** 소개 기준의 만날 지역 (User.meetingAreas) */
+  meetingAreas?: string[];
   consents?: { consentType: string; agreed: boolean; agreedAt?: Date }[];
 }
 
@@ -215,6 +217,7 @@ export class FakePrisma {
       status: input.status ?? 'active',
       identityVerified: input.identityVerified ?? true,
       displayName: input.displayName ?? null,
+      meetingAreas: input.meetingAreas ?? [],
       consents: consents.map((c, i) => ({ agreedAt: new Date(Date.UTC(2026, 9, 1, 0, 0, i)), ...c })),
     });
   }
@@ -229,6 +232,7 @@ export class FakePrisma {
         status: u.status,
         auth: { identityVerified: u.identityVerified },
         profile: { displayName: u.displayName },
+        meetingAreas: u.meetingAreas,
         consents: sortRows(u.consents, { agreedAt: 'desc' }),
       }) as Row;
     },

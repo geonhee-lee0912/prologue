@@ -366,3 +366,49 @@ describe('선택지와 구독 이야기 버튼 (에이전트 설계 8·12장)', 
     });
   });
 });
+
+describe('만날 지역 확인 (소개 준비 연결 설계)', () => {
+  it('지역이 저장돼 있으면 내 답과 준비 끝 말을 넣는다', async () => {
+    const { db, service, ask } = await setup({ meetingAreas: ['성수'] });
+    const id = await ask({ type: 'meeting_area' });
+    const result = await service.answer('u1', id, 'confirm', NOW);
+    expect(result.messages.map((m) => [m.from, m.text])).toEqual([
+      ['me', '이 지역이 좋아요'],
+      ['galpi', GALPI_COPY.introReadyGathering],
+    ]);
+    expect(result.messages[1].quickReply).toMatchObject({ type: 'intro_ready', options: [] });
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('confirm');
+  });
+
+  it('지역이 비어 있으면 400 이고 다시 답할 수 있다', async () => {
+    const { db, service, ask } = await setup({ meetingAreas: [] });
+    const id = await ask({ type: 'meeting_area' });
+    realTransactions(db, () => undefined);
+    await expect(service.answer('u1', id, 'confirm', NOW)).rejects.toMatchObject({ code: ErrorCode.QUICK_REPLY_INVALID, status: HttpStatus.BAD_REQUEST });
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBeNull();
+    expect(db.galpiMessages).toHaveLength(1);
+  });
+
+  it('두 번 답하면 두 번째는 409 이고 준비 끝 말은 한 번', async () => {
+    const { db, service, ask } = await setup({ meetingAreas: ['성수'] });
+    const id = await ask({ type: 'meeting_area' });
+    const results = await Promise.allSettled([service.answer('u1', id, 'confirm', NOW), service.answer('u1', id, 'confirm', NOW)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejected = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect(rejected.reason).toMatchObject({ status: HttpStatus.CONFLICT });
+    expect(db.galpiMessages.filter((m) => (m.quickReply as { type?: string } | null)?.type === 'intro_ready')).toHaveLength(1);
+  });
+
+  it('준비 끝 말에는 답할 수 없다', async () => {
+    const { service, ask } = await setup({ meetingAreas: ['성수'] });
+    const id = await ask({ type: 'intro_ready' });
+    await expect(service.answer('u1', id, 'confirm', NOW)).rejects.toMatchObject({ status: HttpStatus.BAD_REQUEST });
+  });
+
+  it('지역 확인은 알게 됨 검사를 부르지 않는다', async () => {
+    const { known, service, ask } = await setup({ meetingAreas: ['성수'] });
+    const id = await ask({ type: 'meeting_area' });
+    await service.answer('u1', id, 'confirm', NOW);
+    expect(known.checkAndMarkKnown).not.toHaveBeenCalled();
+  });
+});
