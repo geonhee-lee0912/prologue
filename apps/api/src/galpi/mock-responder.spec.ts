@@ -12,7 +12,6 @@ import { PendingReplyService } from './pending-reply.service';
 import { buildReplyMessages } from './prompt/reply-prompt';
 import { QuickReplyService } from './quick-reply.service';
 import { parseReply } from './reply';
-import { ReportService } from './report/report.service';
 import { FakePrisma } from './testing/fake-prisma';
 import { parseIngest } from './wiki/ingest';
 import { buildIngestMessages } from './wiki/ingest.prompt';
@@ -87,15 +86,14 @@ describe('로컬 mock 응답', () => {
     expect(ops.adds).toEqual([{ page: 'now', text: `${'가'.repeat(59)}🙂`, sources: ['m1'] }]);
   });
 
-  it('첫 만남 → 12턴 → 실용 정보 버튼 → 알게 됨 → 첫 리포트까지 끝까지 돈다', async () => {
+  it('첫 만남 → 12턴 → 실용 정보 버튼 → 알게 됨 → 만날 지역 확인 카드까지 끝까지 돈다', async () => {
     const db = new FakePrisma();
     db.addUser({ id: 'u1', displayName: '지은' });
     const prisma = db as unknown as PrismaService;
     const llm = new MockLlmProvider({ respond: galpiMockRespond });
     const access = new GalpiAccessService(prisma);
     const wiki = new WikiService(prisma);
-    const reports = new ReportService(prisma, llm);
-    const known = new KnownService(prisma, wiki, reports);
+    const known = new KnownService(prisma, wiki);
     const ingest = new IngestService(prisma, llm, known, access);
     const facts = new EmptyOutsideFacts();
     const conversation = new ConversationService(prisma, access, ingest, facts);
@@ -116,13 +114,13 @@ describe('로컬 mock 응답', () => {
     }
 
     expect(db.galpiStates[0].knownAt).not.toBeNull();
-    expect(db.selfReports).toHaveLength(1);
+    expect(db.selfReports).toHaveLength(0);
+    expect(db.galpiMessages.filter((m) => (m.quickReply as { type?: string } | null)?.type === 'meeting_area')).toHaveLength(1);
     expect(db.profileFacts.map((f) => [f.key, f.value]).sort()).toEqual([
       ['children_intent', 'yes'],
       ['marriage_intent', 'yes'],
       ['smoking', 'no'],
     ]);
-    expect((await reports.latest('u1'))?.body.startsWith('지은 님,')).toBe(true);
     // 대체 문장으로 비켜 간 턴도, 실패한 수집·알게 됨 확인도 없이 돌았다
     expect(warn).not.toHaveBeenCalled();
   });

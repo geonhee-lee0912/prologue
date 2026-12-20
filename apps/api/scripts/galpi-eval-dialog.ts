@@ -282,7 +282,7 @@ async function runPipeline(
 ): Promise<void> {
   const wiki = new WikiService(prisma);
   const report = new ReportService(prisma, llm);
-  const known = new KnownService(prisma, wiki, report);
+  const known = new KnownService(prisma, wiki);
   const ingest = new IngestService(prisma, llm, known, access);
   const at = new Date(end.getTime() + 30 * MINUTE);
 

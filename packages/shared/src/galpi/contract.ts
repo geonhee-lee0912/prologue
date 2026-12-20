@@ -60,7 +60,8 @@ export function isPracticalFact(key: string): key is PracticalFact {
  * 갈피가 건네는 버튼 (스펙 5.2·5.3)
  * choice — 갈피가 만든 선택지 질문 (에이전트 설계 8장). membership_pitch — 구독 이야기 뒤 앱의 권유 카드 (에이전트 설계 12장)
  */
-export type QuickReplyType = 'condition_permission' | 'practical' | 'speech_level' | 'choice' | 'membership_pitch';
+/** meeting_area·intro_ready 는 서버 코드만 만든다 — LLM 답의 버튼으로는 받지 않는다 (소개 준비 연결 설계) */
+export type QuickReplyType = 'condition_permission' | 'practical' | 'speech_level' | 'choice' | 'membership_pitch' | 'meeting_area' | 'intro_ready';
 
 export interface QuickReplyOption {
   key: string;
@@ -117,6 +118,12 @@ export function quickReplyOptions(spec: QuickReplySpec): QuickReplyOption[] {
         { key: 'later', label: '나중에' },
         { key: 'mute', label: '한동안 묻지 마' },
       ];
+    case 'meeting_area':
+      // 지역은 앱이 소개 기준으로 먼저 저장한다 — 버튼은 "확인했다"만 알린다
+      return [{ key: 'confirm', label: '이 지역이 좋아요' }];
+    case 'intro_ready':
+      // 준비 끝 표시 — 답하는 버튼이 아니다
+      return [];
   }
 }
 

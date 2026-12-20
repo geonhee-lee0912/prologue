@@ -50,7 +50,7 @@ function readChoiceOptions(value: unknown): QuickReplyOption[] | null {
 export function readQuickReply(value: unknown): QuickReplySpec | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const { type, fact, options } = value as Record<string, unknown>;
-  if (type === 'speech_level' || type === 'membership_pitch') return { type };
+  if (type === 'speech_level' || type === 'membership_pitch' || type === 'meeting_area' || type === 'intro_ready') return { type };
   if (type === 'choice') {
     const read = readChoiceOptions(options);
     return read ? { type, options: read } : null;

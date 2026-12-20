@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   AI_LETTER_NOTICE,
   findForbidden,
-  GALPI_COPY,
   type GalpiReportDto,
   isVisibleWikiPage,
   LLM_PROVIDER,
@@ -14,12 +13,8 @@ import {
   type VisibleWikiPage,
 } from '@prologue/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import { orderedAt } from '../messages';
 import { stripEmoji } from '../voice';
 import { buildReportMessages } from './report.prompt';
-
-/** 첫 리포트를 넣을 때 쓰는 클라이언트 — 알게 됨 표시와 같은 트랜잭션의 tx 다 (KnownService) */
-export type ReportTx = Pick<PrismaService, 'selfReport' | 'galpiMessage'>;
 
 /** 나에 대한 리포트 "제가 읽은 당신" — 첫 리포트는 무료, 소개에는 아무 영향이 없다 (AI 엔진 문서 6장) */
 @Injectable()
@@ -31,7 +26,7 @@ export class ReportService {
 
   /**
    * 첫 리포트 편지를 쓴다. 읽기와 LLM 호출뿐이고 DB 에 아무것도 적지 않는다 — 편지를 쓰는 몇 초 동안 프로세스가 죽어도
-   * 남는 것이 없다. 넣는 일은 saveFirst 가 알게 됨 표시와 한 트랜잭션에서 한다. 쓸 문장이 하나도 남지 않으면 던진다
+   * 남는 것이 없다. 알게 된 순간에는 부르지 않는다(소개 준비 연결 설계 — 첫 소개 전에는 편지를 쓰지 않는다). 쓸 문장이 하나도 남지 않으면 던진다
    */
   async writeFirstLetter(userId: string): Promise<string> {
     const claims = await this.prisma.wikiClaim.findMany({
@@ -42,21 +37,6 @@ export class ReportService {
     const pages = Object.fromEntries(VISIBLE_WIKI_PAGES.map((p) => [p, [] as string[]])) as Record<VisibleWikiPage, string[]>;
     for (const claim of claims) if (isVisibleWikiPage(claim.page)) pages[claim.page].push(claim.text);
     return this.compose(userId, buildReportMessages(pages));
-  }
-
-  /**
-   * 첫 리포트(무료)와 갈피의 알림을 넣는다. 알게 됨 표시를 차지한 같은 트랜잭션(tx)에서만 부른다 —
-   * 이미 있는지는 여기서 보지 않는다(표시를 먼저 차지한 호출만 부르므로 한 번이다)
-   */
-  async saveFirst(tx: ReportTx, userId: string, body: string, now: Date): Promise<void> {
-    await tx.selfReport.create({ data: { userId, body, paid: false, createdAt: now } });
-    // 알림은 now+2 이후에 놓는다 — 같은 now 로 부르는 버튼 답이 갈피의 답을 now+1 에 놓으므로, 알림이 그 답 뒤에 온다.
-    // 편지를 쓰는 사이 더 늦은 말이 저장됐으면 그 뒤에 놓는다 — 부르는 쪽이 알게 됨 표시로 상태 행을 잠갔다 (PR 14 Codex 7차)
-    const at = await orderedAt(tx, userId, new Date(now.getTime() + 2));
-    await tx.galpiMessage.create({ data: { userId, sender: 'galpi', kind: 'emoticon', content: 'proud', expression: 'proud', createdAt: at } });
-    await tx.galpiMessage.create({
-      data: { userId, sender: 'galpi', kind: 'text', content: GALPI_COPY.firstReportDelivered, createdAt: new Date(at.getTime() + 1) },
-    });
   }
 
   async latest(userId: string): Promise<GalpiReportDto | null> {
