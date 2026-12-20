@@ -28,6 +28,12 @@ export const GALPI_COPY = {
     housing: '사는 집 이야기는 편지에 적어도 될까요? 싫으면 서고에만 둘게요.',
     company: '다니는 회사는 편지에 적어도 될까요? 싫으면 서고에만 둘게요.',
   },
+  /** 실용 정보는 서버가 이 문장으로 묻는다 — 버튼(내 흡연·결혼 의향·아이)과 어긋나지 않게 (실제 평가 12-20) */
+  practicalAsk: {
+    smoking: '혹시 담배는 피우는 편이에요?',
+    marriage_intent: '언젠가 결혼할 생각은 있는 편이에요?',
+    children_intent: '아이는 갖고 싶은 편이에요?',
+  },
   practicalAck: '고마워요, 적어 둘게요.',
   speechOffer: '우리 이제 말 편하게 할까요? 싫으면 지금처럼 해도 좋아요 🙂',
   speechAck: {

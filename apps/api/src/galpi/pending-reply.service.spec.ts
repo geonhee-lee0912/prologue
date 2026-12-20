@@ -20,6 +20,7 @@ import { EmptyOutsideFacts, type OutsideFacts, type OutsideFactsSource } from '.
 import type { GateOverrides } from './agent/talk-gate';
 import { ConversationService } from './conversation.service';
 import { GalpiNotifier } from './notifier';
+import { saveGalpiLine } from './messages';
 import { PendingReplyService } from './pending-reply.service';
 import { MOVE_INSTRUCTIONS } from './prompt/move-instruction';
 import { FakePrisma, type FakeUserInput } from './testing/fake-prisma';
@@ -625,16 +626,79 @@ describe('말 주고받기', () => {
     expect((await service.send('u1', { text: '산책했어요' }, later(1))).messages[1].text).toBe('좋다 🙂');
   });
 
-  it('실용 정보 버튼은 마지막 말풍선에 붙고, 이미 아는 칸이면 버린다', async () => {
-    const { db, service } = await started([
-      reply('담배는 피워요?', { quickReply: { type: 'practical', fact: 'smoking' } }),
-      reply('결혼 생각은 있어요?', { quickReply: { type: 'practical', fact: 'smoking' } }),
-    ]);
-    const first = await service.send('u1', { text: '연애 얘기 해요' }, later(1));
-    expect(first.messages[1].quickReply).toMatchObject({ type: 'practical', fact: 'smoking', answeredKey: null });
-    await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'smoking' } }, create: { userId: 'u1', key: 'smoking', value: 'no' }, update: {} });
-    const second = await service.send('u1', { text: '네' }, later(2));
-    expect(second.messages[1].quickReply).toBeUndefined();
+  describe('실용 정보는 서버가 정한 문장으로 묻는다 — 문장과 버튼이 어긋나지 않게 (실제 평가 12-20)', () => {
+    const PRACTICAL = POLICY.galpi.practicalAsk;
+    const knowFact = (db: FakePrisma, key: string, value: string) =>
+      db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key } }, create: { userId: 'u1', key, value }, update: {} });
+    /** 이야기를 충분히 나눈 사람 — 실용 정보를 물을 만큼 */
+    const talked = (db: FakePrisma) => { db.galpiStates[0].userTurns = PRACTICAL.minUserTurns; };
+
+    it('모르는 실용 정보가 있으면 모델은 반응만 하고, 서버가 정해진 질문과 버튼을 붙인다', async () => {
+      const { db, llm, service } = await started([reply('주말에 걷는 거 좋다.')]);
+      talked(db);
+      const result = await service.send('u1', { text: '주말엔 한강을 걸어요' }, later(1));
+      expect(contextOf(llm)).toContain(`[이번 수] ${MOVE_INSTRUCTIONS.react}`);
+      expect(result.messages.map((m) => m.text)).toEqual(['주말엔 한강을 걸어요', '주말에 걷는 거 좋다.', GALPI_COPY.practicalAsk.smoking]);
+      expect(result.messages[2].quickReply).toMatchObject({ type: 'practical', fact: 'smoking', answeredKey: null });
+      expect(db.galpiStates[0].galpiQuestionStreak).toBe(1);
+    });
+
+    it('이야기를 아직 조금밖에 안 나눴으면 묻지 않는다', async () => {
+      const { db, service } = await started([reply('주말에 걷는 거 좋다. 어디를 걸어요?')]);
+      db.galpiStates[0].userTurns = PRACTICAL.minUserTurns - 2;
+      const result = await service.send('u1', { text: '주말엔 걸어요' }, later(1));
+      expect(result.messages.map((m) => m.text)).not.toContain(GALPI_COPY.practicalAsk.smoking);
+    });
+
+    it('아는 칸은 건너뛰고 다음 칸을 묻는다', async () => {
+      const { db, service } = await started([reply('주말에 걷는 거 좋다.')]);
+      talked(db);
+      await knowFact(db, 'smoking', 'no');
+      const result = await service.send('u1', { text: '주말엔 한강을 걸어요' }, later(1));
+      expect(result.messages[2]).toMatchObject({ text: GALPI_COPY.practicalAsk.marriage_intent, quickReply: { type: 'practical', fact: 'marriage_intent' } });
+    });
+
+    it('최근에 실용 질문을 했으면 잇달아 묻지 않는다 — 답했든 안 했든', async () => {
+      const { db, service } = await started([reply('주말에 걷는 거 좋다.'), reply('한강 좋죠. 누구랑 걸어요?')]);
+      talked(db);
+      await service.send('u1', { text: '주말엔 한강을 걸어요' }, later(1));
+      await knowFact(db, 'smoking', 'no');
+      const second = await service.send('u1', { text: '한강이 가까워요' }, later(2));
+      expect(second.messages.map((m) => m.text)).not.toContain(GALPI_COPY.practicalAsk.marriage_intent);
+    });
+
+    it('물어 두고 답을 안 받은 칸은 간격이 지나도 다시 묻지 않고 다음 칸을 묻는다', async () => {
+      const { db, service } = await started([reply('주말에 걷는 거 좋다.')]);
+      talked(db);
+      await saveGalpiLine(db as unknown as PrismaService, 'u1', { content: GALPI_COPY.practicalAsk.smoking, quickReply: { type: 'practical', fact: 'smoking' } }, new Date(NOW.getTime() + 1));
+      for (let i = 0; i < PRACTICAL.gapGalpiLines; i += 1) {
+        await saveGalpiLine(db as unknown as PrismaService, 'u1', { content: `이야기 ${i}` }, new Date(NOW.getTime() + 2 + i));
+      }
+      const result = await service.send('u1', { text: '주말엔 한강을 걸어요' }, later(1));
+      expect(result.messages[2]).toMatchObject({ text: GALPI_COPY.practicalAsk.marriage_intent });
+    });
+
+    it('사용자가 이야기를 들려주는 중이면 묻지 않는다', async () => {
+      const { db, service } = await started([reply('그랬구나, 더 들려줘요.')]);
+      talked(db);
+      db.galpiStates[0].lastSignals = { opened: true };
+      const result = await service.send('u1', { text: '사실 요즘 마음이 힘들어요' }, later(1));
+      expect(result.messages.map((m) => m.text)).not.toContain(GALPI_COPY.practicalAsk.smoking);
+    });
+
+    it('조건 허락을 묻는 턴에는 실용 질문을 하지 않는다 — 한 턴에 질문은 하나', async () => {
+      const { db, service } = await started([reply('오, 판교에 있구나.')]);
+      talked(db);
+      await knowFact(db, 'company', 'A사');
+      const result = await service.send('u1', { text: '저는 판교에 있는 회사에 다녀요' }, later(1));
+      expect(result.messages.map((m) => m.text)).toEqual(['저는 판교에 있는 회사에 다녀요', '오, 판교에 있구나.', GALPI_COPY.conditionAsk.company]);
+    });
+
+    it('모델이 실용 정보 버튼을 붙여도 쓰지 않는다 — 서버만 묻는다', async () => {
+      const { service } = await started([reply('담배 피우는 분은 괜찮아요?', { quickReply: { type: 'practical', fact: 'smoking' } })]);
+      const result = await service.send('u1', { text: '연애 얘기 해요' }, later(1));
+      expect(result.messages[1].quickReply).toBeUndefined();
+    });
   });
 
   describe('조건 정보 편지 허락은 서버가 묻는다 — 고정 수 (설계 4.2, 실제 평가 12-13)', () => {
@@ -949,18 +1013,19 @@ describe('말 주고받기 — 더 살펴볼 것', () => {
     expect(prompt).toContain('[연락처]');
   });
 
-  it('버튼은 마지막 말풍선에만 붙는다', async () => {
+  it('버튼은 서버가 붙인 질문에만 — 모델의 말풍선에는 붙지 않는다', async () => {
     const two = JSON.stringify({
       messages: [
         { text: '오, 그렇구나.', expression: 'curious' },
-        { text: '담배는 피워요?', expression: null },
+        { text: '걷는 거 좋다.', expression: null },
       ],
       quickReply: { type: 'practical', fact: 'smoking' },
       signals: { userUsedCasual: false, crisis: 'none' },
     });
     const { db, service } = await started([two]);
+    db.galpiStates[0].userTurns = POLICY.galpi.practicalAsk.minUserTurns;
     const result = await service.send('u1', { text: '연애 얘기 해요' }, later(1));
-    expect(result.messages.map((m) => m.quickReply?.fact)).toEqual([undefined, undefined, 'smoking']);
+    expect(result.messages.map((m) => m.quickReply?.fact)).toEqual([undefined, undefined, undefined, 'smoking']);
     expect(db.galpiMessages.filter((m) => m.quickReply)).toHaveLength(1);
   });
 

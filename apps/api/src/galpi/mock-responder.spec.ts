@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 describe('로컬 mock 응답', () => {
-  it('reply 는 갈피 답 형식이고, 세 번째 말부터 모르는 실용 정보를 버튼으로 묻는다', () => {
+  it('reply 는 갈피 답 형식이고, 실용 정보를 직접 묻지 않는다 — 서버가 정한 문장으로 묻는다', () => {
     const raw = galpiMockRespond({
       purpose: 'reply',
       messages: buildReplyMessages({
@@ -57,7 +57,7 @@ describe('로컬 mock 응답', () => {
         ],
       }),
     });
-    expect(parseReply(raw)).toMatchObject({ quickReply: { type: 'practical', fact: 'smoking' }, signals: { crisis: 'none' } });
+    expect(parseReply(raw)).toMatchObject({ quickReply: null, signals: { crisis: 'none' } });
   });
 
   it('ingest 는 이번 사용자 말을 출처로 문장을 더한다', () => {
@@ -116,8 +116,8 @@ describe('로컬 mock 응답', () => {
     expect(db.galpiStates[0].knownAt).not.toBeNull();
     expect(db.selfReports).toHaveLength(0);
     expect(db.galpiMessages.filter((m) => (m.quickReply as { type?: string } | null)?.type === 'meeting_area')).toHaveLength(1);
+    // 서버가 정한 문장으로 알게 됨에 필요한 실용 정보(흡연·결혼 의향)를 물었다 — 아이는 그 뒤 차례
     expect(db.profileFacts.map((f) => [f.key, f.value]).sort()).toEqual([
-      ['children_intent', 'yes'],
       ['marriage_intent', 'yes'],
       ['smoking', 'no'],
     ]);
