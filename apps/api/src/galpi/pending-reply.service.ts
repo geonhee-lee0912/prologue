@@ -179,7 +179,7 @@ export class PendingReplyService {
     // 고정 수: 조건 정보 편지 허락, 그다음 실용 정보 — 이야기 중·민감한 이야기·건너뛰기·맺는 턴에는 묻지 않는다 (설계 4.2 우선순위).
     // 실용 정보는 모델이 묻지 않는다 — 모델이 쓴 질문(예: 상대의 흡연)과 버튼(내 흡연)이 어긋났다 (실제 평가 12-20)
     const canAsk = !sensitive && !skipped && !sharing && !limitClose && movesAsks(move) && move !== 'choice' && move !== 'pitch';
-    const conditionAsk = canAsk ? await this.conditionToAsk(userId, input.askableConditions) : null;
+    const conditionAsk = canAsk ? await this.conditionToAsk(userId, input.askableConditions, now) : null;
     const practicalAsk =
       canAsk && !conditionAsk && state.userTurns >= POLICY.galpi.practicalAsk.minUserTurns
         ? await this.practicalToAsk(userId, input.missingPractical)
@@ -320,8 +320,15 @@ export class PendingReplyService {
    * 편지 허락을 물을 조건 하나 — 값은 아는데 허락을 아직 안 받은 것 중, 최근 갈피 말에서 물어 두고 답을 못 받은 것은 뺀다.
    * 버튼을 그냥 지나친 사람에게 매 턴 다시 묻지 않는다. 오래 지나 최근 말에서 밀려나면 한 번 더 물을 수 있다
    */
-  private async conditionToAsk(userId: string, askable: ConditionFact[]): Promise<ConditionFact | null> {
+  private async conditionToAsk(userId: string, askable: ConditionFact[], now: Date): Promise<ConditionFact | null> {
     if (askable.length === 0) return null;
+    // 그 이야기가 나온 대화에서만 묻는다 — 대화가 닫힐 만큼 지난 조건은 다음 대화 첫마디에 꺼내지 않는다.
+    // 놓친 칸은 허락 안 함(null)으로 남아 편지에 담기지 않고, 프로필에서 고를 수 있다 (운영자 결정 12-20)
+    const since = new Date(now.getTime() - POLICY.galpi.agent.threadIdleMinutes * 60_000);
+    const fresh = await this.prisma.profileFact.findMany({ where: { userId, key: { in: askable }, updatedAt: { gte: since } }, select: { key: true } });
+    const freshKeys = new Set(fresh.map((f) => f.key));
+    const timely = askable.filter((fact) => freshKeys.has(fact));
+    if (timely.length === 0) return null;
     const recent = await this.prisma.galpiMessage.findMany({
       where: { userId, sender: 'galpi' },
       orderBy: { createdAt: 'desc' },
@@ -333,7 +340,7 @@ export class PendingReplyService {
         return spec?.type === 'condition_permission' && spec.fact && m.answeredKey === null ? [spec.fact] : [];
       }),
     );
-    return askable.find((fact) => !pending.has(fact)) ?? null;
+    return timely.find((fact) => !pending.has(fact)) ?? null;
   }
 
   /**
