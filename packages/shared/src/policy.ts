@@ -92,6 +92,14 @@ export const POLICY = {
       requiredPracticalFacts: ['smoking', 'marriage_intent'],
     },
     /**
+     * 실용 정보(흡연·결혼 의향·아이)는 서버가 정한 문장으로 묻는다 — 내 말이 이만큼 쌓인 뒤, 최근 갈피 말 이만큼 안에 실용 질문이 없을 때.
+     * 값은 만드는 쪽이 정했다(실제 평가 12-20). 알게 됨이 첫 대화 안에 닿을 수 있게 두 값을 평가로 다듬는다
+     */
+    practicalAsk: {
+      minUserTurns: 4,
+      gapGalpiLines: 6,
+    },
+    /**
      * 갈피 대화 에이전트 — 수·텀·횟수·선택지·구독 이야기·일정 (docs/superpowers/specs/2026-12-13-갈피-대화-에이전트-design.md).
      * 문턱과 시간 값은 만드는 쪽이 정했다(14장). 평가로 다듬는다
      */

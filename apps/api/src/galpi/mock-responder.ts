@@ -1,5 +1,4 @@
 import type { LlmCompletionRequest } from '@prologue/shared';
-import { MISSING_PRACTICAL_LABEL } from './prompt/reply-prompt';
 import { truncateCodePoints } from './text';
 
 /**
@@ -28,12 +27,6 @@ const LINES = [
   { text: '좋다. 최근에 웃었던 일 하나만 들려줄래요?', expression: 'welcome' },
 ];
 
-const PRACTICAL_QUESTIONS: Record<string, string> = {
-  smoking: '아 맞다, 담배는 피워요?',
-  marriage_intent: '결혼 생각은 있어요?',
-  children_intent: '아이는 원해요?',
-};
-
 /** 알게 됨에 필요한 보이는 세 장을 돌아가며 채운다 */
 const MOCK_PAGES = ['now', 'people', 'relationship'] as const;
 
@@ -43,7 +36,7 @@ const MOCK_REPORT = [
   '화면에서 문단과 서명이 어떻게 보이는지 확인할 때 써 주세요.',
 ].join('\n');
 
-function replyJson(bubble: { text: string; expression: string }, quickReply: { type: string; fact: string } | null, userUsedCasual: boolean): string {
+function replyJson(bubble: { text: string; expression: string }, quickReply: null, userUsedCasual: boolean): string {
   return JSON.stringify({ messages: [bubble], quickReply, signals: { userUsedCasual, crisis: 'none' } });
 }
 
@@ -52,16 +45,7 @@ function mockReply(request: LlmCompletionRequest): string {
   const last = userLines[userLines.length - 1]?.content.trim() ?? '';
   // "~요"로 끝나지 않는 한글 문장이면 반말로 본다 — 말 놓기 흐름을 확인할 수 있게
   const userUsedCasual = /[가-힣]$/.test(last) && !last.endsWith('요');
-  const prefix = `[${MISSING_PRACTICAL_LABEL}] `;
-  const missingLine = request.messages
-    .filter((m) => m.role === 'system')
-    .flatMap((m) => m.content.split('\n'))
-    .find((line) => line.startsWith(prefix));
-  const missing = missingLine ? missingLine.slice(prefix.length).split(', ') : [];
-  const fact = missing.find((f) => PRACTICAL_QUESTIONS[f]);
-  if (userLines.length >= 3 && fact) {
-    return replyJson({ text: PRACTICAL_QUESTIONS[fact], expression: 'curious' }, { type: 'practical', fact }, userUsedCasual);
-  }
+  // 실용 정보는 서버가 정한 문장으로 묻는다 — mock 은 이야기만 잇는다
   return replyJson(LINES[userLines.length % LINES.length], null, userUsedCasual);
 }
 
