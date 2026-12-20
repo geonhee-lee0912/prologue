@@ -13,6 +13,7 @@ import { LoggerModule } from './common/logger/logger.module';
 import { GalpiModule } from './galpi/galpi.module';
 import { HealthModule } from './health/health.module';
 import { InfraModule } from './infra/infra.module';
+import { IntroductionModule } from './introduction/introduction.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { PhotosModule } from './photos/photos.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -43,6 +44,7 @@ import { VenueFeedbackService } from './venue-feedback/venue-feedback.service';
     ContactExchangesModule,
     SafetyModule,
     GalpiModule,
+    IntroductionModule,
     AdminModule,
   ],
   controllers: [VenueFeedbackController],

@@ -1,0 +1,259 @@
+import { Logger } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import { GALPI_COPY, type LlmCompletionRequest, MockLlmProvider, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import type { PrismaService } from '../prisma/prisma.service';
+import { galpiMockRespond } from '../galpi/mock-responder';
+import { GalpiNotifier } from '../galpi/notifier';
+import { FakePrisma, type FakeUserInput } from '../galpi/testing/fake-prisma';
+import { WikiService } from '../galpi/wiki/wiki.service';
+import { IntroductionService } from './introduction.service';
+
+/** 한국 시간 2026-12-(day) h시 */
+const kst = (h: number, day = 21, m = 0) => new Date(Date.UTC(2026, 11, day, h - 9, m));
+const NOW = kst(14);
+const HOUR = 3_600_000;
+
+let warn: MockInstance<Logger['warn']>;
+beforeEach(() => {
+  warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+class RecordingPush implements PushProvider {
+  readonly sent: PushMessage[] = [];
+  async send(message: PushMessage): Promise<PushSendResult> {
+    this.sent.push(message);
+    return { id: 'p', status: 'ok' };
+  }
+}
+
+interface ReadyOptions extends Partial<FakeUserInput> {
+  readyAt?: Date;
+  known?: boolean;
+  introReady?: boolean;
+  photo?: 'approved' | 'rejected' | 'none';
+}
+
+async function ready(db: FakePrisma, id: string, opts: ReadyOptions = {}) {
+  const { readyAt = kst(9, 10), known = true, introReady = true, photo = 'approved', ...user } = opts;
+  db.addUser({ id, displayName: `실명${id}`, meetingAreas: ['서울'], ...user });
+  await db.galpiState.create({ data: { userId: id, firstMeetingAt: kst(9, 1), knownAt: known ? readyAt : null } });
+  if (introReady) {
+    await db.galpiMessage.create({ data: { userId: id, sender: 'galpi', content: '소개 준비', quickReply: { type: 'intro_ready' }, createdAt: readyAt } });
+  }
+  if (photo !== 'none') await db.photo.create({ data: { userId: id, isMain: true, storageKey: `k/${id}`, reviewStatus: photo } });
+  await db.wikiClaim.create({ data: { userId: id, page: 'now', text: "요즘 주말마다 걷는다" } });
+  await db.pushToken.upsert({ where: { userId: id }, create: { userId: id, token: `tok-${id}` }, update: {} });
+}
+
+const her = (over: ReadyOptions = {}): ReadyOptions => ({ gender: 'female', targetGender: 'male', ...over });
+const him = (over: ReadyOptions = {}): ReadyOptions => ({ gender: 'male', targetGender: 'female', ...over });
+
+function make(db: FakePrisma, opts: { open?: boolean; llm?: MockLlmProvider } = {}) {
+  const prisma = db as unknown as PrismaService;
+  const llm = opts.llm ?? new MockLlmProvider({ respond: galpiMockRespond });
+  const push = new RecordingPush();
+  const config = { get: (key: string) => (key === 'INTRODUCTIONS_OPEN' && opts.open !== false ? 'true' : undefined) } as unknown as ConfigService;
+  const service = new IntroductionService(prisma, llm, new GalpiNotifier(prisma, push), new WikiService(prisma), config);
+  return { service, llm, push };
+}
+
+const letterLines = (db: FakePrisma, userId: string) => db.galpiMessages.filter((m) => m.userId === userId && m.kind === 'letter');
+
+describe('짝 찾기', () => {
+  it('맞는 두 사람에게 같은 순간 편지 한 통씩과 갈피 줄이 간다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const { service, push } = make(db);
+    expect(await service.runOnce(NOW)).toBe(1);
+    expect(db.introductions).toHaveLength(1);
+    const intro = db.introductions[0];
+    expect(intro).toMatchObject({ status: 'open', sentAt: NOW, expiresAt: new Date(NOW.getTime() + 72 * HOUR) });
+    expect([intro.userAId, intro.userBId].sort()).toEqual(['a', 'b']);
+    expect(db.introductionSides.map((s) => s.userId).sort()).toEqual(['a', 'b']);
+    for (const side of db.introductionSides) {
+      expect(side.why).toBeTruthy();
+      expect(side.stories[0]).toMatchObject({ state: 'suggested' });
+    }
+    for (const id of ['a', 'b']) {
+      expect(letterLines(db, id)).toHaveLength(1);
+      expect(letterLines(db, id)[0].introductionId).toBe(intro.id);
+      expect(db.galpiMessages.some((m) => m.userId === id && m.content === GALPI_COPY.letter.arrived)).toBe(true);
+    }
+    expect(push.sent.map((p) => p.to).sort()).toEqual(['tok-a', 'tok-b']);
+    expect(db.matchJudgements).toHaveLength(1);
+    expect(db.matchJudgements[0]).toMatchObject({ result: 'sent', introductionId: intro.id });
+  });
+
+  it('소개가 닫혀 있으면 편지를 만들지 않는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const { service, llm } = make(db, { open: false });
+    expect(await service.runOnce(NOW)).toBe(0);
+    expect(db.introductions).toHaveLength(0);
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it('갈피가 보내지 않음이면 편지가 없고 판단 기록만 남는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const { service } = make(db, { llm: new MockLlmProvider({ responses: ['{"pick": null}', '{"pick": null}'] }) });
+    expect(await service.runOnce(NOW)).toBe(0);
+    expect(db.introductions).toHaveLength(0);
+    expect(db.matchJudgements.map((j) => j.result)).toEqual(['none', 'none']);
+  });
+
+  it('같은 회차에서 한 사람은 한 쌍에만 들어간다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her({ readyAt: kst(9, 5) }));
+    await ready(db, 'b', him({ readyAt: kst(9, 6) }));
+    await ready(db, 'c', him({ readyAt: kst(9, 7) }));
+    const { service } = make(db);
+    expect(await service.runOnce(NOW)).toBe(1);
+    const paired = [db.introductions[0].userAId, db.introductions[0].userBId].sort();
+    expect(paired).toEqual(['a', 'b']);
+  });
+
+  it('오래 기다린 사람부터 짝을 찾는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her({ readyAt: kst(9, 9) }));
+    await ready(db, 'z', her({ readyAt: kst(9, 2) }));
+    await ready(db, 'b', him({ readyAt: kst(9, 8) }));
+    const { service, llm } = make(db);
+    await service.runOnce(NOW);
+    expect(llm.calls[0].userId).toBe('z');
+    expect([db.introductions[0].userAId, db.introductions[0].userBId].sort()).toEqual(['b', 'z']);
+  });
+
+  it('지난 편지를 받은 때부터 기다린 시간을 센다 — 준비가 빨라도 최근에 받았으면 뒤로', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'early', her({ readyAt: kst(9, 1), membershipType: 'plus' }));
+    await ready(db, 'late', her({ readyAt: kst(9, 9) }));
+    await ready(db, 'b', him({ readyAt: kst(9, 10) }));
+    await ready(db, 'x', him());
+    // early 는 지난주(12-15)에 편지를 받고 닫혔다
+    const old = await db.introduction.create({ data: { userAId: 'early', userBId: 'x', status: 'expired', sentAt: kst(10, 15), expiresAt: kst(10, 18) } });
+    await db.introductionSide.create({ data: { introductionId: old.id, userId: 'early' } });
+    await db.introductionSide.create({ data: { introductionId: old.id, userId: 'x' } });
+    const { service, llm } = make(db);
+    await service.runOnce(NOW);
+    expect(llm.calls[0].userId).toBe('late');
+  });
+
+  it('오늘 보내지 않음으로 판단받았으면 새 후보가 없는 한 다시 부르지 않는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her({ readyAt: kst(9, 5) }));
+    await ready(db, 'b', him({ readyAt: kst(9, 6) }));
+    const llm = new MockLlmProvider({ responses: ['{"pick": null}', '{"pick": null}', '{"pick": null}', '{"pick": null}'] });
+    const { service } = make(db, { llm });
+    await service.runOnce(kst(10));
+    expect(llm.calls).toHaveLength(2);
+    await service.runOnce(kst(11));
+    expect(llm.calls).toHaveLength(2);
+    await ready(db, 'c', him({ readyAt: kst(10, 21, 30) }));
+    llm.calls.length = 0;
+    await service.runOnce(kst(12));
+    // a 는 새 후보 c 가 생겨 다시, b 는 그대로 건너뛰고, c 는 처음
+    expect(llm.calls.map((c) => c.userId).sort()).toEqual(['a', 'c']);
+  });
+
+  it('알게 됨·준비 끝·본인인증·대표 사진·소개 쉬기 중 하나라도 아니면 받지 않는다', async () => {
+    const cases: ReadyOptions[] = [
+      { known: false },
+      { introReady: false },
+      { identityVerified: false },
+      { photo: 'none' },
+      { photo: 'rejected' },
+      { introductionsPaused: true },
+      { status: 'suspended' },
+      { meetingAreas: [] },
+    ];
+    for (const bad of cases) {
+      const db = new FakePrisma();
+      await ready(db, 'a', her());
+      await ready(db, 'b', him(bad));
+      const { service } = make(db);
+      expect(await service.runOnce(NOW), JSON.stringify(bad)).toBe(0);
+    }
+  });
+
+  it('아직 답하지 않은 편지가 있으면 받지 않고, 수락하고 기다리는 편지는 막지 않는다', async () => {
+    for (const answer of [null, 'accept'] as const) {
+      const db = new FakePrisma();
+      await ready(db, 'a', her({ membershipType: 'plus' }));
+      await ready(db, 'b', him({ membershipType: 'plus' }));
+      await ready(db, 'x', him({ membershipType: 'plus' }));
+      // a 와 x 의 열린 편지 (어제)
+      const old = await db.introduction.create({ data: { userAId: 'a', userBId: 'x', sentAt: kst(14, 20), expiresAt: kst(14, 23) } });
+      await db.introductionSide.create({ data: { introductionId: old.id, userId: 'a', answer } });
+      await db.introductionSide.create({ data: { introductionId: old.id, userId: 'x', answer: 'accept' } });
+      const { service } = make(db);
+      expect(await service.runOnce(NOW), String(answer)).toBe(answer === null ? 0 : 1);
+    }
+  });
+
+  it('하루 한 통 — 오늘 받은 사람은 다시 받지 않는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her({ membershipType: 'plus' }));
+    await ready(db, 'b', him({ membershipType: 'plus' }));
+    await ready(db, 'c', him({ membershipType: 'plus' }));
+    const { service } = make(db);
+    expect(await service.runOnce(kst(10))).toBe(1);
+    // a 가 바로 수락해도 오늘은 c 와 짝이 되지 않는다
+    db.introductionSides.find((s) => s.userId === 'a')!.answer = 'accept';
+    expect(await service.runOnce(kst(11))).toBe(0);
+  });
+
+  it('LLM 에 간 글에 실명·사용자 ID 가 없다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'user-aaaa', her());
+    await ready(db, 'user-bbbb', him());
+    const { service, llm } = make(db);
+    await service.runOnce(NOW);
+    const sent = llm.calls.flatMap((c: LlmCompletionRequest) => c.messages.map((m) => m.content)).join('\n');
+    expect(sent).not.toContain('실명');
+    expect(sent).not.toMatch(/user-aaaa|user-bbbb/);
+  });
+});
+
+describe('만료와 알림', () => {
+  async function openLetter(db: FakePrisma, sentAt: Date, answers: { a?: string | null; b?: string | null } = {}) {
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const intro = await db.introduction.create({ data: { userAId: 'a', userBId: 'b', sentAt, expiresAt: new Date(sentAt.getTime() + 72 * HOUR) } });
+    await db.introductionSide.create({ data: { introductionId: intro.id, userId: 'a', why: '이유', stories: [{ id: 's1', text: '이야기', state: 'approved' }], answer: answers.a ?? null } });
+    await db.introductionSide.create({ data: { introductionId: intro.id, userId: 'b', why: '이유', answer: answers.b ?? null } });
+    return intro;
+  }
+
+  it('72시간이 지나면 닫고 양쪽에 알리며, 소개 이유와 이야기 글을 지운다', async () => {
+    const db = new FakePrisma();
+    const intro = await openLetter(db, kst(13, 18));
+    const { service } = make(db, { open: false });
+    await service.runOnce(kst(13, 21));
+    expect(db.introductions[0]).toMatchObject({ id: intro.id, status: 'expired', closedReason: 'expired' });
+    for (const side of db.introductionSides) expect(side).toMatchObject({ why: null, offPreference: null, stories: [] });
+    for (const id of ['a', 'b']) expect(db.galpiMessages.some((m) => m.userId === id && m.content === GALPI_COPY.letter.expired)).toBe(true);
+  });
+
+  it('만료 24·12시간 전 알림은 답하지 않은 쪽에만 한 번씩', async () => {
+    const db = new FakePrisma();
+    await openLetter(db, kst(14, 18), { b: 'accept' });
+    const { service } = make(db, { open: false });
+    const remindersOf = (id: string, text: string) => db.galpiMessages.filter((m) => m.userId === id && m.content === text).length;
+    await service.runOnce(kst(14, 19)); // 48시간 남음
+    expect(remindersOf('a', GALPI_COPY.letter.reminder24)).toBe(0);
+    await service.runOnce(kst(15, 20)); // 23시간 남음
+    await service.runOnce(kst(16, 20));
+    expect(remindersOf('a', GALPI_COPY.letter.reminder24)).toBe(1);
+    await service.runOnce(kst(3, 21)); // 11시간 남음
+    await service.runOnce(kst(4, 21));
+    expect(remindersOf('a', GALPI_COPY.letter.reminder12)).toBe(1);
+    expect(remindersOf('b', GALPI_COPY.letter.reminder24) + remindersOf('b', GALPI_COPY.letter.reminder12)).toBe(0);
+  });
+});

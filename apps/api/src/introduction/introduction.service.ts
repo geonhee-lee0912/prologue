@@ -1,0 +1,260 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { GalpiMessage, Prisma } from '@prisma/client';
+import { decodeChoice, GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, PROFILE_ITEMS, type ProfileItemKey, pseudonymize, type WikiPageKey } from '@prologue/shared';
+import { describeError } from '../common/describe-error';
+import { orderedAt, saveGalpiLine } from '../galpi/messages';
+import { GalpiNotifier } from '../galpi/notifier';
+import { profileLines } from '../galpi/prompt/reply-prompt';
+import { WikiService } from '../galpi/wiki/wiki.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
+import { canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
+
+const HOUR_MS = 3_600_000;
+/** 짝 판단에 넘기는 서고 장 — 다음에 꺼낼 것은 넘기지 않는다 */
+const MATCH_PAGES: WikiPageKey[] = ['now', 'people', 'relationship', 'met', 'attraction'];
+/** 한 사람의 서고 문장 수 상한 (최근 것부터) — 프롬프트 길이를 묶는다 */
+const MAX_CLAIMS = 40;
+/** 만료 알림 (남은 시간) — 작은 것부터 본다 */
+const REMINDERS = [12, 24] as const;
+
+type Tx = Prisma.TransactionClient;
+
+interface Candidate extends Member {
+  displayName: string | null;
+  religionAllowed: boolean;
+}
+
+/** 편지가 닫히면 보여 주던 글을 지운다 — 근거 문장 ID 는 설명 요청 대응을 위해 남긴다 (설계 5·8.5장) */
+export async function clearClosedText(tx: Pick<Tx, 'introductionSide'>, introductionId: string): Promise<void> {
+  await tx.introductionSide.updateMany({ where: { introductionId }, data: { why: null, offPreference: null, stories: [] } });
+}
+
+/** 갈피 말 한 줄을 대화 맨 끝에 놓는다 */
+export async function appendGalpiLine(tx: Pick<Tx, 'galpiMessage'>, userId: string, content: string, now: Date): Promise<GalpiMessage> {
+  return saveGalpiLine(tx, userId, { content }, await orderedAt(tx, userId, now));
+}
+
+/**
+ * 소개 엔진 — 매시 한 번 (소개 엔진과 편지 설계 4장).
+ * 만료·알림은 늘 돌고, 짝 찾기는 INTRODUCTIONS_OPEN=true 일 때만 돈다
+ */
+@Injectable()
+export class IntroductionService {
+  private readonly logger = new Logger(IntroductionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
+    private readonly notifier: GalpiNotifier,
+    private readonly wiki: WikiService,
+    private readonly config: ConfigService,
+  ) {}
+
+  /** 만든 편지 수 */
+  async runOnce(now = new Date()): Promise<number> {
+    await this.closeExpired(now);
+    await this.remind(now);
+    if (this.config.get<string>('INTRODUCTIONS_OPEN') !== 'true') return 0;
+    return this.match(now);
+  }
+
+  async closeExpired(now: Date): Promise<void> {
+    const due = await this.prisma.introduction.findMany({ where: { status: 'open', expiresAt: { lte: now } } });
+    for (const intro of due) {
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.introduction.updateMany({ where: { id: intro.id, status: 'open' }, data: { status: 'expired', closedAt: now, closedReason: 'expired' } });
+        if (count === 0) return;
+        await clearClosedText(tx, intro.id);
+        for (const userId of [intro.userAId, intro.userBId]) await appendGalpiLine(tx, userId, GALPI_COPY.letter.expired, now);
+      });
+    }
+  }
+
+  async remind(now: Date): Promise<void> {
+    const open = await this.prisma.introduction.findMany({ where: { status: 'open', expiresAt: { lte: new Date(now.getTime() + 24 * HOUR_MS) } } });
+    for (const intro of open) {
+      const sides = await this.prisma.introductionSide.findMany({ where: { introductionId: intro.id, answer: null } });
+      const hoursLeft = (intro.expiresAt.getTime() - now.getTime()) / HOUR_MS;
+      for (const side of sides) {
+        const due = REMINDERS.find((h) => hoursLeft <= h && !side.reminded.includes(h));
+        if (due === undefined || side.reminded.some((h) => h <= due)) continue;
+        // 늦게 돌아 24·12 를 한꺼번에 지났으면 12 만 보내고 둘 다 보낸 것으로 둔다
+        const passed = REMINDERS.filter((h) => hoursLeft <= h);
+        const line = await this.prisma.$transaction(async (tx) => {
+          await tx.introductionSide.update({ where: { id: side.id }, data: { reminded: [...new Set([...side.reminded, ...passed])] } });
+          return appendGalpiLine(tx, side.userId, due === 12 ? GALPI_COPY.letter.reminder12 : GALPI_COPY.letter.reminder24, now);
+        });
+        await this.notifier.notify(side.userId, line, 'letter-reminder');
+      }
+    }
+  }
+
+  async match(now: Date): Promise<number> {
+    const members = await this.eligible(now);
+    if (members.length < 2) return 0;
+    const histories = await this.histories(members.map((m) => m.id), now);
+    for (const m of members) m.lastLetterAt = histories.get(m.id)!.lastLetterAt;
+    const receivers = members.filter((m) => canReceive(m, histories.get(m.id)!));
+    const lastJudged = await this.lastJudgedToday(receivers.map((m) => m.id), now);
+    const taken = new Set<string>();
+    let sent = 0;
+    for (const self of queueOrder(receivers) as Candidate[]) {
+      if (taken.has(self.id)) continue;
+      const fits = queueOrder(receivers.filter((c) => !taken.has(c.id) && mutualFit(self, c, histories.get(self.id)!) && mutualFit(c, self, histories.get(c.id)!))) as Candidate[];
+      if (!fits.length) continue;
+      const judged = lastJudged.get(self.id);
+      if (judged && !fits.some((c) => c.readyAt > judged)) continue;
+      try {
+        const partnerId = await this.judgeAndSend(self, fits.slice(0, POLICY.introduction.llmCandidateLimit), now);
+        if (partnerId) {
+          taken.add(self.id);
+          taken.add(partnerId);
+          sent += 1;
+        }
+      } catch (error) {
+        this.logger.warn(`match failed user=${self.id} error=${describeError(error)}`);
+      }
+    }
+    return sent;
+  }
+
+  /** 받을 준비가 된 사람 — 활동·본인인증·소개 쉬기 아님·만날 지역·알게 됨·준비 끝 말·대표 사진 */
+  private async eligible(now: Date): Promise<Candidate[]> {
+    const users = await this.prisma.user.findMany({
+      where: { status: 'active', introductionsPaused: false },
+      select: {
+        id: true, gender: true, targetGender: true, birthYear: true, targetAgeMin: true, targetAgeMax: true, meetingAreas: true, membershipType: true,
+        auth: { select: { identityVerified: true } },
+        profile: { select: { displayName: true } },
+        consents: { where: { consentType: 'sensitive_info' }, orderBy: { agreedAt: 'desc' }, take: 1, select: { consentType: true, agreed: true } },
+      },
+    });
+    const usable = users.filter((u) => u.auth?.identityVerified && u.meetingAreas.length > 0 && u.gender !== 'other' && u.targetGender !== 'other');
+    const ids = usable.map((u) => u.id);
+    const [states, readyLines, photos] = await Promise.all([
+      this.prisma.galpiState.findMany({ where: { userId: { in: ids }, knownAt: { not: null } } }),
+      this.prisma.galpiMessage.findMany({ where: { userId: { in: ids }, sender: 'galpi', quickReply: { path: ['type'], equals: 'intro_ready' } }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.photo.findMany({ where: { userId: { in: ids }, isMain: true, deletedAt: null, reviewStatus: { not: 'rejected' } } }),
+    ]);
+    const known = new Set(states.map((s) => s.userId));
+    const readyAt = new Map<string, Date>();
+    for (const line of readyLines) if (!readyAt.has(line.userId)) readyAt.set(line.userId, line.createdAt);
+    const withPhoto = new Set(photos.map((p) => p.userId));
+    const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric' }).format(now));
+    return usable
+      .filter((u) => known.has(u.id) && readyAt.has(u.id) && withPhoto.has(u.id))
+      .map((u) => ({
+        id: u.id,
+        gender: u.gender as 'male' | 'female',
+        targetGender: u.targetGender as 'male' | 'female',
+        age: year - u.birthYear,
+        targetAgeMin: u.targetAgeMin,
+        targetAgeMax: u.targetAgeMax,
+        meetingAreas: u.meetingAreas,
+        plan: u.membershipType === 'free' ? 'free' : 'member',
+        readyAt: readyAt.get(u.id)!,
+        lastLetterAt: null,
+        displayName: u.profile?.displayName ?? null,
+        religionAllowed: u.consents.find((c) => c.consentType === 'sensitive_info')?.agreed === true,
+      }));
+  }
+
+  /** 편지·차단 기록 — 지난 편지 시각(lastLetterAt)도 여기서 채운다 */
+  private async histories(ids: string[], now: Date): Promise<Map<string, History & { lastLetterAt: Date | null }>> {
+    const dayStart = kstDayStart(now);
+    const weekStart = kstWeekStart(now);
+    const [mySides, blocks] = await Promise.all([
+      this.prisma.introductionSide.findMany({ where: { userId: { in: ids } } }),
+      this.prisma.block.findMany({ where: { blockerId: { in: ids } } }),
+    ]);
+    const blocksAgainst = await this.prisma.block.findMany({ where: { blockedId: { in: ids } } });
+    const intros = await this.prisma.introduction.findMany({ where: { id: { in: [...new Set(mySides.map((s) => s.introductionId))] } } });
+    const byId = new Map(intros.map((i) => [i.id, i]));
+    const map = new Map<string, History & { lastLetterAt: Date | null }>();
+    for (const id of ids) map.set(id, { unanswered: false, lettersToday: 0, lettersThisWeek: 0, pairedWith: new Set(), blockedWith: new Set(), lastLetterAt: null });
+    for (const side of mySides) {
+      const intro = byId.get(side.introductionId);
+      const h = map.get(side.userId);
+      if (!intro || !h) continue;
+      h.pairedWith.add(intro.userAId === side.userId ? intro.userBId : intro.userAId);
+      if (intro.status === 'open' && side.answer === null) h.unanswered = true;
+      if (intro.sentAt >= dayStart) h.lettersToday += 1;
+      if (intro.sentAt >= weekStart) h.lettersThisWeek += 1;
+      if (!h.lastLetterAt || intro.sentAt > h.lastLetterAt) h.lastLetterAt = intro.sentAt;
+    }
+    for (const b of blocks) map.get(b.blockerId)?.blockedWith.add(b.blockedId);
+    for (const b of blocksAgainst) map.get(b.blockedId)?.blockedWith.add(b.blockerId);
+    return map;
+  }
+
+  /** 오늘(한국) 보내지 않음으로 판단받은 마지막 시각 */
+  private async lastJudgedToday(ids: string[], now: Date): Promise<Map<string, Date>> {
+    const rows = await this.prisma.matchJudgement.findMany({ where: { userId: { in: ids }, judgedAt: { gte: kstDayStart(now) }, result: 'none' } });
+    const map = new Map<string, Date>();
+    for (const r of rows) if (!map.has(r.userId) || r.judgedAt > map.get(r.userId)!) map.set(r.userId, r.judgedAt);
+    return map;
+  }
+
+  /** 갈피에게 묻고, 고르면 편지를 만든다. 고른 상대 ID */
+  private async judgeAndSend(self: Candidate, candidates: Candidate[], now: Date): Promise<string | null> {
+    const people = await Promise.all([self, ...candidates].map((p, i) => this.matchPerson(p, i === 0 ? '기준' : `후보${i}`)));
+    const pick = await judgeMatch(this.llm, self.id, people[0], people.slice(1));
+    if (pick === 'none') {
+      await this.prisma.matchJudgement.create({ data: { userId: self.id, judgedAt: now, result: 'none' } });
+      return null;
+    }
+    const partner = candidates[people.findIndex((p) => p.alias === pick.alias) - 1];
+    const lines = await this.prisma.$transaction(async (tx) => {
+      const [userAId, userBId] = [self.id, partner.id].sort();
+      const intro = await tx.introduction.create({
+        data: { userAId, userBId, sentAt: now, expiresAt: new Date(now.getTime() + POLICY.introduction.letterExpiryHours * HOUR_MS) },
+      });
+      await this.createSide(tx, intro.id, self.id, pick.forSelf);
+      await this.createSide(tx, intro.id, partner.id, pick.forCandidate);
+      await tx.matchJudgement.create({ data: { userId: self.id, judgedAt: now, result: 'sent', introductionId: intro.id } });
+      const arrived: GalpiMessage[] = [];
+      for (const userId of [self.id, partner.id]) {
+        const line = await appendGalpiLine(tx, userId, GALPI_COPY.letter.arrived, now);
+        await tx.galpiMessage.create({ data: { userId, sender: 'galpi', kind: 'letter', content: '', introductionId: intro.id, createdAt: new Date(line.createdAt.getTime() + 1) } });
+        arrived.push(line);
+      }
+      return arrived;
+    });
+    await Promise.all(lines.map((line) => this.notifier.notify(line.userId, line, 'letter')));
+    return partner.id;
+  }
+
+  private async createSide(tx: Tx, introductionId: string, userId: string, text: SideText): Promise<void> {
+    await tx.introductionSide.create({
+      data: {
+        introductionId,
+        userId,
+        why: text.why,
+        offPreference: text.offPreference,
+        groundClaimIds: text.groundClaimIds,
+        stories: text.stories.map((s, i) => ({ id: `s${i + 1}`, text: s, state: 'suggested' })),
+      },
+    });
+  }
+
+  /** LLM 에 넘기는 한 사람 — 이름은 [이름] 으로, 연락처는 지운다. 조건 정보는 넣지 않는다 */
+  private async matchPerson(p: Candidate, alias: string): Promise<MatchPerson> {
+    const snapshot = await this.wiki.snapshot(p.id);
+    const clean = (text: string) => pseudonymize(text, { name: p.displayName ?? undefined });
+    const claims = MATCH_PAGES.flatMap((page) => snapshot.pages[page].map((c) => ({ id: c.id, page, text: clean(c.text) }))).slice(-MAX_CLAIMS);
+    const practicalFacts = Object.fromEntries(
+      Object.entries(snapshot.facts).filter(([key]) => (PROFILE_ITEMS as Record<string, { kind: string }>)[key]?.kind === 'practical' && key !== 'area'),
+    );
+    const religionCode = p.religionAllowed ? snapshot.facts['religion' satisfies ProfileItemKey]?.value : null;
+    return {
+      alias,
+      age: p.age,
+      area: p.meetingAreas.join('·'),
+      claims,
+      practical: profileLines(practicalFacts).map(clean),
+      religion: religionCode ? (decodeChoice('religion', religionCode) ?? null) : null,
+    };
+  }
+}
