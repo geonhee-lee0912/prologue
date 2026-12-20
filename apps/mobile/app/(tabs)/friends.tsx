@@ -18,7 +18,7 @@ import { Photo } from '../../components/Photo';
 import { buildChatList, firstGreetingText } from '../../domain/chat-list';
 import { homeSections, initialHomeSection, type HomeSection } from '../../domain/home-sections';
 import { galpiUsesServer } from '../../lib/galpi-server';
-import { refreshGalpiHome } from '../../lib/galpi-home';
+import { refreshGalpiHome, stopGalpiHomeRefresh } from '../../lib/galpi-home';
 import type { GalpiRow as GalpiRowModel } from '../../domain/chat-list';
 import { connectedFriendProfile } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
@@ -47,7 +47,7 @@ export default function FriendsTab() {
   useFocusEffect(useCallback(() => {
     focused.current = true;
     refresh();
-    return () => { focused.current = false; };
+    return () => { focused.current = false; stopGalpiHomeRefresh(); };
   }, [refresh]));
   useEffect(() => {
     const foreground = NativeAppState.addEventListener('change', status => { if (status === 'active' && focused.current) refresh(); });

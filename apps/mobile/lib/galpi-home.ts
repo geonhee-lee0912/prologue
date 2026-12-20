@@ -47,19 +47,41 @@ export async function restoreStoredGalpiRead(deps: RestoreDeps = liveHome): Prom
   return account;
 }
 
+/** 가장 최근 홈 가져오기의 번호 — 홈을 떠나거나 더 새 가져오기·대화방 열기가 오면 바뀌어, 늦게 온 결과를 버린다 */
+let latestHomeRefresh = 0;
+
+/** 홈을 떠날 때 부른다 — 이미 시작한 홈 가져오기의 결과를 적용하지 않는다(대화방의 더 새 대화를 덮지 않게) */
+export function stopGalpiHomeRefresh(): void {
+  latestHomeRefresh += 1;
+}
+
 /**
  * 'mock' = 로그인 안 함(앱 안의 예시로 돈다), 'server' = 로그인(가져오기가 실패해도 'server').
- * 토큰이 끝났으면 한 번 새로 받아 다시 부른다. 기다리는 동안 계정이 바뀌면 결과를 버린다 — 다른 계정의 대화가 섞이지 않게
+ * 토큰이 끝났으면 한 번 새로 받아 다시 부른다. 기다리는 동안 계정이 바뀌거나 홈을 떠났으면 결과를 버린다
  */
 export async function refreshGalpiHome(deps: HomeDeps = liveHome): Promise<'mock' | 'server'> {
+  const ticket = ++latestHomeRefresh;
   const account = await restoreStoredGalpiRead(deps);
   if (!account) return 'mock';
   let result = await deps.open();
   if (result.kind === 'failed' && result.reason === 'login' && await deps.refreshToken().catch(() => null)) result = await deps.open();
-  if (result.kind !== 'ok' || await deps.currentAccount().catch(() => null) !== account) return 'server';
+  if (result.kind !== 'ok' || ticket !== latestHomeRefresh) return 'server';
+  if (await deps.currentAccount().catch(() => null) !== account || ticket !== latestHomeRefresh) return 'server';
   deps.show(result.messages);
   if (result.input) deps.setInput(result.input);
   return 'server';
+}
+
+type RoomDeps = RestoreDeps & Pick<HomeDeps, 'open'>;
+
+/**
+ * 대화방이 서버의 대화를 가져온다 — 먼저 기기에 남긴 읽은 위치를 되살리고(웹 새로고침처럼 홈을 거치지 않아도),
+ * 진행 중인 홈 가져오기는 버린다(대화방이 더 새 대화를 가진다)
+ */
+export async function openGalpiRoom(deps: RoomDeps = liveHome): Promise<GalpiServerResult> {
+  stopGalpiHomeRefresh();
+  await restoreStoredGalpiRead(deps);
+  return deps.open();
 }
 
 type ReadState = Pick<AppState, 'galpiMessages' | 'letters' | 'connections' | 'galpiLastReadAt' | 'galpiReadIds'>;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { galpiReadSaver, refreshGalpiHome, restoreStoredGalpiRead, startGalpiReadPersistence } from '../lib/galpi-home';
+import { galpiReadSaver, openGalpiRoom, refreshGalpiHome, restoreStoredGalpiRead, startGalpiReadPersistence, stopGalpiHomeRefresh } from '../lib/galpi-home';
 import { useAppStore } from '../state/app-store';
 import type { GalpiMessage } from './types';
 
@@ -152,5 +152,51 @@ describe('startGalpiReadPersistence — 시안 화면은 읽은 위치를 남기
     vi.mocked(useAppStore.subscribe).mockClear();
     startGalpiReadPersistence(false)();
     expect(useAppStore.subscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('refreshGalpiHome — 홈을 떠난 뒤 늦게 온 결과는 버린다', () => {
+  it('drops a result that arrives after the home lost focus', async () => {
+    const { deps, calls } = homeDeps({
+      open: async () => { stopGalpiHomeRefresh(); return { kind: 'ok' as const, messages: [greeting], input: 'free' as const }; },
+    });
+    await refreshGalpiHome(deps);
+    expect(calls).not.toContain('show');
+    expect(calls).not.toContain('input:free');
+  });
+  it('applies only the latest of two overlapping refreshes', async () => {
+    let release: () => void = () => {};
+    const slow = homeDeps({ open: () => new Promise(resolve => { release = () => resolve({ kind: 'ok', messages: [greeting], input: 'free' }); }) });
+    const fast = homeDeps();
+    const first = refreshGalpiHome(slow.deps);
+    await Promise.resolve();
+    await refreshGalpiHome(fast.deps);
+    release();
+    await first;
+    expect(fast.calls).toContain('show');
+    expect(slow.calls).not.toContain('show');
+  });
+});
+
+describe('openGalpiRoom — 대화방으로 바로 들어와도 읽던 위치부터', () => {
+  it('restores the stored read position before fetching the conversation', async () => {
+    const order: string[] = [];
+    await openGalpiRoom({
+      currentAccount: async () => 'u1',
+      loadReadThrough: async () => '10:00',
+      restoreRead: at => { order.push('restore:' + at); },
+      open: async () => { order.push('open'); return { kind: 'ok', messages: [greeting] }; },
+    });
+    expect(order).toEqual(['restore:10:00', 'open']);
+  });
+  it('drops a pending home refresh', async () => {
+    let release: () => void = () => {};
+    const home = homeDeps({ open: () => new Promise(resolve => { release = () => resolve({ kind: 'ok', messages: [greeting], input: 'free' }); }) });
+    const pending = refreshGalpiHome(home.deps);
+    await Promise.resolve();
+    await openGalpiRoom({ currentAccount: async () => 'u1', loadReadThrough: async () => null, restoreRead: () => {}, open: async () => ({ kind: 'ok', messages: [] }) });
+    release();
+    await pending;
+    expect(home.calls).not.toContain('show');
   });
 });
