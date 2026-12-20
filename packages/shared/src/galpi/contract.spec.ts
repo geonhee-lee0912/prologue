@@ -46,6 +46,11 @@ describe('버튼', () => {
     expect(quickReplyOptions({ type: 'speech_level' }).map((o) => o.key)).toEqual(['casual', 'keep']);
   });
 
+  it('만날 지역 확인은 확인 버튼 하나, 준비 끝은 버튼이 없다 (소개 준비 연결 설계)', () => {
+    expect(quickReplyOptions({ type: 'meeting_area' })).toEqual([{ key: 'confirm', label: '이 지역이 좋아요' }]);
+    expect(quickReplyOptions({ type: 'intro_ready' })).toEqual([]);
+  });
+
   it('실용 정보는 칸마다 선택지가 다르다', () => {
     expect(quickReplyOptions({ type: 'practical', fact: 'smoking' }).map((o) => o.key)).toEqual(['no', 'sometimes', 'yes']);
     expect(quickReplyOptions({ type: 'practical', fact: 'children_intent' })).toHaveLength(3);

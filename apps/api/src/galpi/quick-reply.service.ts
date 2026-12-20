@@ -6,9 +6,9 @@ import { writeGalpiFact } from '../profile/fact-rules';
 import { GalpiAccessService } from './access.service';
 import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
-import { advanceLastUserMessageAt, loadRenderContext, orderedAt, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
+import { advanceLastUserMessageAt, type GalpiLine, loadRenderContext, orderedAt, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
 
-type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact'>;
+type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact' | 'user'>;
 
 const DAY_MS = 86_400_000;
 
@@ -59,7 +59,7 @@ export class QuickReplyService {
       await advanceLastUserMessageAt(tx, userId, at);
       // 버튼 답에는 바로 답했다 — 기다리는 답이 없으면 다음 묶음에 넣지 않는다(있으면 그 묶음과 함께 간다)
       await tx.galpiState.updateMany({ where: { userId, replyDueAt: null }, data: { answeredThrough: at } });
-      const reply = await saveGalpiLine(tx, userId, { content: ack }, new Date(at.getTime() + 1));
+      const reply = await saveGalpiLine(tx, userId, typeof ack === 'string' ? { content: ack } : ack, new Date(at.getTime() + 1));
       return [echo, reply];
     });
 
@@ -106,7 +106,15 @@ export class QuickReplyService {
 }
 
 /** 답을 반영하고 갈피의 고정 대사를 고른다 */
-async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, key: string, now: Date): Promise<string> {
+async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, key: string, now: Date): Promise<string | GalpiLine> {
+  if (spec.type === 'meeting_area') {
+    // 지역은 앱이 소개 기준으로 먼저 저장한다 — 비어 있으면 거절하고(차지도 되돌아간다) 앱이 다시 저장하게 한다
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { meetingAreas: true } });
+    if (!user?.meetingAreas.length) {
+      throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '만날 지역을 먼저 골라 주세요.', HttpStatus.BAD_REQUEST);
+    }
+    return { content: GALPI_COPY.introReadyGathering, quickReply: { type: 'intro_ready' } };
+  }
   if (spec.type === 'speech_level') {
     if (key === 'casual') await tx.galpiState.update({ where: { userId }, data: { speechLevel: 'casual' } });
     return key === 'casual' ? GALPI_COPY.speechAck.casual : GALPI_COPY.speechAck.keep;

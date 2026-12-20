@@ -8,6 +8,7 @@
 import type { AppState, GalpiMessage } from './types';
 import { letterCardView } from './letters';
 import { unreadGalpiMessages, visibleGalpiMessages } from './galpi-read';
+import { openServerAreaCard } from './galpi-quick-reply';
 
 export interface GalpiRow {
   preview: string;
@@ -120,9 +121,9 @@ export function buildChatList(state: AppState): ChatList {
       }
     }
   }
-  const check = state.galpiMessages.find(m => m.kind === 'meetingAreaCheck' && !m.confirmed);
+  const check = state.galpiMessages.find(m => m.kind === 'meetingAreaCheck' && !m.confirmed) ?? openServerAreaCard(state.galpiMessages);
   if (check && !galpi.event) {
-    galpi.preview = galpiPreview(check);
+    galpi.preview = check.kind === 'meetingAreaCheck' ? galpiPreview(check) : '소개 전에 확인할 내용이 있어요';
     galpi.event = 'choice';
     galpi.focusMessageId = check.id;
   }

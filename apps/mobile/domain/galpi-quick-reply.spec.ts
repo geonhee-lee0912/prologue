@@ -1,6 +1,6 @@
 import { GALPI_COPY } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
-import { answerQuickReplyLocally, markQuickReply, openQuickReply, shownQuickReply, skipOffered } from './galpi-quick-reply';
+import { answerQuickReplyLocally, markQuickReply, openQuickReply, openServerAreaCard, shownQuickReply, skipOffered } from './galpi-quick-reply';
 import type { GalpiMessage } from './types';
 
 const at = '2026-12-19T10:00:00.000Z';
@@ -90,5 +90,22 @@ describe('서버에 이어진 때 버튼 닫고 열기', () => {
     const plain = [ask()];
     expect(markQuickReply(plain, 'q1', 'c1')).toBe(plain);
     expect(markQuickReply(plain, 'none', 'c1')).toBe(plain);
+  });
+});
+
+describe('만날 지역 확인 카드 (소개 준비 연결 설계)', () => {
+  const area = (answeredKey: string | null): GalpiMessage => ({ id: 'a1', kind: 'text', from: 'galpi', text: '지역을 골라 주세요', at: '2026-12-20T00:00:00.000Z',
+    quickReply: { type: 'meeting_area', options: [{ key: 'confirm', label: '이 지역이 좋아요' }], answeredKey } });
+  const mine: GalpiMessage = { id: 'm1', kind: 'text', from: 'me', text: '다른 얘기', at: '2026-12-20T00:01:00.000Z' };
+
+  it('지역 확인과 준비 끝은 일반 버튼으로 그리지 않는다', () => {
+    expect(shownQuickReply([area(null)], 0)).toBeUndefined();
+    const ready: GalpiMessage = { id: 'r1', kind: 'text', from: 'galpi', text: '준비 끝', at: '2026-12-20T00:02:00.000Z', quickReply: { type: 'intro_ready', options: [], answeredKey: null } };
+    expect(shownQuickReply([ready], 0)).toBeUndefined();
+  });
+
+  it('답하지 않은 지역 카드는 내가 다른 말을 해도 열려 있다', () => {
+    expect(openServerAreaCard([area(null), mine])?.id).toBe('a1');
+    expect(openServerAreaCard([area('confirm'), mine])).toBeUndefined();
   });
 });

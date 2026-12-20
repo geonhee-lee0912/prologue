@@ -71,6 +71,11 @@ describe('메시지 DTO', () => {
     expect(readQuickReply({ type: 'speech_level' })).toEqual({ type: 'speech_level' });
   });
 
+  it('만날 지역 확인과 준비 끝 버튼을 읽는다 (소개 준비 연결 설계)', () => {
+    expect(readQuickReply({ type: 'meeting_area' })).toEqual({ type: 'meeting_area' });
+    expect(readQuickReply({ type: 'intro_ready' })).toEqual({ type: 'intro_ready' });
+  });
+
   it('선택지와 구독 이야기 버튼을 읽는다', () => {
     const options = [{ key: 'c1', label: '산책' }, { key: 'c2', label: '영화' }];
     expect(readQuickReply({ type: 'choice', options })).toEqual({ type: 'choice', options });

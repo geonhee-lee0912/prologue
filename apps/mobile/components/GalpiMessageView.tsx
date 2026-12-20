@@ -10,7 +10,7 @@ import { useTheme } from '../theme/use-theme';
 import type { ChatColors } from '../theme/chat-colors';
 import { Text } from './AppText';
 import { GalpiAvatar } from './GalpiAvatar';
-import { MeetingAreaCheck } from './MeetingAreaCheck';
+import { MeetingAreaCheck, ServerMeetingAreaCheck } from './MeetingAreaCheck';
 import { MeetingFollowupCard } from './MeetingFollowupCard';
 import { FirstIntroReadyCard } from './FirstIntroReadyCard';
 import { SubscriptionOfferCard } from './SubscriptionOfferCard';
@@ -76,6 +76,12 @@ export function GalpiMessageView({
           <Text style={[TYPE.body, { color: mine ? colors.outgoingText : colors.incomingText }]}>{text}</Text>
         </View>, i === paragraphs.length - 1, i
       ));
+      // 서버의 갈피가 만날 지역을 물으면 말풍선 아래에 지역 확인 카드를 단다 (소개 준비 연결 설계)
+      if (!mine && message.quickReply?.type === 'meeting_area') {
+        content = <>{content}<View style={[styles.bubbleRow, styles.cardRow, chatSurfaces.messageContinuation]}>
+          <ServerMeetingAreaCheck message={message} style={[chatSurfaces.bubble, { width: maxBubbleWidth, flexShrink: 0, backgroundColor: colors.incoming }]} />
+        </View></>;
+      }
       break;
     }
     case 'emoticon':

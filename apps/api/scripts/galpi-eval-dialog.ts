@@ -1,13 +1,16 @@
 /**
  * 갈피와 여러 턴 주고받기를 진짜 LLM 으로 돌린다 — 서버 흐름 그대로(받기 → 텀 → 수 고르기 → 답), DB 만 메모리 대역.
  * 실행(apps/api 에서): corepack pnpm --filter shared build && corepack pnpm exec tsx --env-file=.env scripts/galpi-eval-dialog.ts [기록 파일] [--pipeline]
- * --pipeline: 대화 뒤에 서고 수집 → 첫 리포트 편지 → 다음 날 먼저 말 걸기까지 진짜 LLM 으로 돌린다
+ * --pipeline: 대화 뒤에 서고 수집 → 알게 됨(못 닿으면 이유) → 만날 지역 확인 → 다음 날 먼저 말 걸기까지 진짜 LLM 으로 돌린다
+ * 대화 중 갈피가 실용 정보 버튼을 붙이면 첫 답을 누른다(알게 됨에는 흡연·결혼 의향 사실이 필요하다)
  * 가상 사용자 셋의 대사는 미리 적어 둔 것이라 실제 사용자 정보가 나가지 않는다. EVAL_COST_CAP_USD(기본 1)를 넘으면 멈춘다.
  * 사람이 기록을 읽어 판단한다 — 아래 자동 점검은 눈에 띄는 것만 센다(대체 답, 번호 따라 쓰기, 금지 표현, 질문 수, 선택지·일정)
  */
 import { writeFileSync } from 'node:fs';
 import {
   findForbidden,
+  POLICY,
+  quickReplyOptions,
   GALPI_COPY,
   GALPI_SKIP_TEXT,
   type LlmCompletionRequest,
@@ -24,8 +27,10 @@ import { GalpiNotifier } from '../src/galpi/notifier';
 import { KnownService } from '../src/galpi/known.service';
 import { PendingReplyService } from '../src/galpi/pending-reply.service';
 import { ProactiveService } from '../src/galpi/proactive/proactive.service';
-import { ReportService } from '../src/galpi/report/report.service';
 import { MOVE_INSTRUCTIONS } from '../src/galpi/prompt/move-instruction';
+import { pageGaps } from '../src/galpi/known';
+import { QuickReplyService } from '../src/galpi/quick-reply.service';
+import { readQuickReply } from '../src/galpi/messages';
 import { FakePrisma } from '../src/galpi/testing/fake-prisma';
 import { IngestService } from '../src/galpi/wiki/ingest.service';
 import { WikiService } from '../src/galpi/wiki/wiki.service';
@@ -171,6 +176,7 @@ async function main(): Promise<void> {
     const ingest = { runForUser: async () => undefined } as unknown as IngestService;
     const conversation = new ConversationService(prisma, access, ingest, facts, {});
     const pending = new PendingReplyService(prisma, llm, access, new WikiService(prisma), new GalpiNotifier(prisma, new SilentPush()), facts, {});
+    const quick = new QuickReplyService(prisma, access, new KnownService(prisma, new WikiService(prisma)), conversation);
 
     log.push(`\n════ ${persona.name} (${persona.id})`);
     let t = new Date(START);
@@ -242,6 +248,14 @@ async function main(): Promise<void> {
         else notes.push('선택지 수인데 버튼 없음');
       }
       if (notes.length) log.push(`   ⚠ ${notes.join(' · ')}`);
+      // 실용 정보 버튼은 사람처럼 첫 답을 누른다 — 서버가 사실로 저장하고 짧게 받는다(모델 호출 없음)
+      const practical = said.find((m) => m.quickReply?.type === 'practical' && !m.answeredKey);
+      if (practical) {
+        t = new Date(t.getTime() + MINUTE);
+        const answered = await quick.answer(persona.id, practical.id, firstOptionKey(practical.quickReply), t);
+        log.push(`나(버튼): ${answered.messages[0]?.text ?? '?'}`);
+        for (const m of answered.messages.slice(1)) log.push(`갈피: ${m.text}`);
+      }
     }
 
     const schedules = db.galpiSchedules.map((s) => {
@@ -261,6 +275,7 @@ async function main(): Promise<void> {
     `답 ${counts.replies}번 · 대체 답 ${counts.fallback} · 번호 따라 씀 ${counts.numberEcho} · 금지 표현 ${counts.forbidden}`,
     `질문 2개 이상 ${counts.manyQuestions} · 반응·맺기인데 질문 ${counts.questionOnQuiet} · 선택지 수 ${counts.choiceMoves}번 중 버튼 ${counts.choiceAttached}번`,
     `출력 한도를 다 쓴 호출: ${llm.capHits.length ? llm.capHits.join(', ') : '없음'}`,
+    ...(pipeline ? [`알게 됨: ${knownSummary.join(' · ')}`] : []),
     meter.summary(),
   ].join('\n');
   writeFileSync(out, `${log.join('\n')}\n\n${summary}\n`, 'utf8');
@@ -270,7 +285,16 @@ async function main(): Promise<void> {
 
 const HOUR = 60 * MINUTE;
 
-/** 서고 수집(대화가 멈춘 뒤) → 첫 리포트 편지 → 다음 날 저녁 8시 먼저 말 걸기. 모두 진짜 LLM */
+/** 저장된 버튼 칸(type·fact)에서 첫 답의 키 — DB 의 칸에는 선택지가 없다 */
+function firstOptionKey(stored: unknown): string {
+  const spec = readQuickReply(stored);
+  return spec ? quickReplyOptions(spec)[0]?.key ?? 'yes' : 'yes';
+}
+
+/** 가상 사용자마다 알게 됨에 닿았는지 — 요약 줄에 쓴다 */
+const knownSummary: string[] = [];
+
+/** 서고 수집(대화가 멈춘 뒤) → 알게 됨·지역 확인 → 다음 날 저녁 8시 먼저 말 걸기. 모델은 수집·먼저 말 걸기에서만 */
 async function runPipeline(
   db: FakePrisma,
   prisma: PrismaService,
@@ -281,8 +305,7 @@ async function runPipeline(
   log: string[],
 ): Promise<void> {
   const wiki = new WikiService(prisma);
-  const report = new ReportService(prisma, llm);
-  const known = new KnownService(prisma, wiki, report);
+  const known = new KnownService(prisma, wiki);
   const ingest = new IngestService(prisma, llm, known, access);
   const at = new Date(end.getTime() + 30 * MINUTE);
 
@@ -299,15 +322,24 @@ async function runPipeline(
   }
   for (const claim of db.wikiClaims) log.push(`   [${claim.page}] ${claim.text}`);
   for (const fact of db.profileFacts) log.push(`   (사실) ${fact.key} = ${JSON.stringify(fact.value)}`);
-  log.push(`   알게 됨: ${db.galpiStates[0].knownAt ? '예' : '아니오'}`);
-
-  log.push('\n── 첫 리포트 편지' + (db.selfReports.length ? '' : ' (알게 됨 전이라 직접 써 봄)'));
-  try {
-    const letter = db.selfReports[0]?.body ?? (await report.writeFirstLetter(userId));
-    log.push(String(letter).split('\n').map((line) => `   ${line}`).join('\n'));
-  } catch (error) {
-    log.push(`   편지 실패: ${error instanceof Error ? error.message : String(error)}`);
+  const state = db.galpiStates[0];
+  log.push('\n── 알게 됨');
+  if (state.knownAt) {
+    log.push(`   예 — 내 말 ${state.userTurns}턴째에`);
+    const area = db.galpiMessages.find((m) => m.quickReply?.type === 'meeting_area');
+    log.push(area ? `   갈피: ${area.content}  ⟨지역 확인 카드⟩` : '   ⚠ 지역 확인 카드가 없다');
+  } else {
+    const counts: Record<string, number> = {};
+    for (const claim of db.wikiClaims) counts[claim.page] = (counts[claim.page] ?? 0) + 1;
+    const why: string[] = [];
+    if (state.userTurns < POLICY.interview.minTurns) why.push(`내 말 ${state.userTurns}턴(최소 ${POLICY.interview.minTurns})`);
+    const gaps = pageGaps(counts);
+    if (gaps.length) why.push(`빈 장 ${gaps.join(', ')}`);
+    const missing = POLICY.galpi.known.requiredPracticalFacts.filter((fact) => !db.profileFacts.some((f) => f.key === fact));
+    if (missing.length) why.push(`없는 실용 정보 ${missing.join(', ')}`);
+    log.push(`   아니오 — ${why.join(' · ') || '이유를 못 찾음'}`);
   }
+  knownSummary.push(`${userId}: ${state.knownAt ? `알게 됨(${state.userTurns}턴)` : '못 닿음'}`);
 
   log.push('\n── 다음 날 저녁 8시 먼저 말 걸기');
   const proactive = new ProactiveService(prisma, llm, new GalpiNotifier(prisma, new SilentPush()), access, wiki);

@@ -99,6 +99,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const markGalpiRead = useAppStore((s) => s.markGalpiRead);
   const storedInput = useAppStore(s => s.galpiInput);
   const setGalpiInput = useAppStore(s => s.setGalpiInput);
+  const setIntroReady = useAppStore(s => s.setIntroReady);
   const answerQuickReply = useAppStore(s => s.answerGalpiQuickReply);
   const markQuickReply = useAppStore(s => s.markGalpiQuickReply);
   const draft = useAppStore(s => s.galpiDraft);
@@ -188,10 +189,11 @@ function GalpiChat({ colors, noticeColors, ruling }: {
         showServerGalpi(result.messages);
         setWriting(!!result.writing);
         if (result.input) setGalpiInput(result.input);
+        if (result.introReady) setIntroReady(true);
       } else setEntryFailure(result.reason);
     });
     return () => { live = false; };
-  }, [source, opening, showServerGalpi, setGalpiInput]);
+  }, [source, opening, showServerGalpi, setGalpiInput, setIntroReady]);
   // 쓰는 중인 동안 마지막으로 받은 말 뒤를 가져온다. 대화방을 떠나면 멈춘다. 가져오기가 실패하면 다음 차례에 다시 본다
   useEffect(() => {
     if (source !== 'server' || !writing) return;
@@ -203,12 +205,13 @@ function GalpiChat({ colors, noticeColors, ruling }: {
         if (!live || result.kind !== 'ok') return;
         addServerGalpi(result.messages);
         if (result.input) setGalpiInput(result.input);
+        if (result.introReady) setIntroReady(true);
         if (result.messages.length) requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
         if (result.writing === false) setWriting(false);
       });
     }, GALPI_POLL_MS);
     return () => { live = false; clearInterval(timer); };
-  }, [source, writing, addServerGalpi, setGalpiInput]);
+  }, [source, writing, addServerGalpi, setGalpiInput, setIntroReady]);
 
   // 어느 입구로 들어와도 같은 대화 — 갈피가 먼저 건넬 말이 있으면 그 말에 바로 답하는 상태로 열린다 (앱 IA 3.5)
   useEffect(() => {
@@ -239,6 +242,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     settleGalpiReply(id, result);
     if (result.kind === 'ok' && result.writing) setWriting(true);
     if (result.kind === 'ok' && result.input) setGalpiInput(result.input);
+    if (result.kind === 'ok' && result.introReady) setIntroReady(true);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
   };
   const inputLabel = galpiInput === 'reply_only' ? '갈피에게 답하기' : '갈피에게 말하기';
@@ -261,6 +265,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     addServerGalpi(result.messages);
     if (result.writing) setWriting(true);
     if (result.input) setGalpiInput(result.input);
+    if (result.introReady) setIntroReady(true);
     scrollToEnd();
   };
   const skip = () => {

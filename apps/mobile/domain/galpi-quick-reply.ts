@@ -18,7 +18,14 @@ export function openQuickReply(message: GalpiMessage): GalpiQuickReplyDto | unde
  */
 export function shownQuickReply(messages: GalpiMessage[], index: number): GalpiQuickReplyDto | undefined {
   const reply = openQuickReply(messages[index]);
-  return reply && !messages.slice(index + 1).some(m => m.from === 'me') ? reply : undefined;
+  // 지역 확인은 카드로 따로 그리고(MeetingAreaCheck), 준비 끝은 버튼이 없다
+  if (!reply || reply.type === 'meeting_area' || reply.type === 'intro_ready') return undefined;
+  return !messages.slice(index + 1).some(m => m.from === 'me') ? reply : undefined;
+}
+
+/** 답하지 않은 서버의 지역 확인 카드 — 다른 말을 해도 닫지 않는다. 소개 준비가 이 카드에 걸려 있다 (소개 준비 연결 설계) */
+export function openServerAreaCard(messages: readonly GalpiMessage[]): GalpiMessage | undefined {
+  return messages.find(m => m.from === 'galpi' && openQuickReply(m)?.type === 'meeting_area');
 }
 
 /** 정해진 버튼의 갈피 답 — 서버와 같은 문구 */

@@ -20,6 +20,8 @@ export interface FakeUserInput {
   status?: 'pending' | 'active' | 'suspended' | 'withdrawn';
   identityVerified?: boolean;
   displayName?: string | null;
+  /** 소개 기준의 만날 지역 (User.meetingAreas) */
+  meetingAreas?: string[];
   consents?: { consentType: string; agreed: boolean; agreedAt?: Date }[];
 }
 
@@ -67,7 +69,13 @@ function checkFilter(field: string, cond: unknown): void {
   for (const [op, operand] of Object.entries(cond as Row)) {
     // Prisma 처럼 undefined 인 연산자는 없는 것으로 본다
     if (operand === undefined) continue;
-    if (op === 'in') {
+    if (op === 'path') {
+      // Json 칸 — { path: [키…], equals: 값 } 만 흉내 낸다
+      if (!Array.isArray(operand) || !operand.every((k) => typeof k === 'string')) unsupported(`"path" operand on "${field}" (an array of keys is required)`);
+      if (!Object.hasOwn(cond as Row, 'equals')) unsupported(`"path" without "equals" on "${field}"`);
+    } else if (op === 'equals') {
+      if (!Object.hasOwn(cond as Row, 'path')) unsupported(`"equals" without "path" on "${field}"`);
+    } else if (op === 'in') {
       if (!Array.isArray(operand)) unsupported(`"in" operand on "${field}" (an array is required)`);
     } else if (op === 'not') {
       if (typeof operand === 'object' && operand !== null && !(operand instanceof Date)) unsupported(`nested "not" filter on "${field}"`);
@@ -93,6 +101,11 @@ function checkWhere(where: Where = {}): void {
 function fieldMatches(value: unknown, cond: unknown): boolean {
   if (cond === null || cond instanceof Date || typeof cond !== 'object') return same(value, cond);
   const c = cond as Row;
+  if (c.path !== undefined) {
+    let at: unknown = value;
+    for (const key of c.path as string[]) at = isPlainObject(at) ? at[key] : undefined;
+    return at !== undefined && same(at, c.equals);
+  }
   if (c.in !== undefined && !(c.in as unknown[]).some((x) => same(value, x))) return false;
   if (c.not !== undefined && same(value, c.not)) return false;
   const v = time(value);
@@ -215,6 +228,7 @@ export class FakePrisma {
       status: input.status ?? 'active',
       identityVerified: input.identityVerified ?? true,
       displayName: input.displayName ?? null,
+      meetingAreas: input.meetingAreas ?? [],
       consents: consents.map((c, i) => ({ agreedAt: new Date(Date.UTC(2026, 9, 1, 0, 0, i)), ...c })),
     });
   }
@@ -229,6 +243,7 @@ export class FakePrisma {
         status: u.status,
         auth: { identityVerified: u.identityVerified },
         profile: { displayName: u.displayName },
+        meetingAreas: u.meetingAreas,
         consents: sortRows(u.consents, { agreedAt: 'desc' }),
       }) as Row;
     },

@@ -14,6 +14,15 @@ describe('matches', () => {
   });
 });
 
+describe('matches — Json 칸의 path·equals', () => {
+  it('버튼 칸의 type 을 본다 (소개 준비 연결 설계)', () => {
+    const row = { quickReply: { type: 'meeting_area' }, empty: null };
+    expect(matches(row, { quickReply: { path: ['type'], equals: 'meeting_area' } })).toBe(true);
+    expect(matches(row, { quickReply: { path: ['type'], equals: 'intro_ready' } })).toBe(false);
+    expect(matches(row, { empty: { path: ['type'], equals: 'meeting_area' } })).toBe(false);
+  });
+});
+
 describe('FakePrisma', () => {
   it('GalpiState 는 사용자마다 하나 — 두 번 만들면 실패한다', async () => {
     const db = new FakePrisma();

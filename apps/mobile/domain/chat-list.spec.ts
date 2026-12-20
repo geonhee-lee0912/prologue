@@ -137,3 +137,18 @@ describe('firstGreetingText — 첫 홈에 펼쳐 보일 갈피의 첫인사', (
     expect(firstGreetingText(home([]))).toBeNull();
   });
 });
+
+describe('서버의 만날 지역 확인 카드 (소개 준비 연결 설계)', () => {
+  const area = (answeredKey: string | null) => ({ id: 'a1', kind: 'text' as const, from: 'galpi' as const, text: '지역을 골라 주세요', at: at(0),
+    quickReply: { type: 'meeting_area' as const, options: [{ key: 'confirm', label: '이 지역이 좋아요' }], answeredKey } });
+
+  it('답하지 않은 서버 지역 카드가 있으면 홈 갈피 줄이 확인을 묻는다', () => {
+    const list = buildChatList({ ...emptyState(), galpiMessages: [area(null), { id: 'm1', kind: 'text', from: 'me', text: '다른 얘기', at: at(1) }] });
+    expect(list.galpi).toMatchObject({ preview: '소개 전에 확인할 내용이 있어요', event: 'choice', focusMessageId: 'a1' });
+  });
+
+  it('답했으면 묻지 않는다', () => {
+    const list = buildChatList({ ...emptyState(), galpiMessages: [area('confirm')] });
+    expect(list.galpi.event).toBeUndefined();
+  });
+});
