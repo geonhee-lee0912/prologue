@@ -4,15 +4,17 @@
  * 태엽은 보상만 — 게이지·숫자·벌 없음(하드룰 6). 방 꾸미기는 MVP 다음.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/AppText';
 import { RoomScene } from '../../components/RoomScene';
 import { GalpiText, IconButton, type IconName } from '../../components/ui';
 import { selectHome } from '../../domain/home';
+import { shelfBooks } from '../../domain/story-shelf';
 import { isNight } from '../../domain/time';
+import { loadGalpiMemories } from '../../lib/galpi-memories';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -44,6 +46,8 @@ export default function GalpiRoomScreen() {
   const line = reaction ?? selectHome(state, now).primary.galpiLine;
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/friends'));
+  const params = useLocalSearchParams<{ preview?: string }>();
+  useEffect(() => { if (!(__DEV__ && params.preview)) void loadGalpiMemories(); }, [params.preview]);
   const wind = () => {
     setReaction(WIND_REACTIONS[state.windCount % WIND_REACTIONS.length]);
     state.windUp();
@@ -54,9 +58,10 @@ export default function GalpiRoomScreen() {
       <RoomScene
         night={isNight(now)}
         keepsakes={state.keepsakes}
-        books={Math.min(15, state.chapters.length * 3)}
-        // 모달 위에서 navigate 하면 (tabs)가 한 겹 더 쌓인다. dismissTo 로 기존 탭 화면으로 돌아간다
-        onShelfPress={() => router.dismissTo('/story')}
+        // 로그인했으면 서버의 서고 — 문장이 두 개 이상인 장마다 한 권 (설계 2026-12-20 내 서고 화면)
+        books={state.galpiMemories ? Math.min(15, shelfBooks(state.galpiMemories)) : Math.min(15, state.chapters.length * 3)}
+        // 서고는 방 위에 연다 — 뒤로 가면 방으로 돌아온다 (설계 2026-12-20 내 서고 화면: 들어온 곳으로. 내 프로필의 "내 이야기"와 같은 방식)
+        onShelfPress={() => router.push('/story')}
       />
       <SafeAreaView edges={['top']} style={styles.closeWrap}>
         {/* 밤에도 읽히도록 방 색과 무관한 흰 칩 위에 둔다 (앱 IA 3.6: 틀은 그대로, 방 안만 바뀐다) */}

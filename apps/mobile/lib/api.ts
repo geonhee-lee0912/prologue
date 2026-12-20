@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiStatusDto, GalpiTurnResultDto, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
@@ -184,6 +184,19 @@ export const api = {
   /** 입력 상태와 갈피가 답을 쓰는 중인지 */
   galpiStatus(accessToken: string) {
     return request<GalpiStatusDto>('/galpi/status', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  /** 갈피가 기억하는 것 — 보이는 장의 문장만 */
+  galpiMemories(accessToken: string) {
+    return request<GalpiMemoryDto[]>('/galpi/memories', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  /** 기억 빼기 — 그 문장과 근거가 된 내 대화 말을 지운다. 204 빈 본문 */
+  galpiForget(accessToken: string, id: string) {
+    return request<null>(`/galpi/memories/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
       headers: { Authorization: `Bearer ${accessToken}` },
     });
   },

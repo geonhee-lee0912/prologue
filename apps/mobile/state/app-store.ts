@@ -27,7 +27,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type ConditionKind, type GalpiInputState, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -136,6 +136,10 @@ export interface AppStore extends AppState, ShopSlice {
    */
   galpiInput: GalpiInputState | null;
   setGalpiInput: (input: GalpiInputState | null) => void;
+  /** 갈피가 기억하는 것 — 서버에서 불러온 내 서고의 문장. null 은 아직 불러오지 않음(로그인 전·미리보기 밖) */
+  galpiMemories: GalpiMemoryDto[] | null;
+  setGalpiMemories: (memories: GalpiMemoryDto[] | null) => void;
+  removeGalpiMemory: (id: string) => void;
   /** 갈피가 건넨 버튼에 답하기 — 앱 안의 예시. 서버에 이어져 있으면 서버의 답으로 바꾼다 */
   answerGalpiQuickReply: (messageId: string, key: string) => void;
   /** 서버에 이어진 때 버튼 닫기(key)·다시 열기(null) — 고른 말은 서버가 돌려준다 */
@@ -232,6 +236,9 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   failedGalpiReplies: [],
   galpiInput: null,
   setGalpiInput: input => set({ galpiInput: input }),
+  galpiMemories: null,
+  setGalpiMemories: memories => set({ galpiMemories: memories }),
+  removeGalpiMemory: id => set(s => ({ galpiMemories: s.galpiMemories?.filter(memory => memory.id !== id) ?? null })),
   answerGalpiQuickReply: (messageId, key) => set(s => {
     const galpiMessages = answerQuickReplyLocally(s.galpiMessages, messageId, key, ctx());
     return galpiMessages === s.galpiMessages ? s : { galpiMessages };

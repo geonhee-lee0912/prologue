@@ -55,6 +55,9 @@ export default function RootLayout() {
     if (params && (window.name === 'prologue-device-frame' || firstLetterChat || ['home-after-greeting', 'meeting-area-check', 'first-intro-ready'].includes(params.get('preview') ?? ''))) {
       const preview = params.get('preview');
       const store = useAppStore.getState();
+      const { storyPreview } = require('../mock/story-preview') as typeof import('../mock/story-preview');
+      const storyMemories = storyPreview(preview);
+      if (storyMemories) store.setGalpiMemories(storyMemories);
       if (preview === 'profile-photos') {
         const { photoDisclosurePreviewProfile } = require('../mock/saved-profile-preview') as typeof import('../mock/saved-profile-preview');
         store.saveSignupProfile(photoDisclosurePreviewProfile());
