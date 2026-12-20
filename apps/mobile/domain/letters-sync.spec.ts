@@ -1,0 +1,100 @@
+import type { LetterDto, LettersDto } from '@prologue/shared';
+import { describe, expect, it, vi } from 'vitest';
+import { answerLetterOn, changeOwnStoryOn, refreshServerLetters, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
+
+vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
+vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }));
+
+const dto: LetterDto = {
+  id: 'L1', status: 'open', sentAt: '2026-12-21T05:00:00.000Z', expiresAt: '2026-12-24T05:00:00.000Z', why: '이유', offPreference: null,
+  mySharing: true, partnerSharing: false, myAnswer: null, myStories: [], partner: null,
+};
+const list: LettersDto = { letters: [dto], paused: true };
+
+function deps(serverLetters: boolean, overrides: Partial<LetterSyncDeps> = {}) {
+  const calls: string[] = [];
+  const state = {
+    serverLetters,
+    allowProfileSharing: (id: string) => calls.push('mock:share:' + id),
+    withdrawProfileSharing: (id: string) => calls.push('mock:withdraw:' + id),
+    answerLetter: (id: string, answer: string, options?: { reason?: string; ticketId?: string }) =>
+      calls.push(`mock:answer:${id}:${answer}:${options?.reason ?? ''}:${options?.ticketId ?? ''}`),
+    changeOwnLetterStory: (id: string, storyId: string | null) => calls.push(`mock:story:${id}:${storyId}`),
+    setSetting: (key: string, value: boolean) => calls.push(`mock:setting:${key}:${value}`),
+    showServerLetters: (value: LettersDto) => calls.push('show:all:' + value.letters.length),
+    showServerLetter: (value: LetterDto) => calls.push('show:one:' + value.id),
+    showServerPause: (paused: boolean) => calls.push('show:pause:' + paused),
+  };
+  const d: LetterSyncDeps = {
+    state: () => state,
+    usesServer: async () => serverLetters,
+    list: async () => { calls.push('server:list'); return { kind: 'ok', value: list }; },
+    share: async (id) => { calls.push('server:share:' + id); return { kind: 'ok', value: dto }; },
+    story: async (id, storyId, change) => { calls.push(`server:story:${id}:${storyId}:${change.kind}`); return { kind: 'ok', value: dto }; },
+    answer: async (id, input) => { calls.push(`server:answer:${id}:${input.answer}:${'reason' in input ? input.reason ?? '' : ''}`); return { kind: 'ok', value: dto }; },
+    pause: async (paused) => { calls.push('server:pause:' + paused); return { kind: 'ok', value: { paused } }; },
+    newStoryId: () => 'n1',
+    ...overrides,
+  };
+  return { d, calls };
+}
+
+describe('예시 계정 — 지금 동작 그대로', () => {
+  it('편지 동작은 앱 안에서 처리하고 서버를 부르지 않는다', async () => {
+    const { d, calls } = deps(false);
+    await shareLetterOn('L1', d);
+    await withdrawLetterOn('L1', d);
+    await answerLetterOn('L1', 'accept', { ticketId: 't1' }, d);
+    await changeOwnStoryOn('L1', null, { kind: 'approve', text: '글' }, d);
+    await setLetterPauseOn(true, d);
+    await refreshServerLetters(d);
+    expect(calls).toEqual(['mock:share:L1', 'mock:withdraw:L1', 'mock:answer:L1:accept::t1', 'mock:story:L1:null', 'mock:setting:pauseLetters:true']);
+  });
+});
+
+describe('서버 계정', () => {
+  it('편지 목록을 받아 놓는다', async () => {
+    const { d, calls } = deps(true);
+    await refreshServerLetters(d);
+    expect(calls).toEqual(['server:list', 'show:all:1']);
+  });
+
+  it('공개 허락·수락·넘기기는 서버를 부르고 돌아온 편지로 바꾼다 — 연결권을 고르지 않는다', async () => {
+    const { d, calls } = deps(true);
+    expect(await shareLetterOn('L1', d)).toBe('ok');
+    expect(await answerLetterOn('L1', 'accept', { ticketId: 't1' }, d)).toBe('ok');
+    expect(await answerLetterOn('L1', 'pass', { reason: '거리가 멀어요' }, d)).toBe('ok');
+    expect(calls).toEqual(['server:share:L1', 'show:one:L1', 'server:answer:L1:accept:', 'show:one:L1', 'server:answer:L1:pass:거리가 멀어요', 'show:one:L1']);
+  });
+
+  it('공개 허락을 거두면 이유 없이 넘긴다', async () => {
+    const { d, calls } = deps(true);
+    await withdrawLetterOn('L1', d);
+    expect(calls).toEqual(['server:answer:L1:pass:', 'show:one:L1']);
+  });
+
+  it('새 이야기는 새 번호로 서버에 보낸다', async () => {
+    const { d, calls } = deps(true);
+    await changeOwnStoryOn('L1', null, { kind: 'approve', text: '글' }, d);
+    await changeOwnStoryOn('L1', 's1', { kind: 'omit' }, d);
+    expect(calls).toEqual(['server:story:L1:n1:approve', 'show:one:L1', 'server:story:L1:s1:omit', 'show:one:L1']);
+  });
+
+  it('소개 쉬기는 서버에 저장한 뒤 화면에 둔다', async () => {
+    const { d, calls } = deps(true);
+    await setLetterPauseOn(true, d);
+    expect(calls).toEqual(['server:pause:true', 'show:pause:true']);
+  });
+
+  it('실패하면 이유를 돌려주고 서버의 지금 편지를 다시 받는다', async () => {
+    const { d, calls } = deps(true, { answer: async () => ({ kind: 'failed', reason: 'failed' }) });
+    expect(await answerLetterOn('L1', 'accept', {}, d)).toBe('failed');
+    expect(calls).toEqual(['server:list', 'show:all:1']);
+  });
+
+  it('로그인이 풀렸으면 다시 받지 않는다', async () => {
+    const { d, calls } = deps(true, { share: async () => ({ kind: 'failed', reason: 'login' }) });
+    expect(await shareLetterOn('L1', d)).toBe('login');
+    expect(calls).toEqual([]);
+  });
+});

@@ -1,0 +1,48 @@
+/**
+ * 편지 서버 연결 (소개 엔진과 편지 설계 6장) — 목록, 공개 허락, 내 이야기, 수락·넘기기, 소개 쉬기.
+ * 로그인 토큰이 없으면 서버를 부르지 않는다(미리보기·로그인 전은 앱 안의 예시 편지로 돈다).
+ * 이 파일의 함수는 throw 하지 않는다 — 실패는 이유로 돌려준다
+ */
+import type { LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
+import type { GalpiFailure } from '../domain/galpi-sync';
+import { api } from './api';
+import { authStorage } from './auth-storage';
+import { galpiFailure } from './galpi-server';
+
+export type LetterServerResult<T> = { kind: 'ok'; value: T } | { kind: 'failed'; reason: GalpiFailure };
+
+type Deps = {
+  getAccessToken: () => Promise<string | null>;
+  list: (token: string) => Promise<LettersDto>;
+  share: (token: string, letterId: string) => Promise<LetterDto>;
+  story: (token: string, letterId: string, storyId: string, change: LetterStoryChangeInput) => Promise<LetterDto>;
+  answer: (token: string, letterId: string, input: LetterAnswerInput) => Promise<LetterDto>;
+  pause: (token: string, paused: boolean) => Promise<{ paused: boolean }>;
+};
+
+const live: Deps = {
+  getAccessToken: () => authStorage.getAccessToken(),
+  list: token => api.letters(token),
+  share: (token, id) => api.letterShare(token, id),
+  story: (token, id, storyId, change) => api.letterStory(token, id, storyId, change),
+  answer: (token, id, input) => api.letterAnswer(token, id, input),
+  pause: (token, paused) => api.lettersPause(token, paused),
+};
+
+async function call<T>(deps: Deps, run: (token: string) => Promise<T>): Promise<LetterServerResult<T>> {
+  try {
+    const token = await deps.getAccessToken();
+    if (!token) return { kind: 'failed', reason: 'login' };
+    return { kind: 'ok', value: await run(token) };
+  } catch (error) {
+    return { kind: 'failed', reason: galpiFailure(error) };
+  }
+}
+
+export const fetchServerLetters = (deps: Deps = live) => call(deps, token => deps.list(token));
+export const shareServerLetter = (letterId: string, deps: Deps = live) => call(deps, token => deps.share(token, letterId));
+export const changeServerLetterStory = (letterId: string, storyId: string, change: LetterStoryChangeInput, deps: Deps = live) =>
+  call(deps, token => deps.story(token, letterId, storyId, change));
+export const answerServerLetter = (letterId: string, input: LetterAnswerInput, deps: Deps = live) =>
+  call(deps, token => deps.answer(token, letterId, input));
+export const pauseServerLetters = (paused: boolean, deps: Deps = live) => call(deps, token => deps.pause(token, paused));

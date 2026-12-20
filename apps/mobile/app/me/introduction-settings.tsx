@@ -9,13 +9,13 @@ import { criteriaFrom, savedCriteria } from '../../domain/introduction-criteria'
 import { validAgeRange } from '../../domain/signup-profile';
 import { areaCardToConfirm, confirmAreasOnServer } from '../../lib/meeting-area-server';
 import { syncCriteria } from '../../lib/profile-server-live';
+import { setLetterPauseOn } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 export default function IntroductionSettingsScreen() {
   const router = useRouter();
   const pause = useAppStore(s => s.settings.pauseLetters);
-  const setSetting = useAppStore(s => s.setSetting);
   const save = useAppStore(s => s.saveIntroductionCriteria);
   const [draft, setDraft] = useState(() => savedCriteria(useAppStore.getState()));
   const back = () => router.canGoBack() ? router.back() : router.replace('/settings');
@@ -50,7 +50,7 @@ export default function IntroductionSettingsScreen() {
             ? '쉬는 동안에는 서로에게 새로 소개되지 않아요. 받은 편지와 이어진 대화는 그대로예요.'
             : '소개를 쉬어도 이미 받은 편지는 기한까지 읽고 답할 수 있어요.'}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={pause ? '소개 다시 받기' : '소개 쉬기'}
-            onPress={() => setSetting('pauseLetters', !pause)} style={styles.statusAction}>
+            onPress={() => void setLetterPauseOn(!pause)} style={styles.statusAction}>
             <Text style={styles.action}>{pause ? '소개 다시 받기' : '소개 쉬기'}</Text>
             <Ionicons name="chevron-forward" size={14} color={COLORS.sub} />
           </Pressable>

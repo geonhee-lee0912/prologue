@@ -45,6 +45,8 @@ export function galpiFailure(error: unknown): GalpiFailure {
 
 /** 서버의 말을 앱의 말로. 갈피가 건넨 버튼(quickReply)은 말에 붙여 둔다 */
 export function fromServer(m: GalpiMessageDto): GalpiMessage | null {
+  // 편지가 왔다는 카드 — 편지 내용은 편지 API 로 따로 받는다 (소개 엔진과 편지 설계 6장)
+  if (m.kind === 'letter') return m.letterId ? { id: m.id, kind: 'letter', from: 'galpi', letterId: m.letterId, at: m.at } : null;
   if (m.kind === 'emoticon') {
     return m.from === 'galpi' && m.expression ? { id: m.id, kind: 'emoticon', from: 'galpi', expression: m.expression, at: m.at } : null;
   }

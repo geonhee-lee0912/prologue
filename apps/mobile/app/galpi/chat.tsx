@@ -27,6 +27,7 @@ import { trialFollowupAt, useAppStore } from '../../state/app-store';
 import { GALPI_FAILURE_ACTION, GALPI_FAILURE_TEXT, GALPI_POLL_MS, latestServerId, retryable, type GalpiFailure } from '../../domain/galpi-sync';
 import { openGalpiRoom } from '../../lib/galpi-home';
 import { answerOnGalpiServer, galpiUsesServer, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../../lib/galpi-server';
+import { refreshServerLetters } from '../../lib/letters-sync';
 import { gathering } from '../../domain/launch';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -187,6 +188,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       if (!live) return;
       if (result.kind === 'ok') {
         showServerGalpi(result.messages);
+        void refreshServerLetters();
         setWriting(!!result.writing);
         if (result.input) setGalpiInput(result.input);
         if (result.introReady) setIntroReady(true);
@@ -194,6 +196,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     });
     return () => { live = false; };
   }, [source, opening, showServerGalpi, setGalpiInput, setIntroReady]);
+  // 편지 카드가 새로 왔는데 그 편지를 아직 받지 않았으면 편지를 받는다. 닫힌 지 오래된 편지는 서버가 주지 않아 카드가 보이지 않는다
+  const missingLetter = source === 'server' && galpiMessages.some(m => m.kind === 'letter' && !letters.some(l => l.id === m.letterId));
+  useEffect(() => { if (missingLetter) void refreshServerLetters(); }, [missingLetter]);
   // 쓰는 중인 동안 마지막으로 받은 말 뒤를 가져온다. 대화방을 떠나면 멈춘다. 가져오기가 실패하면 다음 차례에 다시 본다
   useEffect(() => {
     if (source !== 'server' || !writing) return;

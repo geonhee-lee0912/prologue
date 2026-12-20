@@ -8,6 +8,7 @@ import { canEditOwnLetter, MAX_LETTER_STORY, sharedOwnParagraphs, type OwnStoryC
 import type { OwnLetterStory } from '../../../domain/types';
 import { useAppStore } from '../../../state/app-store';
 import { useLetterDeadline } from '../../../state/use-letter-deadline';
+import { changeOwnStoryOn } from '../../../lib/letters-sync';
 import { COLORS, SPACE, TYPE } from '../../../theme/tokens';
 
 function Action({ label, onPress, primary = false, disabled = false }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
@@ -65,8 +66,8 @@ export default function OwnLetterStories() {
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <Text style={styles.title}>{name ? name + ' 님에게 전할 이야기' : '이번 소개에 전할 이야기'}</Text>
       <Text style={styles.hint}>내가 확인한 문장만 서로 프로필을 공개한 뒤 상대에게 보여요. 이야기를 담지 않아도 소개는 이어져요.</Text>
-      {stories.map(story => <StoryRow key={story.id} story={story} change={edit => state.changeOwnLetterStory(letter.id, story.id, edit)} />)}
-      {adding ? <StoryRow cancelNew={() => setAdding(false)} change={edit => { state.changeOwnLetterStory(letter.id, null, edit); setAdding(false); }} /> :
+      {stories.map(story => <StoryRow key={story.id} story={story} change={edit => void changeOwnStoryOn(letter.id, story.id, edit)} />)}
+      {adding ? <StoryRow cancelNew={() => setAdding(false)} change={edit => { void changeOwnStoryOn(letter.id, null, edit); setAdding(false); }} /> :
         <Pressable style={styles.add} accessibilityRole="button" onPress={() => setAdding(true)}>
           <Ionicons name="add" size={18} color={COLORS.ink} /><Text style={styles.link}>내 문장 추가</Text>
         </Pressable>}

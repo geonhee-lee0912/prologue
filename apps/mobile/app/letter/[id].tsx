@@ -15,6 +15,7 @@ import { Button, Empty, GalpiText, Header, IconButton, Screen } from '../../comp
 import { connectsFree } from '../../domain/actions';
 import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile } from '../../domain/letters';
 import { timeLeftLabel, untilLabel } from '../../domain/time';
+import { answerLetterOn, shareLetterOn, withdrawLetterOn } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -33,9 +34,12 @@ export default function LetterScreen() {
   const member = useAppStore(s => s.galpiChatAccess === 'member');
   const connection = rooms.find(c => c.letterId === id);
   const choose = useAppStore((s) => s.chooseLetterCandidate);
-  const allowSharing = useAppStore(s => s.allowProfileSharing);
-  const withdraw = useAppStore(s => s.withdrawProfileSharing);
-  const answer = useAppStore((s) => s.answerLetter);
+  // 서버 계정이면 서버로, 예시 계정이면 앱 안에서 (lib/letters-sync)
+  const serverLetters = useAppStore(s => s.serverLetters);
+  const allowSharing = (letterId: string) => void shareLetterOn(letterId);
+  const withdraw = (letterId: string) => void withdrawLetterOn(letterId);
+  const answer = (letterId: string, choice: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }) =>
+    void answerLetterOn(letterId, choice, options);
   const [asking, setAsking] = useState(false);
   const [choosingFor, setChoosingFor] = useState<string>();
   const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(false);
@@ -78,7 +82,8 @@ export default function LetterScreen() {
 
   const now = new Date();
   // 멤버십 중에는 연결권 없이 수락한다. 무시한 뒤 갚을 연결이 남았으면 한 번은 연결권으로 (컨셉 v2 4.3·5.1)
-  const free = connectsFree({ letters, connections: rooms }, member, now);
+  // 서버 계정은 연결권을 고르지 않는다 — 연결권 정산은 사람과의 대화 단계에서 잇는다
+  const free = serverLetters || connectsFree({ letters, connections: rooms }, member, now);
   const closed = isLetterClosed(letter, now, connection?.ended);
   const profile = closed ? null : revealedProfile(letter);
   const candidate = letter.candidates.find(c => c.id === letter.chosenCandidateId);
