@@ -139,10 +139,12 @@ export interface GalpiQuickReplyDto {
 export interface GalpiMessageDto {
   id: string;
   from: 'galpi' | 'me';
-  kind: 'text' | 'emoticon';
+  /** letter: 편지 카드 — letterId 로 GET v1/letters 의 편지를 가리킨다 */
+  kind: 'text' | 'emoticon' | 'letter';
   text?: string;
   expression?: GalpiExpression;
   quickReply?: GalpiQuickReplyDto;
+  letterId?: string;
   /** ISO 시각 */
   at: string;
 }
