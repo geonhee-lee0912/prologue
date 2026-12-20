@@ -20,6 +20,7 @@ function deps(overrides: Record<string, unknown> = {}) {
     forget: vi.fn(async (_token: string, _id: string) => null),
     show: (memories: GalpiMemoryDto[]) => { calls.push('show:' + memories.length); },
     remove: (id: string) => { calls.push('remove:' + id); },
+    resyncChat: async () => { calls.push('chat'); },
     ...overrides,
   };
   return { d, calls };
@@ -63,26 +64,26 @@ describe('forgetGalpiMemory — 기억 빼기', () => {
     const { d, calls } = deps();
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
     expect(d.forget).toHaveBeenCalledWith('token', 'w1');
-    expect(calls).toEqual(['remove:w1', 'show:1']);
+    expect(calls).toEqual(['remove:w1', 'show:1', 'chat']);
   });
   it('treats a memory already gone (404) as forgotten', async () => {
     const { d, calls } = deps({ forget: async () => { throw new ApiError('NOT_FOUND', 'gone', 404); } });
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
-    expect(calls).toEqual(['remove:w1', 'show:1']);
+    expect(calls).toEqual(['remove:w1', 'show:1', 'chat']);
   });
   it('retries once with a fresh token after 401', async () => {
     const forget = vi.fn().mockRejectedValueOnce(unauthorized()).mockResolvedValueOnce(null);
     const { d, calls } = deps({ forget });
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
     expect(forget).toHaveBeenLastCalledWith('fresh', 'w1');
-    expect(calls).toEqual(['remove:w1', 'show:1']);
+    expect(calls).toEqual(['remove:w1', 'show:1', 'chat']);
   });
   it('reloads after forgetting, since the server may drop other sentences from the same talk', async () => {
     const list = vi.fn(async (_token: string) => [] as GalpiMemoryDto[]);
     const { d, calls } = deps({ list });
     expect(await forgetGalpiMemory('w1', d)).toBe('ok');
     expect(list).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual(['remove:w1', 'show:0']);
+    expect(calls).toEqual(['remove:w1', 'show:0', 'chat']);
   });
   it('drops a load that started before a forget finished', async () => {
     let release!: (memories: GalpiMemoryDto[]) => void;
@@ -94,7 +95,12 @@ describe('forgetGalpiMemory — 기억 빼기', () => {
     await forgetGalpiMemory('w1', d);
     release([walk]);
     expect(await loading).toBe('failed');
-    expect(calls).toEqual(['remove:w1', 'show:0']);
+    expect(calls).toEqual(['remove:w1', 'show:0', 'chat']);
+  });
+  it('resyncs the galpi chat after forgetting, since the server deleted the source lines', async () => {
+    const { d, calls } = deps();
+    await forgetGalpiMemory('w1', d);
+    expect(calls.at(-1)).toBe('chat');
   });
   it('keeps the memory when forgetting fails', async () => {
     const { d, calls } = deps({ forget: async () => { throw new ApiError('INTERNAL', 'boom', 500); } });

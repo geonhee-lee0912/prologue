@@ -7,6 +7,7 @@ import type { GalpiMemoryDto } from '@prologue/shared';
 import { useAppStore } from '../state/app-store';
 import { ApiError, api } from './api';
 import { authStorage } from './auth-storage';
+import { refreshGalpiHome } from './galpi-home';
 import { refreshAccessToken } from './profile-server-live';
 
 type MemoryDeps = {
@@ -17,6 +18,8 @@ type MemoryDeps = {
   forget: (token: string, id: string) => Promise<unknown>;
   show: (memories: GalpiMemoryDto[]) => void;
   remove: (id: string) => void;
+  /** 갈피 대화를 서버에서 다시 가져온다 — 뺀 문장의 근거 대화 말이 서버에서 지워졌다 */
+  resyncChat: () => Promise<unknown>;
 };
 
 const live: MemoryDeps = {
@@ -27,6 +30,7 @@ const live: MemoryDeps = {
   forget: (token, id) => api.galpiForget(token, id),
   show: memories => useAppStore.getState().setGalpiMemories(memories),
   remove: id => useAppStore.getState().removeGalpiMemory(id),
+  resyncChat: () => refreshGalpiHome(),
 };
 
 const unauthorized = (error: unknown) => error instanceof ApiError && error.status === 401;
@@ -74,5 +78,7 @@ export async function forgetGalpiMemory(id: string, deps: MemoryDeps = live): Pr
   deps.remove(id);
   // 서버는 근거 대화를 지우며 그 대화에서만 나온 다른 문장도 함께 지운다 — 다시 불러와 화면을 맞춘다
   await loadGalpiMemories(deps);
+  // 대화방이 뒤에 열려 있으면(대화방 → 방 → 책장) 지워진 말을 그대로 그린다 — 대화 기록도 서버와 맞춘다
+  await deps.resyncChat().catch(() => undefined);
   return 'ok';
 }
