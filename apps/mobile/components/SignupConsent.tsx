@@ -41,7 +41,7 @@ type SignupConsentProps = {
 };
 
 export function SignupConsent({ onBack, onContinue, identityCancelled = false }: SignupConsentProps) {
-  // 상세 문안은 검토 중이다. 미리보기의 체크를 서버의 민감정보 처리 동의로 기록하지 않는다.
+  // 체크한 항목은 본인인증을 마칠 때 서버에 동의로 남긴다(signupConsents). 상세 문안은 검토 중인 초안 버전으로 기록한다.
   const selected = useAppStore(s => s.signupChecked);
   const setSelected = useAppStore(s => s.setSignupChecked);
   const all = selected.length === signupDocumentIds.length;

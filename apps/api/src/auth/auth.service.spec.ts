@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import { SessionStoreService } from './session-store.service';
 
 const EARLIER = new Date('2026-10-01T00:00:00Z');
 
@@ -38,7 +39,7 @@ function fakePrisma() {
 
 /** 로그아웃은 DB 만 쓴다 — 나머지 의존성은 비워 둔다 (vitest 는 데코레이터 메타데이터가 없어 Nest DI 없이 직접 만든다) */
 const authService = (prisma: PrismaService) =>
-  new AuthService({} as never, {} as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
+  new AuthService({} as never, {} as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never, {} as never);
 
 describe('로그아웃', () => {
   it('그 사람의 살아 있는 refresh token 을 모두 거두고 푸시 토큰도 지운다 — 로그아웃한 기기 잠금화면에 갈피 말이 뜨지 않게', async () => {
@@ -57,5 +58,162 @@ describe('로그아웃', () => {
     const { db, prisma } = fakePrisma();
     db.pushTokens = [];
     expect(await authService(prisma).logout('u1')).toEqual({ revokedCount: 1 });
+  });
+});
+
+// ============================================================
+// 가입 — 동의·재요청·같은 사람·Apple (가입 연결 설계 2026-12-19 6장)
+// ============================================================
+
+type Row = Record<string, any>;
+
+/** 가입이 쓰는 표만 흉내 낸다 */
+function signupDb() {
+  const db = { users: [] as Row[], auths: [] as Row[], consents: [] as Row[], refreshTokens: [] as Row[] };
+  const byWhere = (where: Row) => db.users.find((u) => Object.entries(where).every(([k, v]) => u[k] === v)) ?? null;
+  const prisma: Row = {
+    user: {
+      findUnique: async ({ where }: Row) => byWhere(where),
+      create: async ({ data }: Row) => {
+        const row = { kakaoId: null, appleId: null, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined)) };
+        db.users.push(row);
+        return row;
+      },
+      update: async ({ where, data }: Row) => Object.assign(byWhere(where)!, data),
+    },
+    userAuth: {
+      findUnique: async ({ where }: Row) => {
+        const auth = db.auths.find((a) => a.identityCiHash === where.identityCiHash);
+        return auth ? { ...auth, user: db.users.find((u) => u.id === auth.userId) } : null;
+      },
+      create: async ({ data }: Row) => { db.auths.push(data); return data; },
+    },
+    userConsent: { createMany: async ({ data }: Row) => { db.consents.push(...data); return { count: data.length }; } },
+  };
+  prisma.$transaction = async (fn: (tx: Row) => Promise<unknown>) => fn(prisma);
+  return { db, prisma: prisma as unknown as PrismaService };
+}
+
+const YEAR = new Date().getFullYear();
+
+function signupService(prisma: PrismaService, person: Row = {}) {
+  let n = 0;
+  const identity = {
+    startVerification: async () => ({ sessionId: `s${++n}`, redirectUrl: 'mock' }),
+    completeVerification: vi.fn(async () => ({
+      ciHash: 'ci-1', phoneNumber: '01000000001', birthYear: YEAR - 30, gender: 'female', verifiedAt: new Date(), ...person,
+    })),
+  };
+  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh' };
+  const kakao = { getUserInfo: async (token: string) => ({ kakaoId: `k-${token}` }) };
+  const config = { get: (key: string) => (key === 'PHONE_HASH_PEPPER' ? 'test-pepper-0123456789abcdef0123456789' : undefined) };
+  const apple = { getUserInfo: async (token: string) => ({ appleId: `a-${token}` }) };
+  const onboarding = { nextStepFor: async () => 'basic_profile' as const };
+  const service = new AuthService(identity as never, {} as never, new SessionStoreService(), {} as never, prisma,
+    jwt as never, kakao as never, config as never, apple as never, onboarding as never);
+  return { service, identity };
+}
+
+const consent = (type: string, agreed = true, required = true) => ({ type, agreed, required, version: '2026-12-draft' });
+const allConsents = [consent('terms_of_service'), consent('privacy_policy'), consent('sensitive_info'), consent('marketing', false, false)];
+
+describe('가입 — 동의는 서버가 확인한다', () => {
+  it('앱이 보낸 required 표시를 믿지 않는다', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({});
+    const consents = [consent('terms_of_service'), consent('privacy_policy'), consent('sensitive_info', false, false)];
+    await expect(service.completeIdentity({ sessionId, callbackToken: 't', consents }))
+      .rejects.toMatchObject({ code: 'REQUIRED_CONSENT_MISSING' });
+  });
+
+  it('필수 셋에 동의하면 가입되고 광고 거절도 행으로 남는다', async () => {
+    const { db, prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({});
+    const res = await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    expect(res).toMatchObject({ isNewUser: true, nextStep: 'basic_profile' });
+    expect(db.consents).toHaveLength(4);
+    expect(db.consents.find((c) => c.consentType === 'marketing')).toMatchObject({ agreed: false, version: '2026-12-draft' });
+  });
+
+  it('가입 종류가 아닌 동의는 거절한다', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({});
+    await expect(service.completeIdentity({ sessionId, callbackToken: 't', consents: [...allConsents, consent('profile_religion')] }))
+      .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+});
+
+describe('가입 — 재요청과 같은 사람', () => {
+  it('같은 세션의 재요청은 같은 계정을 돌려준다', async () => {
+    const { db, prisma } = signupDb();
+    const { service, identity } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({});
+    const first = await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    const again = await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    expect(again).toMatchObject({ accessToken: first.accessToken, isNewUser: true });
+    expect(db.users).toHaveLength(1);
+    expect(identity.completeVerification).toHaveBeenCalledTimes(1);
+  });
+
+  it('같은 세션이라도 인증 결과가 다르면 토큰을 주지 않는다', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({});
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    await expect(service.completeIdentity({ sessionId, callbackToken: 'other', consents: allConsents }))
+      .rejects.toMatchObject({ code: 'OTP_INVALID' });
+  });
+
+  it('같은 사람이 다른 계정으로 오면 기존 계정으로 로그인하고 잇지 않는다', async () => {
+    const { db, prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const first = await service.startIdentity({});
+    await service.completeIdentity({ sessionId: first.sessionId, callbackToken: 't', consents: allConsents });
+    const kakao = await service.startIdentity({ provider: 'kakao', token: 'tester1' });
+    const res = await service.completeIdentity({ sessionId: kakao.sessionId, callbackToken: 't', consents: allConsents });
+    expect(res.isNewUser).toBe(false);
+    expect(db.users).toHaveLength(1);
+    expect(db.users[0].kakaoId).toBeNull();
+  });
+});
+
+describe('가입 — Apple', () => {
+  it('Apple 로 시작한 가입은 appleId 를 저장한다', async () => {
+    const { db, prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({ provider: 'apple', token: 'tester2' });
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    expect(db.users[0]).toMatchObject({ appleId: 'a-tester2', kakaoId: null, loginProvider: 'apple' });
+  });
+
+  it('Apple 로그인 — 가입자는 토큰, 미가입은 APPLE_NOT_REGISTERED', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    await expect(service.loginApple({ appleIdentityToken: 'tester2' })).rejects.toMatchObject({ code: 'APPLE_NOT_REGISTERED' });
+    const { sessionId } = await service.startIdentity({ provider: 'apple', token: 'tester2' });
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    const res = await service.loginApple({ appleIdentityToken: 'tester2' });
+    expect(res).toMatchObject({ isNewUser: false, nextStep: 'basic_profile' });
+  });
+
+  it('이미 Apple 로 가입한 사람이 시작하면 APPLE_ALREADY_REGISTERED', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({ provider: 'apple', token: 'tester2' });
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    await expect(service.startIdentity({ provider: 'apple', token: 'tester2' })).rejects.toMatchObject({ code: 'APPLE_ALREADY_REGISTERED' });
+  });
+});
+
+describe('로그인 응답의 다음 단계', () => {
+  it('카카오 로그인도 가입 단계 계산 하나를 쓴다', async () => {
+    const { prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const { sessionId } = await service.startIdentity({ provider: 'kakao', token: 'tester1' });
+    await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents });
+    expect(await service.loginKakao({ kakaoAccessToken: 'tester1' })).toMatchObject({ isNewUser: false, nextStep: 'basic_profile' });
   });
 });

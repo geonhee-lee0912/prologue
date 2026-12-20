@@ -6,7 +6,9 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiStatusDto, GalpiTurnResultDto, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { GalpiStatusDto, GalpiTurnResultDto, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { IntroductionCriteria } from '../domain/introduction-criteria';
+import type { SocialCredential } from './social-auth';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
 
@@ -15,6 +17,8 @@ export class ApiError extends Error {
     public readonly code: string,
     message: string,
     public readonly status: number,
+    /** 서버가 덧붙인 내용 — 예: 프로필 검사에서 빠진 항목 { issues } */
+    public readonly details?: unknown,
   ) {
     super(message);
   }
@@ -29,7 +33,7 @@ export interface AuthResponse {
   refreshToken: string;
   isNewUser: boolean;
   identityVerified: boolean;
-  nextStep: 'B02_FACE_VERIFICATION' | 'D01_HOME';
+  nextStep: OnboardingStep;
 }
 
 export interface ConsentItem {
@@ -39,11 +43,14 @@ export interface ConsentItem {
   version: string;
 }
 
-export interface IdentityInput {
-  phoneNumber: string;
-  name: string;
-  birthYear: number;
-  gender: 'male' | 'female';
+export type IdentitySummary = { gender: 'male' | 'female' | null; birthYear: number | null };
+/** identity — 본인인증에서 받은 성별·출생연도 (새 기기에서 나이·성별을 되살린다) */
+export type BasicProfileView = SignupProfile & { photoIds: string[]; identity: IdentitySummary };
+export interface SaveBasicProfileBody {
+  profile: Omit<SignupProfile, 'photos'>;
+  photoIds: string[];
+  religionConsent: boolean;
+  politicalViewConsent: boolean;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -52,13 +59,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { 'Content-Type': 'application/json', ...(init.headers ?? {}) },
   });
   const body = (await res.json().catch(() => null)) as
-    | { data?: T; error?: { code: string; message: string } }
+    | { data?: T; error?: { code: string; message: string; details?: unknown } }
     | null;
 
   if (!res.ok) {
     const code = body?.error?.code ?? 'UNKNOWN';
     const message = body?.error?.message ?? `HTTP ${res.status}`;
-    throw new ApiError(code, message, res.status);
+    throw new ApiError(code, message, res.status, body?.error?.details);
   }
   return body?.data as T;
 }
@@ -78,20 +85,46 @@ export const api = {
     return request<VenueRecommendationSummary | null>('/venues/' + encodeURIComponent(venueId) + '/feedback-summary',
       { headers: { Authorization: 'Bearer ' + token }, signal });
   },
-  identityStart(kakaoAccessToken?: string) {
+  /** 가입 시작 — 카카오·Apple 로 시작하면 그 계정을, 비우면 휴대폰 가입 (가입 연결 설계 6.1) */
+  identityStart(credential?: SocialCredential) {
     return request<{ sessionId: string; redirectUrl: string }>('/auth/identity/start', {
       method: 'POST',
-      body: JSON.stringify({ kakaoAccessToken }),
+      body: JSON.stringify(credential ? { provider: credential.provider, token: credential.token } : {}),
     });
   },
-  identityComplete(sessionId: string, input: IdentityInput, consents: ConsentItem[]) {
+  /** 본인인증 결과(callbackToken)를 넘겨 가입을 끝낸다 — 같은 세션으로 다시 물어도 같은 계정이 온다 */
+  identityComplete(sessionId: string, callbackToken: string, consents: ConsentItem[]) {
     return request<AuthResponse>('/auth/identity/complete', {
       method: 'POST',
-      body: JSON.stringify({
-        sessionId,
-        callbackToken: JSON.stringify(input),
-        consents,
-      }),
+      body: JSON.stringify({ sessionId, callbackToken, consents }),
+    });
+  },
+  /** 접근 토큰 새로 받기 — 갱신 토큰은 돌려 쓰지 않고 새것으로 바뀐다 */
+  refreshTokens(refreshToken: string) {
+    return request<{ accessToken: string; refreshToken: string }>('/auth/refresh', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    });
+  },
+  loginApple(appleIdentityToken: string) {
+    return request<AuthResponse>('/auth/login/apple', {
+      method: 'POST',
+      body: JSON.stringify({ appleIdentityToken }),
+    });
+  },
+  /** 내 기본 프로필 — 본인이 적은 칸과 사진(순서대로) */
+  getBasicProfile(token: string, signal?: AbortSignal) {
+    return request<BasicProfileView>('/me/basic-profile', { headers: { Authorization: `Bearer ${token}` }, signal });
+  },
+  /** 기본 프로필 저장 — 필수 항목이 다 차면 가입이 끝난다 */
+  saveBasicProfile(token: string, body: SaveBasicProfileBody) {
+    return request<BasicProfileView & { nextStep: OnboardingStep }>('/me/basic-profile', {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body),
+    });
+  },
+  saveIntroductionCriteria(token: string, body: IntroductionCriteria) {
+    return request<{ saved: true }>('/me/introduction-criteria', {
+      method: 'PUT', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(body),
     });
   },
   loginOtpSend(phoneNumber: string) {
@@ -417,25 +450,12 @@ export interface FaceVerificationResult {
 
 // ============== 온보딩 (FR-B03~B06) ==============
 
-export type OnboardingStep =
-  | 'identity_verification'
-  | 'face_verification'
-  | 'age_check'
-  | 'relationship_survey'
-  | 'manner_pledge'
-  | 'single_pledge'
-  | 'profile_intro'
-  | 'completed';
+export type { OnboardingStep } from '@prologue/shared';
+import type { OnboardingStep } from '@prologue/shared';
 
 export interface OnboardingStatus {
   identityVerified: boolean;
-  faceMatchStatus: 'not_submitted' | 'pending' | 'verified' | 'rejected';
-  ageVerified: boolean;
-  relationshipSurveyCompleted: boolean;
-  mannerPledgeAgreed: boolean;
-  singlePledgeAgreed: boolean;
-  hasMainPhoto: boolean;
-  hasProfileIntro: boolean;
+  basicProfileComplete: boolean;
   nextStep: OnboardingStep;
 }
 

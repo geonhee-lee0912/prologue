@@ -3,15 +3,21 @@ import { ConfigService } from '@nestjs/config';
 import {
   ErrorCode,
   IDENTITY_VERIFICATION_PROVIDER,
+  isSignupConsentType,
+  SIGNUP_REQUIRED_CONSENTS,
+  type OnboardingStep,
   SMS_PROVIDER,
   type IdentityVerificationProvider,
   type IdentityVerificationStartResult,
   type SmsProvider,
 } from '@prologue/shared';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { AppException } from '../common/exceptions/app.exception';
+import { OnboardingService } from '../onboarding/onboarding.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { AppleIdentityService } from './apple-identity.service';
 import type { CompleteIdentityDto, ConsentItemDto } from './dto/complete-identity.dto';
+import type { LoginAppleDto } from './dto/login-apple.dto';
 import type { LoginKakaoDto } from './dto/login-kakao.dto';
 import type { SendOtpDto } from './dto/send-otp.dto';
 import type { StartIdentityDto } from './dto/start-identity.dto';
@@ -27,7 +33,8 @@ export interface AuthResponse {
   refreshToken: string;
   isNewUser: boolean;
   identityVerified: boolean;
-  nextStep: 'B02_FACE_VERIFICATION' | 'D01_HOME';
+  /** 남은 가입 단계 — 모든 로그인 응답이 같은 계산을 쓴다 (가입 연결 설계 6.4) */
+  nextStep: OnboardingStep;
 }
 
 /**
@@ -49,6 +56,8 @@ export class AuthService {
     private readonly jwtIssuer: JwtIssuerService,
     private readonly kakao: KakaoUserInfoService,
     private readonly config: ConfigService,
+    private readonly apple: AppleIdentityService,
+    private readonly onboarding: OnboardingService,
   ) {}
 
   // ============================================================
@@ -116,7 +125,7 @@ export class AuthService {
       refreshToken,
       isNewUser: false,
       identityVerified: true,
-      nextStep: this.determineNextStep(user.status),
+      nextStep: await this.onboarding.nextStepFor(user.id),
     };
   }
 
@@ -188,8 +197,29 @@ export class AuthService {
       refreshToken,
       isNewUser: false,
       identityVerified: true,
-      nextStep: this.determineNextStep(user.status),
+      nextStep: await this.onboarding.nextStepFor(user.id),
     };
+  }
+
+  /** Apple 로그인 — 가입한 적 없는 Apple 계정이면 가입으로 안내한다 */
+  async loginApple(dto: LoginAppleDto): Promise<AuthResponse> {
+    const info = await this.apple.getUserInfo(dto.appleIdentityToken);
+    const user = await this.prisma.user.findUnique({ where: { appleId: info.appleId } });
+    if (!user) {
+      throw new AppException(
+        ErrorCode.APPLE_NOT_REGISTERED,
+        'Apple 로 가입한 적이 없는 계정입니다. 가입을 먼저 진행해 주세요.',
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    this.checkAccountStatus(user.status);
+    return this.issueFor(user.id, false);
+  }
+
+  private async issueFor(userId: string, isNewUser: boolean): Promise<AuthResponse> {
+    const accessToken = this.jwtIssuer.issueAccessToken({ sub: userId });
+    const refreshToken = await this.jwtIssuer.issueRefreshToken(userId);
+    return { accessToken, refreshToken, isNewUser, identityVerified: true, nextStep: await this.onboarding.nextStepFor(userId) };
   }
 
   /**
@@ -207,10 +237,15 @@ export class AuthService {
   }
 
   async startIdentity(dto?: StartIdentityDto): Promise<IdentityVerificationStartResult> {
-    let kakaoId: string | undefined;
+    const provider = dto?.provider ?? (dto?.kakaoAccessToken ? 'kakao' : undefined);
+    const token = dto?.token ?? dto?.kakaoAccessToken;
+    if (provider && !token) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR, '계정 토큰이 없습니다.', HttpStatus.BAD_REQUEST);
+    }
+    let account: { kakaoId?: string; appleId?: string } = {};
 
-    if (dto?.kakaoAccessToken) {
-      const info = await this.kakao.getUserInfo(dto.kakaoAccessToken);
+    if (provider === 'kakao') {
+      const info = await this.kakao.getUserInfo(token!);
       // 이미 카카오로 가입한 사용자는 로그인 경로 안내
       const exists = await this.prisma.user.findUnique({ where: { kakaoId: info.kakaoId } });
       if (exists) {
@@ -220,14 +255,24 @@ export class AuthService {
           HttpStatus.CONFLICT,
         );
       }
-      kakaoId = info.kakaoId;
+      account = { kakaoId: info.kakaoId };
+    } else if (provider === 'apple') {
+      const info = await this.apple.getUserInfo(token!);
+      const exists = await this.prisma.user.findUnique({ where: { appleId: info.appleId } });
+      if (exists) {
+        throw new AppException(
+          ErrorCode.APPLE_ALREADY_REGISTERED,
+          '이미 가입된 Apple 계정입니다. 로그인을 이용해 주세요.',
+          HttpStatus.CONFLICT,
+        );
+      }
+      account = { appleId: info.appleId };
     }
 
     const result = await this.identity.startVerification();
-    this.sessionStore.start(result.sessionId, kakaoId);
-    this.logger.log(
-      `identity session started: ${result.sessionId}${kakaoId ? ' (kakao)' : ' (phone)'}`,
-    );
+    this.sessionStore.start(result.sessionId, account);
+    // 세션 ID 는 끝난 뒤 다시 묻기에 쓰이므로 로그에 통째로 남기지 않는다
+    this.logger.log(`identity session started: ${result.sessionId.slice(0, 8)}… (${provider ?? 'phone'})`);
     return result;
   }
 
@@ -240,7 +285,24 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    const sessionKakaoId = session.kakaoId;
+    // 앞서 끝난 요청의 응답을 앱이 못 받은 경우 — 본인인증 업체를 다시 부르지 않고 같은 계정을 돌려준다
+    const callbackHash = createHash('sha256').update(dto.callbackToken).digest('hex');
+    if (session.completed) {
+      // 세션 ID 만으로는 토큰을 주지 않는다 — 같은 인증 결과를 들고 온 재요청만
+      if (session.completed.callbackHash !== callbackHash) {
+        throw new AppException(
+          ErrorCode.OTP_INVALID,
+          '본인 인증 세션이 만료되었거나 유효하지 않습니다. 다시 시작해 주세요.',
+          HttpStatus.UNAUTHORIZED,
+        );
+      }
+      const user = await this.prisma.user.findUnique({ where: { id: session.completed.userId } });
+      if (!user) {
+        throw new AppException(ErrorCode.UNAUTHORIZED, '계정을 찾을 수 없습니다.', HttpStatus.UNAUTHORIZED);
+      }
+      this.checkAccountStatus(user.status);
+      return this.issueFor(session.completed.userId, session.completed.isNewUser);
+    }
 
     const result = await this.identity.completeVerification(dto.sessionId, dto.callbackToken);
 
@@ -254,17 +316,9 @@ export class AuthService {
     let isNewUser = false;
 
     if (existing) {
-      // 기존 사용자: 로그인 흐름
+      // 같은 사람이 다른 계정으로 왔다 — 기존 계정으로 로그인만 하고 새 계정을 잇지 않는다 (가입 연결 설계 6.1)
       user = existing.user;
       this.checkAccountStatus(user.status);
-      // 기존 사용자가 카카오로 본인 인증 재시도한 경우 → kakaoId 가 없으면 연결
-      if (sessionKakaoId && !user.kakaoId) {
-        user = await this.prisma.user.update({
-          where: { id: user.id },
-          data: { kakaoId: sessionKakaoId },
-        });
-        this.logger.log(`linked kakaoId to existing user: ${user.id}`);
-      }
     } else {
       // 신규 사용자: 가입 흐름
       this.requireConsents(dto.consents);
@@ -284,16 +338,18 @@ export class AuthService {
       }
 
       const userId = randomUUID();
+      const consents = dto.consents ?? [];
       user = await this.prisma.$transaction(async (tx) => {
         const newUser = await tx.user.create({
           data: {
             id: userId,
             phoneHash,
-            kakaoId: sessionKakaoId,
-            loginProvider: sessionKakaoId ? 'kakao' : 'phone',
+            kakaoId: session.kakaoId,
+            appleId: session.appleId,
+            loginProvider: session.kakaoId ? 'kakao' : session.appleId ? 'apple' : 'phone',
             gender: result.gender,
             birthYear: result.birthYear,
-            // 목표 성별 / 지역은 프로필 단계 (FR-C) 에서 갱신됨. 기본값 설정.
+            // 목표 성별 / 지역은 기본 프로필 저장 때 갱신된다. 기본값 설정.
             targetGender: result.gender === 'male' ? 'female' : 'male',
             region1: '미설정',
             status: 'pending',
@@ -309,35 +365,24 @@ export class AuthService {
             ageVerified: true,
           },
         });
-        if (dto.consents?.length) {
-          await tx.userConsent.createMany({
-            data: dto.consents.map((c) => ({
-              userId: newUser.id,
-              consentType: c.type,
-              required: c.required,
-              agreed: c.agreed,
-              version: c.version,
-            })),
-          });
-        }
+        await tx.userConsent.createMany({
+          data: consents.map((c) => ({
+            userId: newUser.id,
+            consentType: c.type,
+            // 필수 여부는 앱이 보낸 표시가 아니라 서버 목록으로 적는다
+            required: SIGNUP_REQUIRED_CONSENTS.includes(c.type as never),
+            agreed: c.agreed,
+            version: c.version,
+          })),
+        });
         return newUser;
       });
       isNewUser = true;
       this.logger.log(`new user signed up: ${user.id}`);
     }
 
-    const accessToken = this.jwtIssuer.issueAccessToken({ sub: user.id });
-    const refreshToken = await this.jwtIssuer.issueRefreshToken(user.id);
-
-    this.sessionStore.delete(dto.sessionId);
-
-    return {
-      accessToken,
-      refreshToken,
-      isNewUser,
-      identityVerified: true,
-      nextStep: isNewUser ? 'B02_FACE_VERIFICATION' : this.determineNextStep(user.status),
-    };
+    this.sessionStore.complete(dto.sessionId, user.id, isNewUser, callbackHash);
+    return this.issueFor(user.id, isNewUser);
   }
 
   private checkAccountStatus(status: string): void {
@@ -357,9 +402,13 @@ export class AuthService {
     }
   }
 
+  /** 앱이 보낸 required 표시는 믿지 않는다 — 서버 목록의 필수 셋에 동의했는지만 본다 (가입 연결 설계 6.2) */
   private requireConsents(consents?: ConsentItemDto[]): void {
-    const required = (consents ?? []).filter((c) => c.required);
-    if (required.length === 0 || required.some((c) => !c.agreed)) {
+    const list = consents ?? [];
+    if (list.some((c) => !isSignupConsentType(c.type))) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR, '가입에서 받을 수 없는 동의가 있습니다.', HttpStatus.BAD_REQUEST);
+    }
+    if (SIGNUP_REQUIRED_CONSENTS.some((type) => !list.some((c) => c.type === type && c.agreed))) {
       throw new AppException(
         ErrorCode.REQUIRED_CONSENT_MISSING,
         '필수 약관에 동의해 주세요.',
@@ -378,9 +427,5 @@ export class AuthService {
         HttpStatus.FORBIDDEN,
       );
     }
-  }
-
-  private determineNextStep(status: string): 'B02_FACE_VERIFICATION' | 'D01_HOME' {
-    return status === 'pending' ? 'B02_FACE_VERIFICATION' : 'D01_HOME';
   }
 }

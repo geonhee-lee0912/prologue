@@ -7,15 +7,13 @@
  * - docs/prologue_02_copy_tone_guide_v0.1.md (5.3 인증 안내)
  */
 
-/** FR-B 시리즈의 진행 단계. 다음 화면 결정용. */
+/**
+ * 가입 단계 — 본인인증 → 기본 프로필 → 완료 (가입 연결 설계 2026-12-19 6.4).
+ * 옛 얼굴 인증·나이 확인·관계 설문·서약·자기소개 단계는 관문에서 뺐다.
+ */
 export type OnboardingStep =
-  | 'identity_verification' // FR-B01: 본인 인증 (미완료)
-  | 'face_verification' // FR-B02: 얼굴 인증
-  | 'age_check' // FR-B03: 나이 확인 결과 화면
-  | 'relationship_survey' // FR-B04: 관계 목적 설문
-  | 'manner_pledge' // FR-B05: 매너 서약
-  | 'single_pledge' // FR-B06: 싱글 상태 서약
-  | 'profile_intro' // FR-C: 프로필 작성
+  | 'identity_verification' // 본인인증 전
+  | 'basic_profile' // 기본 프로필 필수 항목이 비어 있음
   | 'completed';
 
 /** 관계 목적 (Prisma enum RelationshipIntent 와 동기화) */

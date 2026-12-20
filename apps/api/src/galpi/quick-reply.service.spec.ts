@@ -347,4 +347,22 @@ describe('선택지와 구독 이야기 버튼 (에이전트 설계 8·12장)', 
     expect(db.galpiStates[0].pitchRestUntil).toEqual(new Date(NOW.getTime() + 30 * DAY));
     expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(0);
   });
+
+  describe('직접 적은 값 (가입 연결 설계 5.2)', () => {
+    it('버튼 답(실용)도 같은 규칙 — 직접 적은 흡연은 두고 들은 값만', async () => {
+      const { db, service, ask } = await setup();
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'smoking' } }, create: { userId: 'u1', key: 'smoking', value: 'no', source: 'self' }, update: {} });
+      const id = await ask({ type: 'practical', fact: 'smoking' });
+      await service.answer('u1', id, 'yes', NOW);
+      expect(db.profileFacts[0]).toMatchObject({ value: 'no', source: 'self', heardValue: 'yes' });
+    });
+
+    it('버튼 답(편지 허락)은 그대로 letterAllowed 를 쓴다', async () => {
+      const { db, service, ask } = await setup();
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사', source: 'self', letterAllowed: false }, update: {} });
+      const id = await ask({ type: 'condition_permission', fact: 'company' });
+      await service.answer('u1', id, 'allow', NOW);
+      expect(db.profileFacts[0]).toMatchObject({ value: 'A사', source: 'self', letterAllowed: true });
+    });
+  });
 });

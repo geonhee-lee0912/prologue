@@ -3,14 +3,14 @@ import type { Photo } from '@prisma/client';
 import {
   ErrorCode,
   PHOTO_MODERATION_PROVIDER,
+  PHOTO_STORAGE_PROVIDER,
   type PhotoModerationProvider,
+  type PhotoStorage,
 } from '@prologue/shared';
 import { randomUUID } from 'node:crypto';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
-import { SupabaseService } from '../supabase/supabase.service';
 
-const BUCKET = 'photos';
 const MAX_PHOTOS_PER_USER = 6;
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -32,35 +32,14 @@ export class PhotosService implements OnModuleInit {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly supabase: SupabaseService,
     @Inject(PHOTO_MODERATION_PROVIDER)
     private readonly moderation: PhotoModerationProvider,
+    @Inject(PHOTO_STORAGE_PROVIDER)
+    private readonly storage: PhotoStorage,
   ) {}
 
   async onModuleInit(): Promise<void> {
-    await this.ensureBucket();
-  }
-
-  private async ensureBucket(): Promise<void> {
-    const { data: buckets, error: listError } = await this.supabase.admin.storage.listBuckets();
-    if (listError) {
-      this.logger.warn(`buckets 조회 실패: ${listError.message}`);
-      return;
-    }
-    if (buckets?.find((b) => b.name === BUCKET)) {
-      this.logger.log(`bucket "${BUCKET}" ready`);
-      return;
-    }
-    const { error } = await this.supabase.admin.storage.createBucket(BUCKET, {
-      public: false,
-      fileSizeLimit: MAX_FILE_SIZE_BYTES,
-      allowedMimeTypes: Array.from(ALLOWED_MIMES),
-    });
-    if (error) {
-      this.logger.error(`bucket "${BUCKET}" 생성 실패: ${error.message}`);
-    } else {
-      this.logger.log(`bucket "${BUCKET}" 생성됨`);
-    }
+    await this.storage.ensureReady();
   }
 
   async uploadPhoto(
@@ -107,15 +86,11 @@ export class PhotosService implements OnModuleInit {
     // 1. mock 사진 검수 (현재는 항상 통과)
     const moderation = await this.moderation.moderate(storageKey);
 
-    // 2. Supabase Storage 업로드
-    const { error: uploadError } = await this.supabase.admin.storage
-      .from(BUCKET)
-      .upload(storageKey, file.buffer, {
-        contentType: file.mimetype,
-        upsert: false,
-      });
-    if (uploadError) {
-      this.logger.error(`storage 업로드 실패: ${uploadError.message}`);
+    // 2. 저장소 업로드
+    try {
+      await this.storage.upload(storageKey, file.buffer, file.mimetype);
+    } catch (error) {
+      this.logger.error(`storage 업로드 실패: ${(error as Error).message}`);
       throw new AppException(
         ErrorCode.INTERNAL_ERROR,
         '사진 업로드에 실패했습니다.',
@@ -123,13 +98,15 @@ export class PhotosService implements OnModuleInit {
       );
     }
 
-    // 3. Photo 레코드 생성 — 첫 사진이면 자동 메인
+    // 3. Photo 레코드 생성 — 첫 사진이면 자동 메인, 순서는 맨 뒤
+    const last = await this.prisma.photo.findFirst({ where: { userId, deletedAt: null }, orderBy: { sortOrder: 'desc' } });
     const photo = await this.prisma.photo.create({
       data: {
         userId,
         photoType,
         storageKey,
         isMain: existingCount === 0,
+        sortOrder: last ? last.sortOrder + 1 : 0,
         moderationFlags: moderation.flags,
         reviewStatus: moderation.flags.length === 0 ? 'approved' : 'pending',
       },
@@ -141,7 +118,7 @@ export class PhotosService implements OnModuleInit {
   async listMyPhotos(userId: string): Promise<PhotoView[]> {
     const photos = await this.prisma.photo.findMany({
       where: { userId, deletedAt: null },
-      orderBy: [{ isMain: 'desc' }, { createdAt: 'asc' }],
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
     return Promise.all(photos.map((p) => this.toView(p)));
   }
@@ -165,7 +142,7 @@ export class PhotosService implements OnModuleInit {
     if (photo.isMain) {
       const next = await this.prisma.photo.findFirst({
         where: { userId, deletedAt: null },
-        orderBy: { createdAt: 'asc' },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       });
       if (next) {
         await this.prisma.photo.update({
@@ -175,13 +152,15 @@ export class PhotosService implements OnModuleInit {
       }
     }
 
-    // Storage 에서도 제거 (실패해도 응답은 성공 — orphan 은 cron 으로 청소)
-    const { error } = await this.supabase.admin.storage.from(BUCKET).remove([photo.storageKey]);
-    if (error) {
-      this.logger.warn(`storage 삭제 실패 (orphan 처리 예정): ${error.message}`);
-    }
+    // 저장소에서도 제거 (실패해도 응답은 성공 — orphan 은 cron 으로 청소)
+    await this.storage.remove([photo.storageKey]);
 
     return { deleted: true };
+  }
+
+  /** 프로필 저장에서 빠진 사진의 파일을 지운다 — 실패해도 던지지 않는다(저장소가 경고만 남긴다) */
+  async removeStored(keys: string[]): Promise<void> {
+    await this.storage.remove(keys);
   }
 
   async setMain(userId: string, photoId: string): Promise<PhotoView[]> {
@@ -216,9 +195,7 @@ export class PhotosService implements OnModuleInit {
   }
 
   private async toView(photo: Photo): Promise<PhotoView> {
-    const { data } = await this.supabase.admin.storage
-      .from(BUCKET)
-      .createSignedUrl(photo.storageKey, SIGNED_URL_TTL);
+    const signedUrl = await this.storage.viewUrl(photo.storageKey, SIGNED_URL_TTL);
 
     return {
       id: photo.id,
@@ -226,7 +203,7 @@ export class PhotosService implements OnModuleInit {
       isMain: photo.isMain,
       reviewStatus: photo.reviewStatus,
       moderationFlags: photo.moderationFlags,
-      signedUrl: data?.signedUrl ?? null,
+      signedUrl,
       createdAt: photo.createdAt,
     };
   }

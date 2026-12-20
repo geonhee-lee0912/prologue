@@ -6,11 +6,13 @@ import {
   LLM_PROVIDER,
   PAYMENT_PROVIDER,
   PHOTO_MODERATION_PROVIDER,
+  PHOTO_STORAGE_PROVIDER,
   PUSH_PROVIDER,
   SMS_PROVIDER,
 } from '@prologue/shared';
 import { galpiMockRespond } from '../galpi/mock-responder';
 import { PrismaService } from '../prisma/prisma.service';
+import { SupabaseService } from '../supabase/supabase.service';
 import { createLlmProvider } from './llm-provider.factory';
 import { MockFaceVerificationService } from './mock-face-verification.service';
 import { MockIdentityVerificationService } from './mock-identity-verification.service';
@@ -18,6 +20,7 @@ import { MockPaymentService } from './mock-payment.service';
 import { MockPhotoModerationService } from './mock-photo-moderation.service';
 import { MockPushService } from './mock-push.service';
 import { MockSmsService } from './mock-sms.service';
+import { createPhotoStorage } from './photo-storage.factory';
 
 /**
  * 외부 서비스 제공자 (Provider) 의 DI 등록.
@@ -39,6 +42,11 @@ import { MockSmsService } from './mock-sms.service';
     { provide: PUSH_PROVIDER, useClass: MockPushService },
     { provide: PAYMENT_PROVIDER, useClass: MockPaymentService },
     {
+      provide: PHOTO_STORAGE_PROVIDER,
+      inject: [ConfigService, SupabaseService],
+      useFactory: (config: ConfigService, supabase: SupabaseService) => createPhotoStorage((key) => config.get<string>(key), supabase),
+    },
+    {
       provide: LLM_PROVIDER,
       inject: [ConfigService, PrismaService],
       useFactory: (config: ConfigService, prisma: PrismaService) =>
@@ -57,6 +65,7 @@ import { MockSmsService } from './mock-sms.service';
     PHOTO_MODERATION_PROVIDER,
     PUSH_PROVIDER,
     PAYMENT_PROVIDER,
+    PHOTO_STORAGE_PROVIDER,
     LLM_PROVIDER,
   ],
 })

@@ -22,7 +22,7 @@ export class OnboardingController {
   @ApiOperation({
     summary: '온보딩 진행 상태 조회',
     description:
-      '본인/얼굴/나이/관계설문/매너서약/싱글서약/프로필/대표사진 상태와 다음 단계(nextStep)를 반환.',
+      '본인인증·기본 프로필 완료 여부와 다음 단계(nextStep)를 반환.',
   })
   getStatus(@CurrentUser() user: CurrentUserData) {
     return this.service.getStatus(user.userId);

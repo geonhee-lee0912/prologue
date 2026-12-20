@@ -17,12 +17,14 @@ describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
     expect(await readSessionEntry(stored, completed, 'verification')).toEqual({ kind: 'ready', destination: '/my/j03-verifications' });
     expect(await readSessionEntry(stored, completed, '/other')).toEqual({ kind: 'ready', destination: '/friends' });
   });
-  it('인증이나 내 소개는 남은 단계에서 계속하고, 폐기되었거나 알 수 없는 단계를 홈으로 통과시키지 않는다', async () => {
+  it('본인인증·기본 프로필은 남은 단계로 바로 잇고, 알 수 없는 단계를 홈으로 통과시키지 않는다', async () => {
     for (const step of Object.keys(stepLabels) as Array<keyof typeof stepLabels>) {
       expect(await readSessionEntry(stored, async () => ({ nextStep: step }), 'verification')).toEqual({ kind: 'pending', step });
       expect(routeForStep(step)).not.toBe('/friends');
     }
-    expect(routeForStep('face_verification')).toContain('j03-verifications');
+    expect(routeForStep('identity_verification')).toBe('/a03-login?mode=signup&step=consent');
+    expect(routeForStep('basic_profile')).toBe('/me/write-profile');
+    expect(await readSessionEntry(stored, async () => ({ nextStep: 'face_verification' as OnboardingStep }))).toEqual({ kind: 'error' });
     expect(await readSessionEntry(stored, async () => ({ nextStep: 'unknown' as OnboardingStep }))).toEqual({ kind: 'error' });
     expect(await readSessionEntry(stored, async () => null as never)).toEqual({ kind: 'error' });
   });

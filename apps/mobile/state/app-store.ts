@@ -19,7 +19,7 @@ import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, typ
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, MeetingDetails } from '../domain/types';
-import { activityLine, introductionFacts, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
+import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
 import type { SignupDocument } from '../domain/signup-documents';
 import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenarios';
 import { findNewsQuestion } from '../mock/news-questions';
@@ -72,6 +72,8 @@ export interface AppStore extends AppState, ShopSlice {
   confirmSignupConsent: (advertisingPushConsent: boolean) => void;
   saveReligionChoice: (value: string | null) => void;
   resetSignupConsent: () => void;
+  /** 본인인증 결과의 성별·출생연도를 내 프로필에 둔다 (가입 연결 설계 6.2) */
+  setIdentityResult: (result: { gender: 'male' | 'female'; birthYear: number }) => void;
   /** 가입 동의 화면에서 체크한 문서 — 약관 상세의 "동의하고 돌아가기"도 여기에 체크한다 */
   signupChecked: SignupDocument[];
   setSignupChecked: (ids: SignupDocument[]) => void;
@@ -105,6 +107,13 @@ export interface AppStore extends AppState, ShopSlice {
   cancelIntroductionRequest: () => void;
   deliverRequestedIntroduction: (requestId: string, recipient?: string | null) => void;
   introductionCriteria: IntroductionCriteria | null;
+  /** 서버에 올린 사진 — 사진 주소 → 서버 사진 ID. 저장할 때 다시 올리지 않으려고 쓴다 */
+  serverPhotoIds: Record<string, string>;
+  setServerPhotoIds: (ids: Record<string, string>) => void;
+  /** 계정이 바뀔 때 — 앞 계정의 프로필·사진 ID·대화를 비우고 앱을 처음 연 상태로 */
+  resetAccountData: () => void;
+  /** 서버에 저장된 기본 프로필을 내 프로필로 둔다 — 다른 기기·다시 로그인할 때 */
+  loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>, identity?: { gender: 'male' | 'female' | null; birthYear: number | null }) => void;
   saveIntroductionCriteria: (input: IntroductionCriteria) => void;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
@@ -339,6 +348,23 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   }),
   introductionRequest: null,
   introductionCriteria: null,
+  serverPhotoIds: {},
+  setServerPhotoIds: ids => set({ serverPhotoIds: ids }),
+  resetAccountData: () => { get().loadScenario(get().scenario); set({ serverPhotoIds: {} }); },
+  loadServerProfile: (input, photoIds, identity) => set((s) => {
+    if (!isBasicProfileComplete(input)) return s;
+    const known = { ...(identity?.gender ? { gender: identity.gender } : {}),
+      ...(identity?.birthYear ? { age: new Date().getFullYear() - identity.birthYear } : {}) };
+    const criteria = criteriaFrom(input);
+    const profile = { ...input, ...criteria };
+    return {
+      signupProfile: profile, introductionCriteria: criteria, serverPhotoIds: photoIds,
+      me: {
+        ...s.me, ...known, area: profile.area, selfIntroduction: profile.selfIntroduction, allowedConditions: letterDetails(profile, 'labeled'),
+        practical: [activityLine(profile), ...introductionFacts(profile)],
+      },
+    };
+  }),
   saveIntroductionCriteria: input => set(s => {
     if (!validAgeRange(input)) return s;
     const criteria = criteriaFrom(input);
@@ -434,6 +460,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setAdvertisingPushConsent: consent => set({ advertisingPushConsent: consent }),
   confirmSignupConsent: (advertisingPushConsent) => set({ chatConsent: true, advertisingPushConsent }),
   resetSignupConsent: () => set({ chatConsent: false, advertisingPushConsent: false, signupChecked: [] }),
+  // 생일은 받지 않으므로 나이는 올해 − 출생연도 (서버의 나이 기준과 같다)
+  setIdentityResult: ({ gender, birthYear }) => set(s => ({ me: { ...s.me, gender, age: new Date().getFullYear() - birthYear } })),
   signupChecked: [],
   setSignupChecked: ids => set({ signupChecked: ids }),
   saveReligionChoice: (value) => set((s) => {

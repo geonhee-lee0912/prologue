@@ -740,4 +740,22 @@ describe('서고 수집 실행', () => {
     expect(known.checkAndMarkKnown.mock.calls).toEqual([['u2', now]]);
     expect(warn.mock.calls).toEqual([['ingest failed user=u1 error=Error'], ['sweep ingest failed user=u1']]);
   });
+
+  describe('직접 적은 값 (가입 연결 설계 5.2 규칙 2)', () => {
+    const factReply = (key: string, value: string) =>
+      new MockLlmProvider({ responses: [JSON.stringify({ claims: [], facts: [{ key, value }] })] });
+
+    it('수집은 직접 적은 회사명을 덮어쓰지 않고 들은 값만 남긴다', async () => {
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사', source: 'self', letterAllowed: false }, update: {} });
+      await service(factReply('company', 'B사')).runForUser('u1', T(30));
+      expect(db.profileFacts[0]).toMatchObject({ value: 'A사', source: 'self', letterAllowed: false, heardValue: 'B사' });
+      expect(db.profileFacts[0].heardAt).toBeInstanceOf(Date);
+    });
+
+    it('수집의 자유 글 연봉은 income_band 가 self 면 heardValue 로만', async () => {
+      await db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'income_band' } }, create: { userId: 'u1', key: 'income_band', value: '5천만원대', source: 'self', letterAllowed: true }, update: {} });
+      await service(factReply('income_band', '6천만원대')).runForUser('u1', T(30));
+      expect(db.profileFacts[0]).toMatchObject({ value: '5천만원대', source: 'self', letterAllowed: true, heardValue: '6천만원대' });
+    });
+  });
 });

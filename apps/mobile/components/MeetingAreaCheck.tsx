@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { GalpiMessage } from '../domain/types';
+import { syncCriteria } from '../lib/profile-server-live';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -36,6 +37,7 @@ export function MeetingAreaCheck({ message, style }: { message: Extract<GalpiMes
   function save() {
     confirm(message.id, areas);
     setDraft(null);
+    void syncCriteria(useAppStore.getState().introductionCriteria);
   }
 
   return <View style={[styles.card, style]}>

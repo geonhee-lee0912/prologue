@@ -6,6 +6,7 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
 import { CompleteIdentityDto } from './dto/complete-identity.dto';
 import { KakaoExchangeCodeDto } from './dto/kakao-exchange-code.dto';
+import { LoginAppleDto } from './dto/login-apple.dto';
 import { LoginKakaoDto } from './dto/login-kakao.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { SendOtpDto } from './dto/send-otp.dto';
@@ -95,6 +96,14 @@ export class AuthController {
   })
   async loginKakao(@Body() dto: LoginKakaoDto): Promise<AuthResponse> {
     return this.authService.loginKakao(dto);
+  }
+
+  @Public()
+  @Post('login/apple')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Apple 로그인 — 가입한 Apple 계정이면 토큰 발급' })
+  async loginApple(@Body() dto: LoginAppleDto): Promise<AuthResponse> {
+    return this.authService.loginApple(dto);
   }
 
   @Public()

@@ -2,6 +2,7 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   ErrorCode,
+  isBasicProfileComplete,
   MANNER_PLEDGE_COPY,
   POLICY,
   SINGLE_PLEDGE_COPY,
@@ -9,19 +10,21 @@ import {
 } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
+import { fromStored, type ReadFact } from '../profile/basic-profile.mapper';
 import type { PledgeDto } from './dto/pledge.dto';
 import type { RelationshipPreferenceDto } from './dto/relationship-preference.dto';
 
 export interface OnboardingStatusView {
   identityVerified: boolean;
-  faceMatchStatus: 'not_submitted' | 'pending' | 'verified' | 'rejected';
-  ageVerified: boolean;
-  relationshipSurveyCompleted: boolean;
-  mannerPledgeAgreed: boolean;
-  singlePledgeAgreed: boolean;
-  hasMainPhoto: boolean;
-  hasProfileIntro: boolean;
+  basicProfileComplete: boolean;
   nextStep: OnboardingStep;
+}
+
+/** 가입 단계 — 본인인증 → 기본 프로필 → 완료 (가입 연결 설계 2026-12-19 6.4) */
+export function computeNextStep(s: Omit<OnboardingStatusView, 'nextStep'>): OnboardingStep {
+  if (!s.identityVerified) return 'identity_verification';
+  if (!s.basicProfileComplete) return 'basic_profile';
+  return 'completed';
 }
 
 /**
@@ -38,49 +41,34 @@ export class OnboardingService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async getStatus(userId: string): Promise<OnboardingStatusView> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        auth: true,
-        profile: true,
-        relationshipPreference: true,
-        photos: { where: { isMain: true, deletedAt: null }, take: 1 },
-      },
-    });
+  /** 로그인 응답이 함께 쓰는 남은 가입 단계 */
+  async nextStepFor(userId: string): Promise<OnboardingStep> {
+    return (await this.getStatus(userId)).nextStep;
+  }
 
+  /**
+   * 상태(status)가 아니라 데이터로 본다 — 본인이 적은 칸·사진으로 기본 프로필을 다시 만들어
+   * 앱과 같은 필수 항목 검사를 돌린다. 갈피가 들은 칸은 세지 않는다.
+   */
+  async getStatus(userId: string): Promise<OnboardingStatusView> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { auth: true } });
     if (!user) {
       throw new AppException(ErrorCode.NOT_FOUND, '사용자를 찾을 수 없습니다.', HttpStatus.NOT_FOUND);
     }
-
-    const view: Omit<OnboardingStatusView, 'nextStep'> = {
-      identityVerified: user.auth?.identityVerified ?? false,
-      faceMatchStatus: user.auth?.faceMatchStatus ?? 'not_submitted',
-      ageVerified: user.auth?.ageVerified ?? false,
-      relationshipSurveyCompleted: user.relationshipPreference !== null,
-      mannerPledgeAgreed: user.auth?.mannerPledgeAgreed ?? false,
-      singlePledgeAgreed: user.auth?.singlePledgeAgreed ?? false,
-      hasMainPhoto: user.photos.length > 0,
-      hasProfileIntro:
-        (user.profile?.intro?.length ?? 0) >= POLICY.profile.minIntroLength,
-    };
-
-    return { ...view, nextStep: this.computeNextStep(view) };
-  }
-
-  /** 온보딩 단계 결정 — 화면 순서: 본인→얼굴→나이확인→관계설문→매너→싱글→프로필→완료 */
-  private computeNextStep(s: Omit<OnboardingStatusView, 'nextStep'>): OnboardingStep {
-    if (!s.identityVerified) return 'identity_verification';
-    if (!s.hasMainPhoto || s.faceMatchStatus !== 'verified') {
-      // 얼굴 인증은 대표 사진 필요 — 둘 다 합쳐서 face_verification 단계로
-      return 'face_verification';
-    }
-    if (!s.ageVerified) return 'age_check';
-    if (!s.relationshipSurveyCompleted) return 'relationship_survey';
-    if (!s.mannerPledgeAgreed) return 'manner_pledge';
-    if (!s.singlePledgeAgreed) return 'single_pledge';
-    if (!s.hasProfileIntro) return 'profile_intro';
-    return 'completed';
+    const [facts, profile, photos] = await Promise.all([
+      this.prisma.profileFact.findMany({ where: { userId } }),
+      this.prisma.profile.findUnique({ where: { userId } }),
+      this.prisma.photo.findMany({ where: { userId, deletedAt: null }, select: { id: true } }),
+    ]);
+    const basic = fromStored({
+      user,
+      facts: facts as ReadFact[],
+      // 필수 검사는 사진 수만 본다 — 서명 URL 을 만들지 않는다
+      photos: photos.map((p) => ({ id: p.id, url: p.id })),
+      displayName: profile?.displayName ?? null,
+    });
+    const view = { identityVerified: user.auth?.identityVerified ?? false, basicProfileComplete: isBasicProfileComplete(basic) };
+    return { ...view, nextStep: computeNextStep(view) };
   }
 
   async saveRelationshipPreference(

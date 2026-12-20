@@ -40,7 +40,7 @@ export function Withdrawal({ preview }: { preview: boolean }) {
     } finally {
       setBusy(false);
     }
-    if (result === 'withdrawn') setStep('done');
+    if (result === 'withdrawn') { state.resetAccountData(); setStep('done'); }
     else if (result === 'login') router.replace({ pathname: '/a03-login', params: { mode: 'login' } });
     else setFailed(true);
   }

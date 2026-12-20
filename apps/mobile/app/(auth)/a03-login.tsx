@@ -1,33 +1,52 @@
 import { Ionicons } from '@expo/vector-icons';
-import { ErrorCode } from '@prologue/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { IdentityIntro } from '../../components/IdentityIntro';
+import { MockAccountPicker } from '../../components/MockAccountPicker';
+import { MockIdentitySheet } from '../../components/MockIdentitySheet';
 import { SignupConsent } from '../../components/SignupConsent';
 import { IconButton, Screen } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
-import { socialAuth, type SocialProvider } from '../../lib/social-auth';
+import type { MockIdentityInput } from '../../lib/identity-verification';
+import { finishIdentity, startSignup, type SignupDeps } from '../../lib/signup-server';
+import { isDevBuild, socialAuth, type SocialCredential, type SocialProvider } from '../../lib/social-auth';
+import { useAppStore } from '../../state/app-store';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
+/** 고른 계정 — 약관 화면으로 넘어가도 본인인증 시작 때까지 들고 있는다. 앱을 새로 열면 다시 고른다 */
+let pendingCredential: SocialCredential | null = null;
+
+const signupDeps: SignupDeps = {
+  api,
+  setTokens: (accessToken, refreshToken) => authStorage.setTokens(accessToken, refreshToken),
+  setIdentityResult: result => useAppStore.getState().setIdentityResult(result),
+  resetAccount: () => useAppStore.getState().resetAccountData(),
+};
+
+const ALREADY_JOINED = ['이미 가입한 계정이 있어요', '그 계정으로 들어갈게요.'] as const;
 
 /**
  * A03 — 로그인·가입
  *
  * 카카오·Apple 계정으로 들어온다 (운영자 결정 2026-12-06). 카카오 로그인을 두면 App Store 심사 지침 4.8에 따라 Apple 로그인도 같은 높이로 둔다.
- * 가입은 계정 선택 → 약관 동의(step=consent) → 본인인증 안내 → 기본 프로필 순서다.
- * 로그인에서 카카오로 가입한 적이 없다고 나오면 가입으로 넘어간다. Apple 은 서버 창구가 아직 없다.
+ * 가입은 계정 선택 → 약관 동의(step=consent) → 본인인증 → 기본 프로필 순서다 (가입 연결 설계 6.2).
+ * 고른 계정으로 먼저 로그인해 보고, 가입한 적이 없을 때만 약관으로 간다.
+ * 개발 빌드에서는 테스트 계정·모의 본인인증 화면을 쓴다. 실제 카카오·Apple·본인인증 업체는 운영자 승인 뒤 연결한다.
  */
 export default function A03Login() {
   const router = useRouter();
   const { mode, step, returnTo, help } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string }>();
   const signup = mode === 'signup';
   const [showHelp, setShowHelp] = useState(help === '1');
-  const [showIdentity, setShowIdentity] = useState(false);
+  const [picker, setPicker] = useState<SocialProvider | null>(null);
+  const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock'>('closed');
   const [identityCancelled, setIdentityCancelled] = useState(false);
-  const [busy, setBusy] = useState<SocialProvider | null>(null);
+  const [identityError, setIdentityError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<SocialProvider | 'identity' | null>(null);
+  const sessionId = useRef<string | null>(null);
 
   function notify(title: string, message: string) {
     if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
@@ -35,41 +54,93 @@ export default function A03Login() {
   }
 
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
-  const toConsent = () => router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
+  const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
 
-  async function onSocial(provider: SocialProvider) {
+  function onSocial(provider: SocialProvider) {
+    if (isDevBuild()) return setPicker(provider);
+    void continueWith(provider);
+  }
+
+  async function continueWith(provider: SocialProvider, testAccount?: number) {
+    setPicker(null);
     setBusy(provider);
     try {
-      // 실제 연결 때 이 자격을 본인인증 시작(identityStart)에 넘겨 계정에 잇는다
-      const credential = await socialAuth.signIn(provider);
-      if (signup) return toConsent();
-      if (provider === 'apple') {
-        notify('Apple 로그인 준비 중', '서버에 Apple 로그인 창구를 만든 뒤 열려요.');
-        return;
+      const credential = await socialAuth.signIn(provider, testAccount);
+      const next = await startSignup(signupDeps, credential);
+      if (next.kind === 'loggedIn') {
+        if (signup) notify(...ALREADY_JOINED);
+        return toSplash();
       }
-      const res = await api.loginKakao(credential.token);
-      await authStorage.setTokens(res.accessToken, res.refreshToken);
-      router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
-    } catch (e) {
-      if (e instanceof ApiError && e.code === ErrorCode.KAKAO_NOT_REGISTERED) return toConsent();
+      pendingCredential = credential;
+      sessionId.current = null;
+      router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
+    } catch {
       notify('로그인하지 못했어요', '잠시 뒤 다시 시도해 주세요.');
     } finally {
       setBusy(null);
     }
   }
 
+  function closeIdentity() {
+    setIdentityStage('closed');
+    setIdentityCancelled(true);
+    setIdentityError(null);
+  }
+
+  function startIdentity() {
+    if (!pendingCredential) {
+      setIdentityStage('closed');
+      notify('계정을 다시 골라 주세요', '가입할 계정을 고른 뒤 본인인증을 이어 갈게요.');
+      return router.replace({ pathname: '/a03-login', params: { mode: 'signup' } });
+    }
+    if (!isDevBuild()) return notify('본인인증 준비 중', '본인인증 업체를 연결한 뒤 열려요.');
+    setIdentityStage('mock');
+  }
+
+  async function onIdentityDone(input: MockIdentityInput) {
+    setBusy('identity');
+    setIdentityError(null);
+    try {
+      if (!sessionId.current) {
+        sessionId.current = (await api.identityStart(pendingCredential ?? undefined)).sessionId;
+      }
+      const result = await finishIdentity(signupDeps, { sessionId: sessionId.current, input, checked: useAppStore.getState().signupChecked });
+      if (result.kind === 'ok') {
+        pendingCredential = null;
+        sessionId.current = null;
+        setIdentityStage('closed');
+        if (result.isNewUser) return router.replace('/me/write-profile');
+        notify(...ALREADY_JOINED);
+        return router.replace('/a01-splash');
+      }
+      if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
+      sessionId.current = null;
+      setIdentityStage('closed');
+      if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
+      if (result.kind === 'expired') return notify('본인인증 시간이 지났어요', '다시 시작해 주세요.');
+      notify('가입하지 못했어요', '잠시 뒤 다시 시도해 주세요.');
+    } catch (e) {
+      // 본인인증 시작이 안 된 경우 — 연결 문제면 입력은 그대로 두고 다시 시도한다
+      if (!(e instanceof ApiError)) return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
+      setIdentityStage('closed');
+      notify('가입하지 못했어요', '잠시 뒤 다시 시도해 주세요.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   if (signup && step === 'consent') {
-    const closeIdentity = () => { setShowIdentity(false); setIdentityCancelled(true); };
     return (
       <>
         <SignupConsent
           onBack={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } })}
-          onContinue={() => { setIdentityCancelled(false); setShowIdentity(true); }}
+          onContinue={() => { setIdentityCancelled(false); setIdentityStage('intro'); }}
           identityCancelled={identityCancelled}
         />
-        <Modal visible={showIdentity} onRequestClose={closeIdentity} animationType="fade">
-          {/* 실제 인증 업체 연결 전에는 "본인인증 하기"가 업체 화면 대신 바로 프로필 작성으로 간다 */}
-          <IdentityIntro onBack={closeIdentity} onStart={() => { setShowIdentity(false); router.push('/me/write-profile'); }} />
+        <Modal visible={identityStage !== 'closed'} onRequestClose={closeIdentity} animationType="fade">
+          {identityStage === 'mock'
+            ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
+            : <IdentityIntro onBack={closeIdentity} onStart={startIdentity} />}
         </Modal>
       </>
     );
@@ -102,6 +173,9 @@ export default function A03Login() {
           </Pressable>}
         </View>
       </View>
+      <Modal visible={picker !== null} onRequestClose={() => setPicker(null)} animationType="fade">
+        {picker && <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />}
+      </Modal>
     </Screen>
   );
 }
@@ -117,7 +191,7 @@ const PROVIDERS = {
 
 function SocialButton({ provider, busy, onPress }: {
   provider: SocialProvider;
-  busy: SocialProvider | null;
+  busy: SocialProvider | 'identity' | null;
   onPress: (provider: SocialProvider) => void;
 }) {
   const { label, icon, background, text } = PROVIDERS[provider];

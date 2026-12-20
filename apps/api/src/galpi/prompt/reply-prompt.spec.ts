@@ -2,7 +2,7 @@ import { FORBIDDEN_EXPRESSIONS, type WikiPageKey } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
 import { GALPI_SYSTEM_PROMPT } from './system-prompt';
 import { MOVE_INSTRUCTIONS } from './move-instruction';
-import { buildReplyMessages, type ReplyPromptInput, type TurnDirection } from './reply-prompt';
+import { buildContext, buildReplyMessages, profileLines, type ReplyPromptInput, type TurnDirection } from './reply-prompt';
 import { REPORT_SYSTEM_PROMPT } from '../report/report.prompt';
 
 const emptyPages = (): Record<WikiPageKey, string[]> => ({
@@ -24,6 +24,7 @@ const input = (over: Partial<ReplyPromptInput> = {}): ReplyPromptInput => ({
   flags: { sensitiveJustNow: false, skipped: false },
   history: [{ sender: 'user', text: '퇴근하고 걸어요' }],
   turn: null,
+  profile: [],
   ...over,
 });
 
@@ -170,5 +171,27 @@ describe('실제 GPT-6 Luna 평가로 다듬은 지시 (12-13)', () => {
   it('리포트는 "당신"이라고 부르지 않고, 비어 있는 장은 말하지 않는다', () => {
     expect(REPORT_SYSTEM_PROMPT).toContain('"당신"이라고 부르지 않는다');
     expect(REPORT_SYSTEM_PROMPT).toContain('비어 있는 장은 언급하지 않는다');
+  });
+});
+
+describe('갈피가 아는 프로필 (가입 연결 설계 5.4)', () => {
+  it('지시에 프로필 줄이 들어가고 종교·정치 성향·이메일은 없다', () => {
+    const lines = profileLines({
+      smoking: { value: 'no', source: 'self' },
+      hobbies: { value: JSON.stringify({ items: ['산책'], note: '빵집' }), source: 'self' },
+      activities: { value: JSON.stringify([{ value: '마라톤', visible: false }]), source: 'self' },
+      company: { value: null, source: 'galpi' },
+      religion: { value: 'buddhist', source: 'self' },
+      political_view: { value: '중도', source: 'self' },
+      email: { value: 'me@example.com', source: 'self' },
+    });
+    expect(lines).toEqual(['흡연: 비흡연', '취미: 산책, 빵집', '추가 활동: 마라톤']);
+    const context = buildContext(input({ profile: lines }));
+    expect(context).toContain('[프로필]\n- 흡연: 비흡연');
+    expect(context).not.toMatch(/종교|정치|example\.com/);
+  });
+
+  it('프로필이 비면 머리말도 없다', () => {
+    expect(buildContext(input())).not.toContain('[프로필]');
   });
 });
