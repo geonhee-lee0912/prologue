@@ -77,7 +77,7 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
     expect(result.messages).toHaveLength(1);
     expect(result.messages[0]).toMatchObject({ from: 'me', text: '퇴근하고 걸어요' });
     expect(db.galpiStates[0]).toMatchObject({ replyDueAt: new Date(later(1).getTime() + 4_000), replyTier: 'normal', replyChoiceAnswer: false });
-    expect(result.status).toEqual({ input: 'free', writing: true });
+    expect(result.status).toEqual({ input: 'free', writing: true, introReady: false });
   });
 
   it('연달아 보낸 말은 같은 답에 모인다', async () => {
@@ -206,7 +206,7 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
     Object.assign(db.galpiStates[0], { knownAt: NOW, dayKey: '2026-10-11', dayFreeUsed: 1, threadOpener: null });
     await expect(service.send('u1', { text: '또 왔어요', clientId: cid() }, later(1))).rejects.toMatchObject({ code: ErrorCode.GALPI_DAILY_LIMIT });
     expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(0);
-    expect(await service.status('u1', later(1))).toEqual({ input: 'closed', writing: false });
+    expect(await service.status('u1', later(1))).toEqual({ input: 'closed', writing: false, introReady: false });
   });
 
   it('다 찼어도 갈피가 연 대화에는 답할 수 있다', async () => {
@@ -251,9 +251,9 @@ describe('받기와 예약 (에이전트 설계 13.2)', () => {
 
   it('status 는 대기 중인 답이 있으면 writing 이다', async () => {
     const { service } = await started();
-    expect(await service.status('u1', later(1))).toEqual({ input: 'free', writing: false });
+    expect(await service.status('u1', later(1))).toEqual({ input: 'free', writing: false, introReady: false });
     await service.send('u1', { text: '안녕', clientId: cid() }, later(1));
-    expect(await service.status('u1', later(1))).toEqual({ input: 'free', writing: true });
+    expect(await service.status('u1', later(1))).toEqual({ input: 'free', writing: true, introReady: false });
   });
 
   it('history after 는 그 뒤의 말만 오래된 순으로 준다', async () => {
@@ -588,5 +588,53 @@ describe('갈피 답 받기 (reply-llm — 먼저 말 걸기도 쓴다)', () => 
       .mockRejectedValue(new Error('down'));
     expect(await completeReply({ complete }, request)).toEqual({ reply: null, crisis: 'self_harm' });
     expect(complete).toHaveBeenCalledTimes(2);
+  });
+});
+describe('준비 끝과 열린 지역 확인 (소개 준비 연결 설계)', () => {
+  const T0 = new Date('2026-10-11T03:00:00Z');
+  const at = (ms: number) => new Date(T0.getTime() + ms);
+
+  async function started() {
+    const ctx = setup();
+    await ctx.service.start('u1', T0);
+    return ctx;
+  }
+
+  it('준비 끝 말이 없으면 상태의 introReady 는 false', async () => {
+    const { service } = await started();
+    expect((await service.status('u1', at(10))).introReady).toBe(false);
+  });
+
+  it('준비 끝 말이 있으면 상태와 보낸 결과의 introReady 가 true', async () => {
+    const { db, service } = await started();
+    db.galpiStates[0].knownAt = at(4);
+    await db.galpiMessage.create({ data: { userId: 'u1', sender: 'galpi', content: '준비 끝', quickReply: { type: 'intro_ready' }, createdAt: at(5) } });
+    expect((await service.status('u1', at(10))).introReady).toBe(true);
+    const sent = await service.send('u1', { text: '안녕', clientId: cid() }, at(20));
+    expect(sent.status?.introReady).toBe(true);
+  });
+
+  it('열린 지역 카드가 최근 50줄 밖이면 첫 페이지에 함께 온다', async () => {
+    const { db, service } = await started();
+    const card = await db.galpiMessage.create({ data: { userId: 'u1', sender: 'galpi', content: '지역', quickReply: { type: 'meeting_area' }, createdAt: at(100) } });
+    for (let i = 0; i < 60; i += 1) {
+      await db.galpiMessage.create({ data: { userId: 'u1', sender: i % 2 ? 'galpi' : 'user', content: `말 ${i}`, createdAt: at(200 + i) } });
+    }
+    const first = await service.start('u1', at(1000));
+    expect(first.messages[0].id).toBe(card.id);
+    expect(first.messages).toHaveLength(51);
+    const history = await service.history('u1', {});
+    expect(history.messages[0].id).toBe(card.id);
+  });
+
+  it('답한 지역 카드는 따로 끼우지 않는다', async () => {
+    const { db, service } = await started();
+    await db.galpiMessage.create({ data: { userId: 'u1', sender: 'galpi', content: '지역', quickReply: { type: 'meeting_area' }, answeredKey: 'confirm', createdAt: at(100) } });
+    for (let i = 0; i < 60; i += 1) {
+      await db.galpiMessage.create({ data: { userId: 'u1', sender: 'user', content: `말 ${i}`, createdAt: at(200 + i) } });
+    }
+    const first = await service.history('u1', {});
+    expect(first.messages).toHaveLength(50);
+    expect(first.messages.some((m) => m.text === '지역')).toBe(false);
   });
 });

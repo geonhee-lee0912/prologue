@@ -283,7 +283,7 @@ describe('선택지와 구독 이야기 버튼 (에이전트 설계 8·12장)', 
     const id = await ask(choice);
     const result = await service.answer('u1', id, 'c1', NOW);
     expect(result.messages.map((m) => [m.from, m.text])).toEqual([['me', '산책이요']]);
-    expect(result.status).toEqual({ input: 'free', writing: true });
+    expect(result.status).toEqual({ input: 'free', writing: true, introReady: false });
     expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('c1');
     expect(db.galpiStates[0]).toMatchObject({ replyTier: 'now', replyDueAt: NOW, replyChoiceAnswer: true, userTurns: 6 });
   });

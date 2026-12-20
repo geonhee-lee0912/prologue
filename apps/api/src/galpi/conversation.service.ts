@@ -82,8 +82,8 @@ export class ConversationService {
   async status(userId: string, now = new Date()): Promise<GalpiStatusDto> {
     await this.access.assertVerified(userId);
     const state = await this.prisma.galpiState.findUnique({ where: { userId } });
-    if (!state) return { input: 'free', writing: false };
-    return this.statusOf(state, await this.facts.forUser(userId), now);
+    if (!state) return { input: 'free', writing: false, introReady: false };
+    return this.statusOf(state, await this.facts.forUser(userId), now, await this.introReady(userId, state));
   }
 
   /**
@@ -273,7 +273,7 @@ export class ConversationService {
       void this.ingest.runForUser(userId).catch(() => this.logger.warn(`inline ingest failed user=${userId}`));
     }
     const latest = (await this.prisma.galpiState.findUnique({ where: { userId } })) ?? updated;
-    return { messages, status: this.statusOf(latest, facts, now) };
+    return { messages, status: this.statusOf(latest, facts, now, await this.introReady(userId, latest)) };
   }
 
   private gateInput(state: GalpiState, facts: OutsideFacts): Omit<GateInput, 'used' | 'thread' | 'sharing'> {
@@ -281,21 +281,28 @@ export class ConversationService {
     return { gathering, facts, known: state.knownAt !== null, limit };
   }
 
-  private statusOf(state: GalpiState, facts: OutsideFacts, now: Date): GalpiStatusDto {
+  /** 준비 끝 말이 있는가 — 알게 되기 전에는 있을 수 없어 읽지 않는다 */
+  private async introReady(userId: string, state: GalpiState): Promise<boolean> {
+    if (!state.knownAt) return false;
+    const ready = await this.prisma.galpiMessage.findFirst({ where: { userId, sender: 'galpi', quickReply: { path: ['type'], equals: 'intro_ready' } } });
+    return ready !== null;
+  }
+
+  private statusOf(state: GalpiState, facts: OutsideFacts, now: Date, introReady: boolean): GalpiStatusDto {
     const input = inputState({
       ...this.gateInput(state, facts),
       used: today(state, now).dayFreeUsed,
       thread: openThread(state, now),
       sharing: isSharing(readStoredSignals(state.lastSignals)),
     });
-    return { input, writing: state.replyDueAt !== null };
+    return { input, writing: state.replyDueAt !== null, introReady };
   }
 
   /** 다시 보낸 말 — 처음 저장한 말과 지금 상태 */
   private async replay(userId: string, first: GalpiMessage, now: Date): Promise<GalpiTurnResultDto> {
     const state = await this.started(userId);
     const ctx = await loadRenderContext(this.prisma, userId);
-    return { messages: [toMessageDto(first, ctx)], status: this.statusOf(state, await this.facts.forUser(userId), now) };
+    return { messages: [toMessageDto(first, ctx)], status: this.statusOf(state, await this.facts.forUser(userId), now, await this.introReady(userId, state)) };
   }
 
   private async load(userId: string, opts: { before?: string; after?: string; limit?: number }): Promise<GalpiTurnResultDto> {
@@ -322,6 +329,14 @@ export class ConversationService {
       orderBy: { createdAt: 'desc' },
       take: limit,
     });
-    return { messages: rows.reverse().map((m) => toMessageDto(m, ctx)) };
+    rows.reverse();
+    // 첫 페이지에 답하지 않은 지역 확인 카드가 창 밖이면 함께 준다 — 카드를 무시하고 오래 이야기해도 소개 준비가 막히지 않게 (소개 준비 연결 설계)
+    if (!beforeAt) {
+      const open = await this.prisma.galpiMessage.findFirst({
+        where: { userId, sender: 'galpi', answeredKey: null, quickReply: { path: ['type'], equals: 'meeting_area' } },
+      });
+      if (open && !rows.some((m) => m.id === open.id)) rows.unshift(open);
+    }
+    return { messages: rows.map((m) => toMessageDto(m, ctx)) };
   }
 }

@@ -157,6 +157,8 @@ export interface GalpiStatusDto {
   input: GalpiInputState;
   /** 갈피가 답을 적고 있다 — 기다리는 답이 있다 (에이전트 설계 7.3·7.4) */
   writing: boolean;
+  /** 만날 지역을 확인해 첫 소개 준비를 마쳤다 — 준비 끝 말(intro_ready)이 기록 창 밖이어도 앱이 안다 (소개 준비 연결 설계) */
+  introReady: boolean;
 }
 
 export interface GalpiTurnResultDto {
