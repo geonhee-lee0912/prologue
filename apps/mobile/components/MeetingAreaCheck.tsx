@@ -1,9 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { savedCriteria } from '../domain/introduction-criteria';
 import type { GalpiMessage } from '../domain/types';
-import { confirmAreasOnServer } from '../lib/meeting-area-server';
+import { confirmCardAreas, hydrateCriteriaIfMissing } from '../lib/meeting-area-server';
 import { syncCriteria } from '../lib/profile-server-live';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
@@ -27,8 +27,10 @@ export function ServerMeetingAreaCheck({ message, style }: { message: Extract<Ga
   const savedText = useAppStore(s => savedCriteria(s).meetingAreas.join('\n'));
   const saved = savedText ? savedText.split('\n') : [];
   const answeredKey = message.quickReply?.answeredKey ?? null;
+  // 시작 화면을 거치지 않고 들어왔으면 서버 프로필을 받아 둔다 — 확인한 지역이 0곳으로 보이지 않게
+  useEffect(() => { hydrateCriteriaIfMissing(); }, []);
   return <AreaCheckCard areas={saved} confirmed={answeredKey !== null} style={style} onSave={async areas =>
-    await confirmAreasOnServer(message.id, { ...savedCriteria(useAppStore.getState()), meetingAreas: areas }) === 'ok'} />;
+    await confirmCardAreas(message.id, areas) === 'ok'} />;
 }
 
 function AreaCheckCard({ areas: shown, confirmed, onSave, style }: {

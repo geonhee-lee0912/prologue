@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GalpiMessage } from '../domain/types';
-import { areaCardToConfirm, confirmAreasOnServer } from '../lib/meeting-area-server';
+import { areaCardToConfirm, confirmAreasOnServer, confirmCardAreas } from '../lib/meeting-area-server';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 vi.mock('../lib/profile-server-live', () => ({ liveProfileDeps: {} }));
+vi.mock('../lib/profile-server', () => ({ loadProfileWithin: vi.fn(), saveCriteriaToServer: vi.fn() }));
 vi.mock('../lib/galpi-server', () => ({ answerOnGalpiServer: vi.fn() }));
 vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }));
 
@@ -78,5 +79,34 @@ describe('areaCardToConfirm — 소개 기준 화면에서 지역을 바꾸면 �
 
   it('열린 카드가 없으면 null', () => {
     expect(areaCardToConfirm([], [], ['성수'])).toBeNull();
+  });
+});
+
+describe('confirmCardAreas — 카드에서 고른 지역만 바꾸고 나머지 기준은 서버의 값을 지킨다', () => {
+  const saved = { ...criteria, targetGender: 'female' as const, anyAge: false, minAge: '29', maxAge: '35', meetingAreas: [], longDistance: '괜찮아요' };
+
+  it('앱이 프로필을 받아 두었으면 그 기준에 지역만 바꿔 저장한다', async () => {
+    const { d } = deps();
+    const synced: unknown[] = [];
+    const result = await confirmCardAreas('a1', ['성수'], { ...d, sync: async c => { synced.push(c); return 'ok'; },
+      current: () => saved, hydrate: async () => { throw new Error('받지 않아야 한다'); } });
+    expect(result).toBe('ok');
+    expect(synced).toEqual([{ ...saved, meetingAreas: ['성수'] }]);
+  });
+
+  it('프로필을 아직 못 받았으면(시작 화면을 건너뜀) 서버에서 먼저 받은 기준에 지역만 바꾼다', async () => {
+    const { d } = deps();
+    const synced: unknown[] = [];
+    const result = await confirmCardAreas('a1', ['성수'], { ...d, sync: async c => { synced.push(c); return 'ok'; },
+      current: () => null, hydrate: async () => saved });
+    expect(result).toBe('ok');
+    expect(synced).toEqual([{ ...saved, meetingAreas: ['성수'] }]);
+  });
+
+  it('프로필을 받지 못하면 빈 기준으로 덮어쓰지 않고 실패한다', async () => {
+    const { d, calls } = deps();
+    const result = await confirmCardAreas('a1', ['성수'], { ...d, current: () => null, hydrate: async () => null });
+    expect(result).toBe('failed');
+    expect(calls).toEqual([]);
   });
 });

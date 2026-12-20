@@ -10,6 +10,7 @@ import { writeFileSync } from 'node:fs';
 import {
   findForbidden,
   POLICY,
+  quickReplyOptions,
   GALPI_COPY,
   GALPI_SKIP_TEXT,
   type LlmCompletionRequest,
@@ -29,6 +30,7 @@ import { ProactiveService } from '../src/galpi/proactive/proactive.service';
 import { MOVE_INSTRUCTIONS } from '../src/galpi/prompt/move-instruction';
 import { pageGaps } from '../src/galpi/known';
 import { QuickReplyService } from '../src/galpi/quick-reply.service';
+import { readQuickReply } from '../src/galpi/messages';
 import { FakePrisma } from '../src/galpi/testing/fake-prisma';
 import { IngestService } from '../src/galpi/wiki/ingest.service';
 import { WikiService } from '../src/galpi/wiki/wiki.service';
@@ -250,7 +252,7 @@ async function main(): Promise<void> {
       const practical = said.find((m) => m.quickReply?.type === 'practical' && !m.answeredKey);
       if (practical) {
         t = new Date(t.getTime() + MINUTE);
-        const answered = await quick.answer(persona.id, practical.id, practical.quickReply.options?.[0]?.key ?? 'yes', t);
+        const answered = await quick.answer(persona.id, practical.id, firstOptionKey(practical.quickReply), t);
         log.push(`나(버튼): ${answered.messages[0]?.text ?? '?'}`);
         for (const m of answered.messages.slice(1)) log.push(`갈피: ${m.text}`);
       }
@@ -282,6 +284,12 @@ async function main(): Promise<void> {
 }
 
 const HOUR = 60 * MINUTE;
+
+/** 저장된 버튼 칸(type·fact)에서 첫 답의 키 — DB 의 칸에는 선택지가 없다 */
+function firstOptionKey(stored: unknown): string {
+  const spec = readQuickReply(stored);
+  return spec ? quickReplyOptions(spec)[0]?.key ?? 'yes' : 'yes';
+}
 
 /** 가상 사용자마다 알게 됨에 닿았는지 — 요약 줄에 쓴다 */
 const knownSummary: string[] = [];
