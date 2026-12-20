@@ -702,8 +702,16 @@ describe('말 주고받기', () => {
   });
 
   describe('조건 정보 편지 허락은 서버가 묻는다 — 고정 수 (설계 4.2, 실제 평가 12-13)', () => {
-    const knowCompany = (db: FakePrisma) =>
-      db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사' }, update: {} });
+    const knowCompany = (db: FakePrisma, updatedAt = NOW) =>
+      db.profileFact.upsert({ where: { userId_key: { userId: 'u1', key: 'company' } }, create: { userId: 'u1', key: 'company', value: 'A사', updatedAt }, update: {} });
+
+    it('그 이야기가 나온 대화에서만 묻는다 — 지난 대화에서 안 조건은 다음 대화 첫마디에 꺼내지 않는다 (운영자 결정 12-20)', async () => {
+      const { db, llm, service } = await started([reply('오, 좋은 아침이에요.')]);
+      await knowCompany(db, new Date(NOW.getTime() - (POLICY.galpi.agent.threadIdleMinutes + 1) * 60_000));
+      const result = await service.send('u1', { text: '좋은 아침이에요' }, later(1));
+      expect(contextOf(llm)).not.toContain(`[이번 수] ${MOVE_INSTRUCTIONS.react}`);
+      expect(result.messages.map((m) => m.text)).not.toContain(GALPI_COPY.conditionAsk.company);
+    });
 
     it('물을 조건이 있으면 모델은 반응만 하고, 서버가 정해진 말과 버튼을 붙인다', async () => {
       const { db, llm, service } = await started([reply('오, 판교에 있구나.')]);
