@@ -4,13 +4,13 @@
     {
       "name": "mobile-web",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "mobile", "web"],
+      "runtimeArgs": ["pnpm", "--filter", "mobile", "exec", "expo", "start"],
       "port": 8081
     },
     {
       "name": "mobile-web-offline",
       "runtimeExecutable": "corepack",
-      "runtimeArgs": ["pnpm", "--filter", "mobile", "exec", "expo", "start", "--web", "--offline"],
+      "runtimeArgs": ["pnpm", "--filter", "mobile", "exec", "expo", "start", "--offline"],
       "port": 8081
     },
     {
