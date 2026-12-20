@@ -11,6 +11,7 @@ import { loadChatTheme } from '../state/chat-theme';
 import { installScrollIndicators } from '../theme/scroll-indicators';
 import { useIntroductionDelivery } from '../mock/use-introduction-delivery';
 import { useLetterNotificationRoute } from '../lib/use-letter-notification-route';
+import { startGalpiReadPersistence } from '../lib/galpi-home';
 
 export default function RootLayout() {
   // 갈피 대화방 시안은 화면이 열리기 전에 놓는다 — 열린 뒤에 바꾸면 대화 끝으로 내려가지 않는다
@@ -43,6 +44,8 @@ export default function RootLayout() {
     return () => { clearTimeout(timer); foreground.remove(); };
   }, [membership]);
   useEffect(installScrollIndicators, []);
+  // 갈피 대화를 어디까지 읽었는지 기기에 남긴다 — 홈의 안 읽은 개수가 앱을 다시 켜도 이어진다
+  useEffect(startGalpiReadPersistence, []);
 
   useEffect(() => {
     const params = __DEV__ && Platform.OS === 'web' ? new URLSearchParams(window.location.search) : null;

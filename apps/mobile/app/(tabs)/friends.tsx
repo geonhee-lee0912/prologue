@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AppState as NativeAppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { CountBadge } from '../../components/CountBadge';
 import { ChatListRow } from '../../components/ChatListRow';
@@ -15,14 +15,16 @@ import { HomeBanner } from '../../components/HomeBanner';
 import { HomeGuideCard } from '../../components/HomeGuideCard';
 import { Screen } from '../../components/ui';
 import { Photo } from '../../components/Photo';
-import { buildChatList } from '../../domain/chat-list';
+import { buildChatList, firstGreetingText } from '../../domain/chat-list';
+import { homeSections, initialHomeSection, type HomeSection } from '../../domain/home-sections';
+import { galpiUsesServer } from '../../lib/galpi-server';
+import { refreshGalpiHome, stopGalpiHomeRefresh } from '../../lib/galpi-home';
 import type { GalpiRow as GalpiRowModel } from '../../domain/chat-list';
 import { connectedFriendProfile } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
-const homeTabs = ['대화', '친구', '소식'] as const;
 const questionKeys = newsQuestions.map(q => 'question:' + q.id);
 const liveAiFriends = [{ id: 'galpi', subtitle: '나를 알아가며 어울리는 사람을 소개해요' }] as const;
 
@@ -30,9 +32,31 @@ export default function FriendsTab() {
   const t = useTheme();
   const router = useRouter();
   const state = useAppStore();
-  const params = useLocalSearchParams<{ section?: string; bannerPosition?: string; guideCard?: string }>();
+  const params = useLocalSearchParams<{ section?: string; bannerPosition?: string; guideCard?: string; preview?: string }>();
+  // 로그인한 사용자면 갈피 줄을 서버에서 가져오고 소식 칩을 숨긴다. 미리보기는 앱 안의 예시로 돈다 (설계 2026-12-20)
+  const preview = __DEV__ && !!params.preview;
+  const [source, setSource] = useState<'checking' | 'server' | 'mock'>(preview ? 'mock' : 'checking');
+  useEffect(() => {
+    if (preview) return;
+    let live = true;
+    void galpiUsesServer().then(server => { if (live) setSource(server ? 'server' : 'mock'); });
+    return () => { live = false; };
+  }, [preview]);
+  const focused = useRef(false);
+  const refresh = useCallback(() => { if (!preview) void refreshGalpiHome(); }, [preview]);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    refresh();
+    return () => { focused.current = false; stopGalpiHomeRefresh(); };
+  }, [refresh]));
+  useEffect(() => {
+    const foreground = NativeAppState.addEventListener('change', status => { if (status === 'active' && focused.current) refresh(); });
+    return () => foreground.remove();
+  }, [refresh]);
+  const homeTabs = homeSections(source !== 'mock');
   const bannerBelowTabs = __DEV__ && params.bannerPosition === 'below-tabs';
-  const [section, setSection] = useState<(typeof homeTabs)[number]>(params.section === 'news' || params.section === 'intro' ? '소식' : '대화');
+  const [picked, setSection] = useState<HomeSection>(() => initialHomeSection(params.section, homeSections(false)));
+  const section: HomeSection = homeTabs.includes(picked) ? picked : '대화';
   const chats = buildChatList(state);
   const today = localDateKey(new Date());
   const tasteCard = state.tasteCards.find(card => card.date === today);
@@ -54,12 +78,7 @@ export default function FriendsTab() {
   };
   const introduction = state.signupProfile?.selfIntroduction?.trim();
   const galpiLastAt = state.galpiMessages[state.galpiMessages.length - 1]?.at ?? '';
-  // 첫 인사 앞의 손 흔드는 표정은 세지 않는다 — 인사 한 통만 있을 때 홈에 펼쳐 보인다
-  const greetingRows = state.galpiMessages.filter(message => message.kind !== 'emoticon');
-  const firstMessage = greetingRows[0];
-  const expandedGreeting = state.firstRunDone && !state.connections.length &&
-    greetingRows.length === 1 && firstMessage.from === 'galpi' && firstMessage.kind === 'text'
-    ? firstMessage.text : null;
+  const expandedGreeting = firstGreetingText(state);
   const threads = [
     ...chats.active.map(row => ({ kind: 'person' as const, lastAt: row.lastAt ?? '', row })),
     { kind: 'galpi' as const, lastAt: galpiLastAt },

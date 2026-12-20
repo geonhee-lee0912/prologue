@@ -8,7 +8,7 @@ import * as A from '../domain/actions';
 import { pinnedLetter, withdrawSharing } from '../domain/letters';
 import { criteriaFrom, remainingIntroductions, savedCriteria, type IntroductionCriteria, type IntroductionRequest } from '../domain/introduction-criteria';
 import { validAgeRange } from '../domain/signup-profile';
-import { readVisibleGalpiMessages } from '../domain/galpi-read';
+import { readVisibleGalpiMessages, withRestoredGalpiRead } from '../domain/galpi-read';
 import { mergeServerMessages, type GalpiFailure, type GalpiServerResult } from '../domain/galpi-sync';
 import { decideMockNoShowAppeal, introductionsPausedForNoShow, submitNoShowAppeal } from '../domain/no-show';
 import { answerOffer, canPitch, trialOfferAfterLetter } from '../domain/subscription-pitch';
@@ -146,6 +146,8 @@ export interface AppStore extends AppState, ShopSlice {
   useVenueFeedbackCriterion: (key: FeedbackKey, suggestionId: string) => void;
   openGalpiChat: () => void;
   markGalpiRead: (visibleIds?: string[]) => void;
+  /** 기기에 남긴 읽은 위치를 되살린다 — 지금보다 나중일 때만 */
+  restoreGalpiRead: (at: string | null) => void;
   chooseLetterCandidate: (letterId: string, candidateId: string) => void;
   changeOwnLetterStory: (letterId: string, storyId: string | null, change: OwnStoryChange) => void;
   saveLetterTaste: (letterId: string, draft: string) => boolean;
@@ -566,6 +568,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     const read = readVisibleGalpiMessages(s, visibleIds);
     return read ? { galpiReadIds: read } : s;
   }),
+  restoreGalpiRead: at => set(s => withRestoredGalpiRead(s, at)),
   chooseLetterCandidate: (letterId, candidateId) => set((s) => A.chooseLetterCandidate(s, letterId, candidateId)),
   saveLetterTaste: (letterId, draft) => {
     const privateLetterTaste = correctedLetterTaste(get(), letterId, draft, new Date());

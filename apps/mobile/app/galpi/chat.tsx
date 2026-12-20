@@ -25,7 +25,8 @@ import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { galpiEntryMessage, isRowInView, unreadGalpiMessages, visibleGalpiMessages } from '../../domain/galpi-read';
 import { trialFollowupAt, useAppStore } from '../../state/app-store';
 import { GALPI_FAILURE_ACTION, GALPI_FAILURE_TEXT, GALPI_POLL_MS, latestServerId, retryable, type GalpiFailure } from '../../domain/galpi-sync';
-import { answerOnGalpiServer, galpiUsesServer, openGalpi, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../../lib/galpi-server';
+import { openGalpiRoom } from '../../lib/galpi-home';
+import { answerOnGalpiServer, galpiUsesServer, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../../lib/galpi-server';
 import { gathering } from '../../domain/launch';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -181,7 +182,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     if (source !== 'server') return;
     let live = true;
     setEntryFailure(null);
-    void openGalpi().then(result => {
+    void openGalpiRoom().then(result => {
       if (!live) return;
       if (result.kind === 'ok') {
         showServerGalpi(result.messages);
