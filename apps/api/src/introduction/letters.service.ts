@@ -1,0 +1,267 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { Introduction, IntroductionSide, Prisma } from '@prisma/client';
+import {
+  CONDITION_FACTS,
+  ErrorCode,
+  GALPI_COPY,
+  LETTER_STORY_MAX,
+  type LetterAnswerInput,
+  type LetterDto,
+  type LetterPartnerDto,
+  type LettersDto,
+  type LetterStatusDto,
+  type LetterStoryChangeInput,
+  type LetterStoryDto,
+  PHOTO_STORAGE_PROVIDER,
+  type PhotoStorage,
+  PROFILE_ITEMS,
+  scrubForStorage,
+} from '@prologue/shared';
+import { AppException } from '../common/exceptions/app.exception';
+import { GalpiAccessService } from '../galpi/access.service';
+import { advanceLastUserMessageAt, orderedAt } from '../galpi/messages';
+import { GalpiNotifier } from '../galpi/notifier';
+import { profileLines } from '../galpi/prompt/reply-prompt';
+import { PrismaService } from '../prisma/prisma.service';
+import { appendGalpiLine, clearClosedText } from './introduction.service';
+import { ageAt } from './rules';
+
+const HOUR_MS = 3_600_000;
+/** 닫힌 편지를 "닫혔어요"로 보여 주는 시간 — 그 뒤에는 목록에서 사라진다 (편지함 금지) */
+const CLOSED_VISIBLE_MS = 24 * HOUR_MS;
+const SIGNED_URL_TTL = 60 * 60;
+const MAX_STORIES = 5;
+const STORY_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+type Tx = Prisma.TransactionClient;
+type StoryState = LetterStoryDto['state'];
+interface StoredStory {
+  id: string;
+  text: string;
+  state: StoryState;
+  previous?: { text: string; state: StoryState };
+}
+
+function readStories(value: Prisma.JsonValue): StoredStory[] {
+  return Array.isArray(value) ? (value as unknown as StoredStory[]) : [];
+}
+
+const notFound = () => new AppException(ErrorCode.LETTER_NOT_FOUND, '편지를 찾을 수 없어요.', HttpStatus.NOT_FOUND);
+const closed = () => new AppException(ErrorCode.LETTER_CLOSED, '이미 닫힌 편지예요.', HttpStatus.CONFLICT);
+const notReady = (message: string) => new AppException(ErrorCode.LETTER_NOT_READY, message, HttpStatus.CONFLICT);
+const answered = () => new AppException(ErrorCode.LETTER_ANSWERED, '이미 답한 편지예요.', HttpStatus.CONFLICT);
+const invalid = (message: string) => new AppException(ErrorCode.VALIDATION_ERROR, message, HttpStatus.BAD_REQUEST);
+
+/**
+ * 편지 — 읽기·공개 허락·내 이야기·수락·넘기기·소개 쉬기 (소개 엔진과 편지 설계 3·5·6장).
+ * 응답에는 상대 내부 ID·근거·넘긴 이유·상대에게 보이는 이유가 없다 (하드룰 2, AGENTS.md 10.2)
+ */
+@Injectable()
+export class LettersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifier: GalpiNotifier,
+    @Inject(PHOTO_STORAGE_PROVIDER) private readonly storage: PhotoStorage,
+    private readonly access: GalpiAccessService,
+  ) {}
+
+  async list(userId: string, now = new Date()): Promise<LettersDto> {
+    await this.access.assertVerified(userId);
+    const [user, mine] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { introductionsPaused: true } }),
+      this.prisma.introductionSide.findMany({ where: { userId } }),
+    ]);
+    const intros = await this.prisma.introduction.findMany({ where: { id: { in: mine.map((s) => s.introductionId) } }, orderBy: { sentAt: 'desc' } });
+    const visible = intros.filter((i) => i.status === 'open' || i.status === 'connected' || (i.closedAt && now.getTime() - i.closedAt.getTime() < CLOSED_VISIBLE_MS));
+    const letters = await Promise.all(visible.map((intro) => this.toDto(intro, userId, now)));
+    return { letters, paused: user?.introductionsPaused ?? false };
+  }
+
+  async share(userId: string, id: string, now = new Date()): Promise<LetterDto> {
+    await this.access.assertVerified(userId);
+    await this.prisma.$transaction(async (tx) => {
+      const { mine } = await this.lockOpen(tx, userId, id, now);
+      if (!mine.sharedAt) await tx.introductionSide.update({ where: { id: mine.id }, data: { sharedAt: now } });
+    });
+    return this.reload(userId, id, now);
+  }
+
+  /** 상대도 허락하기 전까지만 거둘 수 있다 */
+  async unshare(userId: string, id: string, now = new Date()): Promise<LetterDto> {
+    await this.access.assertVerified(userId);
+    await this.prisma.$transaction(async (tx) => {
+      const { mine, theirs } = await this.lockOpen(tx, userId, id, now);
+      if (theirs.sharedAt) throw notReady('두 분 다 허락한 뒤에는 거둘 수 없어요.');
+      if (mine.sharedAt) await tx.introductionSide.update({ where: { id: mine.id }, data: { sharedAt: null } });
+    });
+    return this.reload(userId, id, now);
+  }
+
+  async changeStory(userId: string, id: string, storyId: string, change: LetterStoryChangeInput, now = new Date()): Promise<LetterDto> {
+    await this.access.assertVerified(userId);
+    if (!STORY_ID.test(storyId)) throw invalid('이야기를 찾을 수 없어요.');
+    await this.prisma.$transaction(async (tx) => {
+      const { intro, mine } = await this.load(tx, userId, id);
+      const editable = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
+      if (!editable) throw closed();
+      const list = readStories(mine.stories);
+      const current = list.find((s) => s.id === storyId);
+      let next: { text: string; state: StoryState };
+      if (change.kind === 'approve') {
+        const text = typeof change.text === 'string' ? change.text.trim() : '';
+        if (!text || [...text].length > LETTER_STORY_MAX) throw invalid(`이야기는 1~${LETTER_STORY_MAX}자로 써 주세요.`);
+        if (!current && list.length >= MAX_STORIES) throw invalid(`이야기는 ${MAX_STORIES}개까지 담을 수 있어요.`);
+        next = { text: scrubForStorage(text).text, state: 'approved' };
+      } else if (change.kind === 'omit') {
+        if (!current) throw invalid('이야기를 찾을 수 없어요.');
+        next = { text: current.text, state: 'omitted' };
+      } else if (change.kind === 'undo') {
+        if (!current?.previous) throw invalid('되돌릴 것이 없어요.');
+        next = current.previous;
+      } else {
+        throw invalid('알 수 없는 변경이에요.');
+      }
+      const revision: StoredStory = {
+        id: storyId,
+        ...next,
+        ...(current && change.kind !== 'undo' ? { previous: { text: current.text, state: current.state } } : {}),
+      };
+      const stories = current ? list.map((s) => (s === current ? revision : s)) : [...list, revision];
+      await tx.introductionSide.update({ where: { id: mine.id }, data: { stories: stories as unknown as Prisma.InputJsonValue } });
+    });
+    return this.reload(userId, id, now);
+  }
+
+  async answer(userId: string, id: string, input: LetterAnswerInput, now = new Date()): Promise<LetterDto> {
+    await this.access.assertVerified(userId);
+    if (input.answer === 'accept') return this.accept(userId, id, now);
+    if (input.answer === 'pass') return this.pass(userId, id, typeof input.reason === 'string' ? input.reason : undefined, now);
+    throw invalid('알 수 없는 답이에요.');
+  }
+
+  async setPaused(userId: string, paused: boolean): Promise<{ paused: boolean }> {
+    await this.access.assertVerified(userId);
+    await this.prisma.user.update({ where: { id: userId }, data: { introductionsPaused: paused } });
+    return { paused };
+  }
+
+  private async accept(userId: string, id: string, now: Date): Promise<LetterDto> {
+    const connected = await this.prisma.$transaction(async (tx) => {
+      const { intro, mine, theirs } = await this.lockOpen(tx, userId, id, now);
+      if (!mine.sharedAt || !theirs.sharedAt) throw notReady('두 분 다 프로필 공개를 허락한 뒤에 수락할 수 있어요.');
+      await this.setAnswer(tx, mine.id, 'accept', now);
+      if (theirs.answer !== 'accept') return null;
+      await tx.introduction.update({ where: { id: intro.id }, data: { status: 'connected' } });
+      return Promise.all([intro.userAId, intro.userBId].map((u) => appendGalpiLine(tx, u, GALPI_COPY.letter.connected, now)));
+    });
+    if (connected) await Promise.all(connected.map((line) => this.notifier.notify(line.userId, line, 'letter-connected')));
+    return this.reload(userId, id, now);
+  }
+
+  /** 넘긴 이유는 내 갈피 말로 남아 서고로 간다. 상대에게는 넘김만 (하드룰 2) */
+  private async pass(userId: string, id: string, reason: string | undefined, now: Date): Promise<LetterDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const { intro, mine, theirs } = await this.lockOpen(tx, userId, id, now);
+      await this.setAnswer(tx, mine.id, 'pass', now);
+      await tx.introduction.update({ where: { id: intro.id }, data: { status: 'passed', closedAt: now, closedReason: 'pass' } });
+      await clearClosedText(tx, intro.id);
+      await appendGalpiLine(tx, theirs.userId, GALPI_COPY.letter.partnerPassed, now);
+      const text = reason?.trim();
+      if (text) {
+        const scrubbed = scrubForStorage(text.slice(0, 1000));
+        await tx.galpiMessage.create({
+          data: { userId, sender: 'user', content: scrubbed.text, sensitiveCategories: scrubbed.categories, createdAt: await orderedAt(tx, userId, now) },
+        });
+        await advanceLastUserMessageAt(tx, userId, now);
+        await appendGalpiLine(tx, userId, GALPI_COPY.letter.passThanks, now);
+      } else {
+        await appendGalpiLine(tx, userId, GALPI_COPY.letter.passAsk, now);
+      }
+    });
+    return this.reload(userId, id, now);
+  }
+
+  private async setAnswer(tx: Tx, sideId: string, answer: 'accept' | 'pass', now: Date): Promise<void> {
+    const { count } = await tx.introductionSide.updateMany({ where: { id: sideId, answer: null }, data: { answer, answeredAt: now } });
+    if (count === 0) throw answered();
+  }
+
+  /**
+   * 열린 편지를 잠근다 — 편지 행을 먼저 고쳐(같은 값) 겹친 요청이 차례로 돌게 한다. 두 사람이 동시에 수락해도
+   * 뒤에 도는 쪽이 앞의 수락을 읽어 연결한다. 기한이 지났으면(아직 닫는 회차 전이어도) 닫힌 편지다
+   */
+  private async lockOpen(tx: Tx, userId: string, id: string, now: Date) {
+    const loaded = await this.load(tx, userId, id);
+    const { count } = await tx.introduction.updateMany({ where: { id, status: 'open', expiresAt: { gt: now } }, data: { status: 'open' } });
+    if (count === 0) throw closed();
+    return this.load(tx, userId, loaded.intro.id);
+  }
+
+  private async load(tx: Pick<Tx, 'introduction' | 'introductionSide'>, userId: string, id: string) {
+    const intro = await tx.introduction.findUnique({ where: { id } });
+    if (!intro || (intro.userAId !== userId && intro.userBId !== userId)) throw notFound();
+    const sides = await tx.introductionSide.findMany({ where: { introductionId: id } });
+    const mine = sides.find((s) => s.userId === userId);
+    const theirs = sides.find((s) => s.userId !== userId);
+    if (!mine || !theirs) throw notFound();
+    return { intro, mine, theirs };
+  }
+
+  private async reload(userId: string, id: string, now: Date): Promise<LetterDto> {
+    const intro = await this.prisma.introduction.findUnique({ where: { id } });
+    if (!intro) throw notFound();
+    return this.toDto(intro, userId, now);
+  }
+
+  private async toDto(intro: Introduction, userId: string, now: Date): Promise<LetterDto> {
+    const { mine, theirs } = await this.load(this.prisma, userId, intro.id);
+    const status = statusOf(intro, mine, now);
+    const live = status === 'open' || status === 'connected';
+    const partner = live && mine.sharedAt && theirs.sharedAt ? await this.partnerView(theirs, now) : null;
+    return {
+      id: intro.id,
+      status,
+      sentAt: intro.sentAt.toISOString(),
+      expiresAt: intro.expiresAt.toISOString(),
+      why: live ? mine.why : null,
+      offPreference: live ? mine.offPreference : null,
+      mySharing: mine.sharedAt !== null,
+      partnerSharing: theirs.sharedAt !== null,
+      myAnswer: mine.answer === 'accept' || mine.answer === 'pass' ? mine.answer : null,
+      myStories: live ? readStories(mine.stories).map((s) => ({ id: s.id, text: s.text, state: s.state, ...(s.previous ? { previous: s.previous } : {}) })) : [],
+      partner,
+    };
+  }
+
+  /** 상대가 편지에 공개한 것만 — 사진(거절 빼고)·실용 정보·신뢰 배지·허락한 조건·담은 이야기 */
+  private async partnerView(side: IntroductionSide, now: Date): Promise<LetterPartnerDto> {
+    const [user, photos, facts] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: side.userId },
+        select: { birthYear: true, region1: true, profile: { select: { displayName: true } }, auth: { select: { identityVerified: true } } },
+      }),
+      this.prisma.photo.findMany({ where: { userId: side.userId, deletedAt: null, reviewStatus: { not: 'rejected' } }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.profileFact.findMany({ where: { userId: side.userId }, select: { key: true, value: true, letterAllowed: true } }),
+    ]);
+    const byKey = (keep: (key: string, letterAllowed: boolean | null) => boolean) =>
+      Object.fromEntries(facts.filter((f) => keep(f.key, f.letterAllowed)).map((f) => [f.key, { value: f.value }]));
+    const kinds = PROFILE_ITEMS as Record<string, { kind: string }>;
+    return {
+      name: user?.profile?.displayName ?? '',
+      age: user ? ageAt(user.birthYear, now) : 0,
+      area: user?.region1 ?? '',
+      photoUrls: (await Promise.all(photos.map((p) => this.storage.viewUrl(p.storageKey, SIGNED_URL_TTL)))).filter((url): url is string => !!url),
+      practical: profileLines(byKey((key) => kinds[key]?.kind === 'practical' && key !== 'area')),
+      badges: user?.auth?.identityVerified ? ['신원 인증'] : [],
+      allowedConditions: profileLines(byKey((key, allowed) => (CONDITION_FACTS as readonly string[]).includes(key) && allowed === true)),
+      stories: readStories(side.stories).filter((s) => s.state === 'approved').map((s) => s.text),
+    };
+  }
+}
+
+function statusOf(intro: Introduction, mine: IntroductionSide, now: Date): LetterStatusDto {
+  if (intro.status === 'connected') return 'connected';
+  if (intro.status === 'passed') return mine.answer === 'pass' ? 'passed' : 'partnerPassed';
+  if (intro.status === 'expired' || intro.expiresAt <= now) return 'expired';
+  return 'open';
+}

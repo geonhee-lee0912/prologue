@@ -69,6 +69,7 @@ function toExpression(value: string | null): GalpiExpression | null {
 export function toMessageDto(m: GalpiMessage, ctx: MessageRenderContext): GalpiMessageDto {
   const base = { id: m.id, from: m.sender === 'galpi' ? ('galpi' as const) : ('me' as const), at: m.createdAt.toISOString() };
   if (m.kind === 'emoticon') return { ...base, kind: 'emoticon', expression: toExpression(m.expression) ?? 'welcome' };
+  if (m.kind === 'letter') return { ...base, kind: 'letter', ...(m.introductionId ? { letterId: m.introductionId } : {}) };
 
   const style = ctx.casualSince && m.createdAt >= ctx.casualSince ? 'casual' : 'mixed';
   const text =

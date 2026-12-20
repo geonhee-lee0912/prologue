@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { GalpiModule } from '../galpi/galpi.module';
 import { IntroductionScheduler } from './introduction.scheduler';
 import { IntroductionService } from './introduction.service';
+import { LettersController } from './letters.controller';
+import { LettersService } from './letters.service';
 
 /**
  * 소개 엔진과 편지 — docs/superpowers/specs/2026-12-21-소개-엔진과-편지-design.md
@@ -9,6 +11,7 @@ import { IntroductionService } from './introduction.service';
  */
 @Module({
   imports: [GalpiModule],
-  providers: [IntroductionService, IntroductionScheduler],
+  controllers: [LettersController],
+  providers: [IntroductionService, IntroductionScheduler, LettersService],
 })
 export class IntroductionModule {}

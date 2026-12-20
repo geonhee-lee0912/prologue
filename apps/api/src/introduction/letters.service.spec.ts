@@ -1,0 +1,223 @@
+import { Logger } from '@nestjs/common';
+import { GALPI_COPY, type PhotoStorage, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../prisma/prisma.service';
+import { GalpiAccessService } from '../galpi/access.service';
+import { GalpiNotifier } from '../galpi/notifier';
+import { FakePrisma } from '../galpi/testing/fake-prisma';
+import { LettersService } from './letters.service';
+
+const HOUR = 3_600_000;
+const SENT = new Date('2026-12-21T05:00:00Z');
+const NOW = new Date(SENT.getTime() + 2 * HOUR);
+const EXPIRES = new Date(SENT.getTime() + 72 * HOUR);
+
+beforeEach(() => {
+  vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+class RecordingPush implements PushProvider {
+  readonly sent: PushMessage[] = [];
+  async send(message: PushMessage): Promise<PushSendResult> {
+    this.sent.push(message);
+    return { id: 'p', status: 'ok' };
+  }
+}
+
+const storage = { viewUrl: async (key: string) => `https://signed.example/${key}` } as unknown as PhotoStorage;
+
+async function setup() {
+  const db = new FakePrisma();
+  db.addUser({ id: 'her-id', displayName: '지은', gender: 'female', targetGender: 'male', birthYear: 1995, region1: '서울 마포' });
+  db.addUser({ id: 'him-id', displayName: '민준', gender: 'male', targetGender: 'female', birthYear: 1993, region1: '서울 성동' });
+  for (const id of ['her-id', 'him-id']) {
+    await db.galpiState.create({ data: { userId: id, firstMeetingAt: SENT } });
+    await db.pushToken.upsert({ where: { userId: id }, create: { userId: id, token: `tok-${id}` }, update: {} });
+  }
+  await db.photo.create({ data: { userId: 'him-id', isMain: true, sortOrder: 0, storageKey: 'him/main', reviewStatus: 'approved' } });
+  await db.photo.create({ data: { userId: 'him-id', sortOrder: 1, storageKey: 'him/rejected', reviewStatus: 'rejected' } });
+  await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'smoking' } }, create: { userId: 'him-id', key: 'smoking', value: 'no' }, update: {} });
+  await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'company' } }, create: { userId: 'him-id', key: 'company', value: '프롤로그', letterAllowed: false }, update: {} });
+  await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'housing' } }, create: { userId: 'him-id', key: 'housing', value: '자가', letterAllowed: true }, update: {} });
+  const intro = await db.introduction.create({ data: { userAId: 'her-id', userBId: 'him-id', sentAt: SENT, expiresAt: EXPIRES } });
+  await db.introductionSide.create({
+    data: { introductionId: intro.id, userId: 'her-id', why: '그녀에게 보이는 이유', offPreference: '조금 다른 점', groundClaimIds: ['claim-her'], stories: [{ id: 's1', text: '주말마다 빵을 구워요', state: 'suggested' }] },
+  });
+  await db.introductionSide.create({
+    data: { introductionId: intro.id, userId: 'him-id', why: '그에게 보이는 이유', groundClaimIds: ['claim-him'], stories: [{ id: 's1', text: '한강을 자주 걸어요', state: 'approved' }, { id: 's2', text: '뺀 이야기', state: 'omitted' }] },
+  });
+  const prisma = db as unknown as PrismaService;
+  const push = new RecordingPush();
+  const service = new LettersService(prisma, new GalpiNotifier(prisma, push), storage, new GalpiAccessService(prisma));
+  return { db, service, intro, push };
+}
+
+const linesOf = (db: FakePrisma, userId: string) => db.galpiMessages.filter((m) => m.userId === userId);
+
+describe('편지 읽기', () => {
+  it('내 편지 목록에는 상대 내부 ID·근거·점수·넘긴 이유·상대에게 보이는 이유가 없다', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    const json = JSON.stringify(await service.list('her-id', NOW));
+    expect(json).not.toContain('him-id');
+    expect(json).not.toContain('claim-');
+    expect(json).not.toContain('그에게 보이는 이유');
+    expect(json).toContain('그녀에게 보이는 이유');
+  });
+
+  it('둘 다 공개를 허락하기 전에는 상대 이름·사진이 없다', async () => {
+    const { service, intro } = await setup();
+    const [letter] = (await service.share('her-id', intro.id, NOW).then(() => service.list('her-id', NOW))).letters;
+    expect(letter).toMatchObject({ id: intro.id, status: 'open', mySharing: true, partnerSharing: false, partner: null, why: '그녀에게 보이는 이유', offPreference: '조금 다른 점' });
+    expect(letter.expiresAt).toBe(EXPIRES.toISOString());
+  });
+
+  it('둘 다 허락하면 상대 편지가 열린다 — 거절된 사진·허락 안 한 조건·담지 않은 이야기는 빠진다', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    const letter = await service.share('him-id', intro.id, NOW).then(() => service.list('her-id', NOW)).then((r) => r.letters[0]);
+    expect(letter.partner).toEqual({
+      name: '민준',
+      age: 33,
+      area: '서울 성동',
+      photoUrls: ['https://signed.example/him/main'],
+      practical: ['흡연: 비흡연'],
+      badges: ['신원 인증'],
+      allowedConditions: ['주거 형태: 자가'],
+      stories: ['한강을 자주 걸어요'],
+    });
+  });
+
+  it('남의 편지 ID 는 찾을 수 없다', async () => {
+    const { service, db, intro } = await setup();
+    db.addUser({ id: 'other-id' });
+    await expect(service.share('other-id', intro.id, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
+  });
+});
+
+describe('공개 허락', () => {
+  it('상대가 허락하기 전에는 거둘 수 있고, 둘 다 허락한 뒤에는 거둘 수 없다', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    expect((await service.unshare('her-id', intro.id, NOW)).mySharing).toBe(false);
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    await expect(service.unshare('her-id', intro.id, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_READY' } });
+  });
+});
+
+describe('답하기', () => {
+  it('수락은 양쪽 공개 허락 뒤에만', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    await expect(service.answer('her-id', intro.id, { answer: 'accept' }, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_READY' } });
+  });
+
+  it('둘 다 수락하면 연결되고 양쪽에 기쁜 한 줄과 알림', async () => {
+    const { service, db, intro, push } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    expect((await service.answer('her-id', intro.id, { answer: 'accept' }, NOW)).status).toBe('open');
+    const letter = await service.answer('him-id', intro.id, { answer: 'accept' }, NOW);
+    expect(letter.status).toBe('connected');
+    expect(db.introductions[0].status).toBe('connected');
+    for (const id of ['her-id', 'him-id']) expect(linesOf(db, id).some((m) => m.content === GALPI_COPY.letter.connected)).toBe(true);
+    expect(push.sent.map((p) => p.to).sort()).toEqual(['tok-her-id', 'tok-him-id']);
+    // 연결된 편지는 글이 남는다 — 대화방 첫 장
+    expect(letter.why).toBe('그에게 보이는 이유');
+  });
+
+  it('같은 편지에 수락이 두 번 와도 한 번만 반영된다', async () => {
+    const { service, db, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    const results = await Promise.allSettled([
+      service.answer('her-id', intro.id, { answer: 'accept' }, NOW),
+      service.answer('her-id', intro.id, { answer: 'accept' }, NOW),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(db.introductionSides.filter((s) => s.answer === 'accept')).toHaveLength(1);
+  });
+
+  it('만료 시각이 지난 뒤의 수락은 거절된다', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    await expect(service.answer('her-id', intro.id, { answer: 'accept' }, new Date(EXPIRES.getTime() + 1))).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+    expect((await service.answer('her-id', intro.id, { answer: 'accept' }, new Date(EXPIRES.getTime() - 1))).myAnswer).toBe('accept');
+  });
+
+  it('넘기기는 언제든 — 닫히고 소개 글이 지워진다. 상대에게는 이유 없이 넘김만', async () => {
+    const { service, db, intro } = await setup();
+    const mine = await service.answer('her-id', intro.id, { answer: 'pass', reason: '대화 결이 다를 것 같아요' }, NOW);
+    expect(mine).toMatchObject({ status: 'passed', myAnswer: 'pass', why: null, partner: null, myStories: [] });
+    expect(db.introductions[0]).toMatchObject({ status: 'passed', closedReason: 'pass' });
+    for (const side of db.introductionSides) expect(side).toMatchObject({ why: null, offPreference: null, stories: [] });
+    // 넘긴 이유는 내 갈피 말로 남는다 (서고로 간다)
+    const herLines = linesOf(db, 'her-id');
+    expect(herLines.some((m) => m.sender === 'user' && m.content === '대화 결이 다를 것 같아요')).toBe(true);
+    expect(herLines.some((m) => m.content === GALPI_COPY.letter.passThanks)).toBe(true);
+    // 상대: 넘김만, 이유 없음
+    const theirs = await service.list('him-id', NOW);
+    expect(theirs.letters[0].status).toBe('partnerPassed');
+    expect(JSON.stringify(theirs)).not.toContain('대화 결');
+    expect(linesOf(db, 'him-id').some((m) => m.content === GALPI_COPY.letter.partnerPassed)).toBe(true);
+    expect(linesOf(db, 'him-id').some((m) => m.content.includes('대화 결'))).toBe(false);
+  });
+
+  it('이유 없이 넘기면 갈피가 한 번 묻는다', async () => {
+    const { service, db, intro } = await setup();
+    await service.answer('her-id', intro.id, { answer: 'pass' }, NOW);
+    expect(linesOf(db, 'her-id').some((m) => m.content === GALPI_COPY.letter.passAsk)).toBe(true);
+  });
+
+  it('넘긴 이유의 연락처·민감정보는 가려서 남긴다', async () => {
+    const { service, db, intro } = await setup();
+    await service.answer('her-id', intro.id, { answer: 'pass', reason: '교회 다니는 분은 어려워요 010-1234-5678' }, NOW);
+    const saved = linesOf(db, 'her-id').find((m) => m.sender === 'user')!;
+    expect(saved.content).not.toContain('010-1234-5678');
+    expect(saved.content).not.toContain('교회');
+  });
+
+  it('닫힌 편지는 하루 동안 닫힘만 보이고 그 뒤에는 목록에서 사라진다', async () => {
+    const { service, intro } = await setup();
+    await service.answer('her-id', intro.id, { answer: 'pass' }, NOW);
+    expect((await service.list('him-id', new Date(NOW.getTime() + 23 * HOUR))).letters).toHaveLength(1);
+    expect((await service.list('him-id', new Date(NOW.getTime() + 25 * HOUR))).letters).toHaveLength(0);
+  });
+});
+
+describe('내 이야기', () => {
+  it('제안을 고쳐 담고, 빼고, 되돌린다 — 담은 것만 상대에게 간다', async () => {
+    const { service, intro } = await setup();
+    let letter = await service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: '주말마다 빵을 구워요, 단팥빵' }, NOW);
+    expect(letter.myStories).toEqual([{ id: 's1', text: '주말마다 빵을 구워요, 단팥빵', state: 'approved', previous: { text: '주말마다 빵을 구워요', state: 'suggested' } }]);
+    letter = await service.changeStory('her-id', intro.id, 's1', { kind: 'omit' }, NOW);
+    expect(letter.myStories[0].state).toBe('omitted');
+    letter = await service.changeStory('her-id', intro.id, 's1', { kind: 'undo' }, NOW);
+    expect(letter.myStories[0]).toMatchObject({ state: 'approved', text: '주말마다 빵을 구워요, 단팥빵' });
+    letter = await service.changeStory('her-id', intro.id, 'new-1', { kind: 'approve', text: '새로 쓴 이야기' }, NOW);
+    expect(letter.myStories.map((s) => s.id)).toEqual(['s1', 'new-1']);
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    expect((await service.list('him-id', NOW)).letters[0].partner?.stories).toEqual(['주말마다 빵을 구워요, 단팥빵', '새로 쓴 이야기']);
+  });
+
+  it('너무 긴 글·빈 글은 받지 않고, 닫힌 편지는 고칠 수 없다', async () => {
+    const { service, intro } = await setup();
+    await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: 'ㄱ'.repeat(301) }, NOW)).rejects.toMatchObject({ response: { code: 'VALIDATION_ERROR' } });
+    await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: '  ' }, NOW)).rejects.toMatchObject({ response: { code: 'VALIDATION_ERROR' } });
+    await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: '괜찮은 글' }, new Date(EXPIRES.getTime() + 1))).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+  });
+});
+
+describe('소개 쉬기', () => {
+  it('켜고 끈 값이 목록에 보인다', async () => {
+    const { service, db } = await setup();
+    expect(await service.setPaused('her-id', true)).toEqual({ paused: true });
+    expect(db.users.find((u) => u.id === 'her-id')!.introductionsPaused).toBe(true);
+    expect((await service.list('her-id', NOW)).paused).toBe(true);
+  });
+});

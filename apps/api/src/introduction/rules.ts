@@ -59,6 +59,11 @@ export function queueOrder(members: Member[]): Member[] {
 }
 
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+/** 나이 — 생년만 있어 한국 기준 올해 - 생년 (만 나이와 한 살 차이가 날 수 있다) */
+export function ageAt(birthYear: number, now: Date): number {
+  return new Date(now.getTime() + KST_OFFSET_MS).getUTCFullYear() - birthYear;
+}
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 한국 자정 (UTC 시각으로) */

@@ -14,6 +14,8 @@ export interface LetterStoryDto {
   text: string;
   /** suggested: 갈피의 제안 · approved: 본인이 담음(상대에게 간다) · omitted: 뺌 */
   state: 'suggested' | 'approved' | 'omitted';
+  /** 되돌리기 할 바로 앞 모습 */
+  previous?: { text: string; state: 'suggested' | 'approved' | 'omitted' };
 }
 
 /** 양쪽이 공개를 허락한 뒤에만 오는 상대의 편지 본문 */

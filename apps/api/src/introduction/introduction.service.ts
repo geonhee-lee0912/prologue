@@ -9,7 +9,7 @@ import { profileLines } from '../galpi/prompt/reply-prompt';
 import { WikiService } from '../galpi/wiki/wiki.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
-import { canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
+import { ageAt, canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
 
 const HOUR_MS = 3_600_000;
 /** 짝 판단에 넘기는 서고 장 — 다음에 꺼낼 것은 넘기지 않는다 */
@@ -142,14 +142,13 @@ export class IntroductionService {
     const readyAt = new Map<string, Date>();
     for (const line of readyLines) if (!readyAt.has(line.userId)) readyAt.set(line.userId, line.createdAt);
     const withPhoto = new Set(photos.map((p) => p.userId));
-    const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric' }).format(now));
     return usable
       .filter((u) => known.has(u.id) && readyAt.has(u.id) && withPhoto.has(u.id))
       .map((u) => ({
         id: u.id,
         gender: u.gender as 'male' | 'female',
         targetGender: u.targetGender as 'male' | 'female',
-        age: year - u.birthYear,
+        age: ageAt(u.birthYear, now),
         targetAgeMin: u.targetAgeMin,
         targetAgeMax: u.targetAgeMax,
         meetingAreas: u.meetingAreas,

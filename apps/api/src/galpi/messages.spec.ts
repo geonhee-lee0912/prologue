@@ -55,6 +55,11 @@ describe('메시지 DTO', () => {
     });
   });
 
+  it('편지 카드는 편지 ID 만 담는다 — 본문은 편지 API 로 읽는다', () => {
+    const m = row({ kind: 'letter', introductionId: 'letter-1' } as Partial<GalpiMessage>);
+    expect(toMessageDto(m, { displayName: '지은', casualSince: null })).toEqual({ id: 'm1', from: 'galpi', kind: 'letter', letterId: 'letter-1', at: '2026-10-11T03:00:00.000Z' });
+  });
+
   it('이모티콘은 표정만 담는다', () => {
     expect(toMessageDto(row({ kind: 'emoticon', content: 'wave', expression: 'wave' }), { displayName: null, casualSince: null })).toEqual({
       id: 'm1',
