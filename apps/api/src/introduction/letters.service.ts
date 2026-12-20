@@ -86,17 +86,6 @@ export class LettersService {
     return this.reload(userId, id, now);
   }
 
-  /** 상대도 허락하기 전까지만 거둘 수 있다 */
-  async unshare(userId: string, id: string, now = new Date()): Promise<LetterDto> {
-    await this.access.assertVerified(userId);
-    await this.prisma.$transaction(async (tx) => {
-      const { mine, theirs } = await this.lockOpen(tx, userId, id, now);
-      if (theirs.sharedAt) throw notReady('두 분 다 허락한 뒤에는 거둘 수 없어요.');
-      if (mine.sharedAt) await tx.introductionSide.update({ where: { id: mine.id }, data: { sharedAt: null } });
-    });
-    return this.reload(userId, id, now);
-  }
-
   async changeStory(userId: string, id: string, storyId: string, change: LetterStoryChangeInput, now = new Date()): Promise<LetterDto> {
     await this.access.assertVerified(userId);
     if (!STORY_ID.test(storyId)) throw invalid('이야기를 찾을 수 없어요.');

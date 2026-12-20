@@ -98,13 +98,11 @@ describe('편지 읽기', () => {
 });
 
 describe('공개 허락', () => {
-  it('상대가 허락하기 전에는 거둘 수 있고, 둘 다 허락한 뒤에는 거둘 수 없다', async () => {
-    const { service, intro } = await setup();
+  it('다시 허락해도 한 번만 남는다', async () => {
+    const { service, db, intro } = await setup();
     await service.share('her-id', intro.id, NOW);
-    expect((await service.unshare('her-id', intro.id, NOW)).mySharing).toBe(false);
-    await service.share('her-id', intro.id, NOW);
-    await service.share('him-id', intro.id, NOW);
-    await expect(service.unshare('her-id', intro.id, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_READY' } });
+    await service.share('her-id', intro.id, new Date(NOW.getTime() + HOUR));
+    expect(db.introductionSides.find((s) => s.userId === 'her-id')!.sharedAt).toEqual(NOW);
   });
 });
 

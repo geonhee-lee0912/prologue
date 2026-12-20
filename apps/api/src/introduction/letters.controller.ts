@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -35,12 +35,6 @@ export class LettersController {
   @ApiOperation({ summary: '프로필 공개 허락' })
   share(@CurrentUser() user: CurrentUserData, @Param('id') id: string): Promise<LetterDto> {
     return this.letters.share(user.userId, id);
-  }
-
-  @Delete(':id/sharing')
-  @ApiOperation({ summary: '공개 허락 거두기 — 상대도 허락하기 전까지만' })
-  unshare(@CurrentUser() user: CurrentUserData, @Param('id') id: string): Promise<LetterDto> {
-    return this.letters.unshare(user.userId, id);
   }
 
   @Put(':id/stories/:storyId')
