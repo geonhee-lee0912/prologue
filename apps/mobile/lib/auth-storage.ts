@@ -51,3 +51,7 @@ export const authStorage = {
     await Promise.all([deleteItem(ACCESS_KEY), deleteItem(REFRESH_KEY)]);
   },
 };
+
+/** 이 기기에만 남기는 작은 값 — 토큰과 같은 저장소(웹은 localStorage) */
+export const readDeviceItem = getItem;
+export const writeDeviceItem = setItem;
