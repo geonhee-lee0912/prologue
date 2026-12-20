@@ -174,7 +174,8 @@ const server = http.createServer((req, res) => {
       ['지난 대화', '/app/chats' + home + '&section=past'], ['이야기 탭', '/app/story' + home],
       ['설정 탭', '/app/settings' + home],
     ]],
-    homes: ['홈 상태별', [
+    story: ['서고', [ ['비었을 때','/app/story?preview=story-empty'], ['쌓였을 때','/app/story?preview=story-filled'], ['빼기 확인','/app/story?preview=story-remove'], ['갈피의 방 책장','/app/galpi/room?preview=story-filled'] ]],
+  homes: ['홈 상태별', [
       ['첫 홈', '/home-first-greeting'], ['첫 답장 뒤', '/app/friends' + home],
       ['확인할 내용', '/app/friends?preview=meeting-area-check'], ['첫 편지 기다림', '/app/friends?preview=first-intro-ready'],
       ['편지 도착·대화', '/app/friends?preview=letter-and-chat'], ['연결된 홈', '/galpi-chat/letter/connected-home'],

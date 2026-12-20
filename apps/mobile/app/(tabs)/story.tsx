@@ -1,9 +1,14 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import type { GalpiMemoryDto } from '@prologue/shared';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { Ionicons } from '@expo/vector-icons';
+import { ForgetMemorySheet } from '../../components/ForgetMemorySheet';
 import { Button, Header, Screen, SectionLabel } from '../../components/ui';
+import { libraryTitle, shelfSections } from '../../domain/story-shelf';
+import { galpiUsesServer } from '../../lib/galpi-server';
+import { forgetGalpiMemory, loadGalpiMemories } from '../../lib/galpi-memories';
 import { localDateKey } from '../../domain/time';
 import { useAppStore } from '../../state/app-store';
 import { SPACE, TYPE } from '../../theme/tokens';
@@ -14,6 +19,91 @@ export default function StoryTab() {
   const t = useTheme();
   const state = useAppStore();
   const [confirming, setConfirming] = useState<string | null>(null);
+  const params = useLocalSearchParams<{ preview?: string }>();
+  // 로그인했으면 서버의 "갈피가 기억하는 것"을 장별로 보인다. 미리보기는 _layout 이 넣은 예시 기억을 보인다 (설계 2026-12-20 내 서고 화면)
+  const preview = __DEV__ && !!params.preview;
+  const [server, setServer] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => {
+    if (preview) return;
+    let live = true;
+    void galpiUsesServer().then(uses => { if (live) setServer(uses); });
+    return () => { live = false; };
+  }, [preview]);
+  const load = useCallback(() => {
+    if (preview) return;
+    void loadGalpiMemories().then(result => setLoadFailed(result === 'failed'));
+  }, [preview]);
+  useFocusEffect(load);
+  const memories = state.galpiMemories;
+  const [forgetting, setForgetting] = useState<GalpiMemoryDto | null>(null);
+  const [forgetBusy, setForgetBusy] = useState(false);
+  const [forgetFailed, setForgetFailed] = useState(false);
+  const openedPreview = useRef(false);
+  useEffect(() => {
+    if (!__DEV__ || params.preview !== 'story-remove' || openedPreview.current || !memories?.length) return;
+    openedPreview.current = true;
+    setForgetting(memories[0]);
+  }, [params.preview, memories]);
+  const close = () => router.canGoBack() ? router.back() : router.replace('/friends');
+  const forget = () => {
+    if (!forgetting || forgetBusy) return;
+    if (preview) { state.removeGalpiMemory(forgetting.id); setForgetting(null); return; }
+    setForgetBusy(true);
+    setForgetFailed(false);
+    void forgetGalpiMemory(forgetting.id).then(result => {
+      setForgetBusy(false);
+      if (result === 'ok') setForgetting(null);
+      else setForgetFailed(true);
+    });
+  };
+  const keep = () => { if (!forgetBusy) { setForgetting(null); setForgetFailed(false); } };
+
+  if (server || memories !== null) {
+    const sections = shelfSections(memories ?? []);
+    const empty = sections.every(section => !section.memories.length);
+    return (
+      <Screen edges={['top', 'bottom']}>
+        <Header title={libraryTitle(state.userName)} onBack={close} />
+        <ScrollView contentContainerStyle={styles.scroll}>
+          {memories === null && loadFailed && (
+            <View style={styles.welcome}>
+              <Text style={[TYPE.label, { color: t.ink }]}>서고를 불러오지 못했어요</Text>
+              <View style={styles.emptyAction}><Button compact variant="secondary" label="다시 시도" onPress={load} /></View>
+            </View>
+          )}
+          {memories !== null && empty && (
+            <View style={styles.welcome}>
+              <View style={[styles.book, { backgroundColor: t.fill }]}><Ionicons name="book-outline" size={24} color={t.sub} /></View>
+              <Text style={[TYPE.label, { color: t.ink }]}>아직 담긴 이야기가 없어요</Text>
+              <Text style={[TYPE.supporting, { color: t.sub }]}>갈피에게 들려준 이야기를 갈피가 장마다 정리해 여기에 꽂아 둬요. 다른 사람에게는 보이지 않아요.</Text>
+              <View style={styles.emptyAction}><Button compact variant="secondary" label="갈피와 이야기하기" onPress={() => router.push('/galpi/chat')} /></View>
+            </View>
+          )}
+          {memories !== null && !empty && <>
+            <Text style={[TYPE.notice, styles.intro, { color: t.sub }]}>갈피가 대화에서 기억해 둔 이야기예요. 다른 사람에게는 보이지 않아요.</Text>
+            {sections.map(section => (
+              <View key={section.page}>
+                <SectionLabel>{section.title}</SectionLabel>
+                {section.memories.length ? section.memories.map(memory => (
+                  <View key={memory.id} style={[styles.row, { borderBottomColor: t.line }]}>
+                    <Text style={[TYPE.body, styles.entry, { color: t.ink }]}>{memory.text}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={memory.text + ' 기억 빼기'}
+                      onPress={() => { setForgetFailed(false); setForgetting(memory); }} style={styles.control}>
+                      <Text style={[TYPE.supporting, { color: t.sub }]}>빼기</Text>
+                    </Pressable>
+                  </View>
+                )) : (
+                  <Text style={[TYPE.supporting, styles.none, { color: t.sub, borderBottomColor: t.line }]}>아직 담긴 이야기가 없어요</Text>
+                )}
+              </View>
+            ))}
+          </>}
+        </ScrollView>
+        {forgetting && <ForgetMemorySheet memory={forgetting} busy={forgetBusy} failed={forgetFailed} onForget={forget} onKeep={keep} />}
+      </Screen>
+    );
+  }
   const records = [
     ...state.tasteCards.flatMap(card => card.picked === null ? [] : [{
       key: 'taste-' + card.id, title: card.options[card.picked], source: '취향 카드', date: card.date,
@@ -27,7 +117,7 @@ export default function StoryTab() {
 
   return (
     <Screen edges={['top', 'bottom']}>
-      <Header title="내 이야기" onBack={() => router.canGoBack() ? router.back() : router.replace('/friends')} />
+      <Header title="내 이야기" onBack={close} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {records.length === 0 && (
           <View style={styles.welcome}>
@@ -75,4 +165,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACE.s, borderBottomWidth: StyleSheet.hairlineWidth },
   entry: { flex: 1, gap: SPACE.xs },
   control: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  intro: { marginHorizontal: SPACE.l, marginTop: SPACE.m },
+  none: { marginHorizontal: SPACE.l, paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth },
 });
