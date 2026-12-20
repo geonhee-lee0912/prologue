@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { IntroductionCriteriaFields } from '../../components/IntroductionCriteriaFields';
 import { Button, Header, Screen } from '../../components/ui';
-import { savedCriteria } from '../../domain/introduction-criteria';
+import { criteriaFrom, savedCriteria } from '../../domain/introduction-criteria';
 import { validAgeRange } from '../../domain/signup-profile';
+import { areaCardToConfirm, confirmAreasOnServer } from '../../lib/meeting-area-server';
 import { syncCriteria } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
@@ -18,6 +19,23 @@ export default function IntroductionSettingsScreen() {
   const save = useAppStore(s => s.saveIntroductionCriteria);
   const [draft, setDraft] = useState(() => savedCriteria(useAppStore.getState()));
   const back = () => router.canGoBack() ? router.back() : router.replace('/settings');
+  function submit() {
+    const state = useAppStore.getState();
+    // 갈피가 묻던 만날 지역을 여기서 바꿨으면 그 카드도 확인한다 — 서버에 기준을 저장한 뒤 답한다 (소개 준비 연결 설계)
+    const card = areaCardToConfirm(state.galpiMessages, savedCriteria(state).meetingAreas, criteriaFrom(draft).meetingAreas);
+    back();
+    if (!card) {
+      save(draft);
+      void syncCriteria(useAppStore.getState().introductionCriteria);
+      return;
+    }
+    void confirmAreasOnServer(card, criteriaFrom(draft)).then(result => {
+      if (result === 'ok') return;
+      const [title, message] = ['저장하지 못했어요', '다시 시도해 주세요.'];
+      if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
+      else Alert.alert(title, message);
+    });
+  }
 
   return <Screen edges={['top', 'bottom']}>
     <Header title="소개 설정" onBack={back} />
@@ -43,7 +61,7 @@ export default function IntroductionSettingsScreen() {
         </View>
         <IntroductionCriteriaFields value={draft} update={changes => setDraft(previous => ({ ...previous, ...changes }))} />
       </ScrollView>
-      <View style={styles.footer}><Button label="기준 저장하기" disabled={!validAgeRange(draft)} onPress={() => { save(draft); back(); void syncCriteria(useAppStore.getState().introductionCriteria); }} /></View>
+      <View style={styles.footer}><Button label="기준 저장하기" disabled={!validAgeRange(draft)} onPress={submit} /></View>
     </KeyboardAvoidingView>
   </Screen>;
 }

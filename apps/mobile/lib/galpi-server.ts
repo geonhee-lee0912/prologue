@@ -71,8 +71,8 @@ export async function openGalpi(deps: Deps = live): Promise<GalpiServerResult> {
   try {
     const token = await deps.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };
-    const { writing, input } = await deps.status(token);
-    return { kind: 'ok', messages: toApp(await deps.start(token)), writing, input };
+    const { writing, input, introReady } = await deps.status(token);
+    return { kind: 'ok', messages: toApp(await deps.start(token)), writing, input, introReady };
   } catch (error) {
     return { kind: 'failed', reason: galpiFailure(error) };
   }
@@ -97,12 +97,12 @@ async function send(input: { text: string; clientId: string; skipped?: boolean }
     if (!token) return { kind: 'failed', reason: 'login' };
     try {
       const sent = await deps.send(token, input);
-      return { kind: 'ok', messages: toApp(sent), writing: sent.status?.writing, input: sent.status?.input };
+      return { kind: 'ok', messages: toApp(sent), writing: sent.status?.writing, input: sent.status?.input, introReady: sent.status?.introReady };
     } catch (error) {
       if (!(error instanceof ApiError && error.code === ErrorCode.GALPI_NOT_STARTED)) throw error;
       const opened = toApp(await deps.start(token));
       const sent = await deps.send(token, input);
-      return { kind: 'ok', messages: [...opened, ...toApp(sent)], writing: sent.status?.writing, input: sent.status?.input };
+      return { kind: 'ok', messages: [...opened, ...toApp(sent)], writing: sent.status?.writing, input: sent.status?.input, introReady: sent.status?.introReady };
     }
   } catch (error) {
     return { kind: 'failed', reason: galpiFailure(error) };
@@ -117,8 +117,8 @@ export async function pollGalpi(after: string, deps: Deps = live): Promise<Galpi
   try {
     const token = await deps.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };
-    const { writing, input } = await deps.status(token);
-    return { kind: 'ok', messages: toApp(await deps.after(token, after)), writing, input };
+    const { writing, input, introReady } = await deps.status(token);
+    return { kind: 'ok', messages: toApp(await deps.after(token, after)), writing, input, introReady };
   } catch (error) {
     return { kind: 'failed', reason: galpiFailure(error) };
   }
@@ -135,7 +135,7 @@ export async function answerOnGalpiServer(messageId: string, key: string, deps: 
     if (!token) return { kind: 'failed', reason: 'login' };
     const answered = await deps.answer(token, messageId, key);
     const result: GalpiServerResult = { kind: 'ok', messages: toApp(answered),
-      ...(answered.status ? { writing: answered.status.writing, input: answered.status.input } : {}) };
+      ...(answered.status ? { writing: answered.status.writing, input: answered.status.input, introReady: answered.status.introReady } : {}) };
     // 선택지 답인데 쓰는 중이 아니라면 그 사이 답이 끝났을 수 있다 — 화면은 쓰는 중일 때만 가져오므로 여기서 한 번 가져온다 (PR #17 Codex)
     if (answered.status && !answered.status.writing) {
       const fetched = await pollGalpi(messageId, deps);

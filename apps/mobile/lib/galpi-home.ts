@@ -21,6 +21,8 @@ type HomeDeps = {
   restoreRead: (at: string | null) => void;
   show: (messages: GalpiMessage[]) => void;
   setInput: (input: GalpiInputState) => void;
+  /** 서버가 첫 소개 준비를 마쳤다고 할 때 (소개 준비 연결 설계) */
+  setIntroReady?: (ready: boolean) => void;
   /** 접근 토큰을 새로 받는다 — 못 받으면 null */
   refreshToken: () => Promise<string | null>;
 };
@@ -32,6 +34,7 @@ const liveHome: HomeDeps = {
   restoreRead: at => useAppStore.getState().restoreGalpiRead(at),
   show: messages => useAppStore.getState().showServerGalpi(messages),
   setInput: input => useAppStore.getState().setGalpiInput(input),
+  setIntroReady: ready => useAppStore.getState().setIntroReady(ready),
   refreshToken: () => refreshAccessToken(),
 };
 
@@ -69,6 +72,7 @@ export async function refreshGalpiHome(deps: HomeDeps = liveHome): Promise<'mock
   if (await deps.currentAccount().catch(() => null) !== account || ticket !== latestHomeRefresh) return 'server';
   deps.show(result.messages);
   if (result.input) deps.setInput(result.input);
+  if (result.introReady) deps.setIntroReady?.(true);
   return 'server';
 }
 

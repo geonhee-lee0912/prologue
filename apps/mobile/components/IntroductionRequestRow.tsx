@@ -8,6 +8,7 @@ import { ignoreCapCut } from '../domain/ticket-wallet';
 import { introductionsPausedForNoShow, noShowStatus } from '../domain/no-show';
 import { gathering } from '../domain/launch';
 import { endOfLocalDay, untilLabel } from '../domain/time';
+import { galpiUsesServer } from '../lib/galpi-server';
 import { useAppStore } from '../state/app-store';
 import { SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
@@ -27,6 +28,13 @@ export function IntroductionRequestRow() {
   const noShowPaused = useAppStore(s => introductionsPausedForNoShow(s, new Date()));
   const beforeLaunch = useAppStore(s => gathering(s));
   const [time, setTime] = useState(Date.now);
+  // 로그인한 계정에는 소개 엔진이 아직 없다 — 예시 소개를 부르는 줄을 그리지 않는다 (소개 준비 연결 설계)
+  const [server, setServer] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void galpiUsesServer().then(uses => { if (live) setServer(uses); });
+    return () => { live = false; };
+  }, []);
   const now = new Date(time);
   const pending = pinnedLetter(letters, now);
   const refreshAt = Math.min(endOfLocalDay(now).getTime(), pending ? Date.parse(pending.expiresAt) : Infinity);
@@ -37,7 +45,7 @@ export function IntroductionRequestRow() {
     const sub = AppState.addEventListener('change', status => { if (status === 'active') refresh(); });
     return () => { clearTimeout(timer); sub.remove(); };
   }, [refreshAt]);
-  if (beforeLaunch || !ready || pending || request?.kind === 'first' || noShowPaused) return null;
+  if (server !== false || beforeLaunch || !ready || pending || request?.kind === 'first' || noShowPaused) return null;
 
   const count = remainingIntroductions(letters, now, member, rooms);
   const capCut = ignoreCapCut(rooms, now);

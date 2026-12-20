@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AppState as DeviceState, Platform } from 'react-native';
 import { endOfLocalDay } from '../domain/time';
 import { authStorage } from '../lib/auth-storage';
+import { galpiUsesServer } from '../lib/galpi-server';
 import { useAppStore } from '../state/app-store';
 
 /** 서버 전달을 흉내 내는 예시 지연. 실제 상품의 추천 주기가 아니다. */
@@ -27,8 +28,9 @@ export function useIntroductionDelivery() {
     let active = true;
     const attempt = async () => {
       clearTimeout(timer);
-      const [requested, current] = await Promise.all([owner, currentRecipient()]);
-      if (!active) return;
+      const [requested, current, server] = await Promise.all([owner, currentRecipient(), galpiUsesServer()]);
+      // 로그인한 계정에는 예시 편지를 넣지 않는다 — 소개 엔진이 아직 없다 (소개 준비 연결 설계)
+      if (!active || server) return;
       deliver(request.id, requested === current ? current : null);
       if (useAppStore.getState().introductionRequest?.id === request.id) {
         timer = setTimeout(attempt, Math.max(1, endOfLocalDay(new Date()).getTime() - Date.now() + 1));

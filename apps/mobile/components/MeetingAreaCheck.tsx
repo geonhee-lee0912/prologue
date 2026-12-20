@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { savedCriteria } from '../domain/introduction-criteria';
 import type { GalpiMessage } from '../domain/types';
+import { confirmAreasOnServer } from '../lib/meeting-area-server';
 import { syncCriteria } from '../lib/profile-server-live';
 import { useAppStore } from '../state/app-store';
 import { RADIUS, SPACE, TYPE } from '../theme/tokens';
@@ -9,35 +11,62 @@ import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 import { AreaSelect } from './ProfileFields';
 
+/** 앱 안의 예시 대본이 놓는 지역 확인 카드 */
 export function MeetingAreaCheck({ message, style }: { message: Extract<GalpiMessage, { kind: 'meetingAreaCheck' }>; style: StyleProp<ViewStyle> }) {
-  const t = useTheme();
   const confirm = useAppStore(s => s.confirmMeetingAreas);
+  return <AreaCheckCard areas={message.areas} confirmed={message.confirmed} style={style} onSave={async areas => {
+    confirm(message.id, areas);
+    void syncCriteria(useAppStore.getState().introductionCriteria);
+    return true;
+  }} />;
+}
+
+/** 서버의 갈피가 묻는 지역 확인 — 소개 기준을 저장한 뒤 서버에 답한다 (소개 준비 연결 설계) */
+export function ServerMeetingAreaCheck({ message, style }: { message: Extract<GalpiMessage, { kind: 'text' }>; style: StyleProp<ViewStyle> }) {
+  // 고른 지역을 글 하나로 골라 낸다 — 배열을 그대로 고르면 기준이 비었을 때 매번 새 배열이라 다시 그리기를 되풀이한다
+  const savedText = useAppStore(s => savedCriteria(s).meetingAreas.join('\n'));
+  const saved = savedText ? savedText.split('\n') : [];
+  const answeredKey = message.quickReply?.answeredKey ?? null;
+  return <AreaCheckCard areas={saved} confirmed={answeredKey !== null} style={style} onSave={async areas =>
+    await confirmAreasOnServer(message.id, { ...savedCriteria(useAppStore.getState()), meetingAreas: areas }) === 'ok'} />;
+}
+
+function AreaCheckCard({ areas: shown, confirmed, onSave, style }: {
+  areas: string[]; confirmed: boolean; onSave: (areas: string[]) => Promise<boolean>; style: StyleProp<ViewStyle>;
+}) {
+  const t = useTheme();
   const [draft, setDraft] = useState<string[] | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const editing = draft !== null;
-  const areas = draft ?? message.areas;
-  const areaText = message.areas.join(' · ');
+  const areas = draft ?? shown;
+  const areaText = shown.join(' · ');
 
-  if (message.confirmed) {
+  if (confirmed) {
     return <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-      accessibilityLabel={`만남 선호 지역 ${message.areas.length}곳${expanded ? ', ' + areaText : ''}`}
+      accessibilityLabel={`만남 선호 지역 ${shown.length}곳${expanded ? ', ' + areaText : ''}`}
       onPress={() => setExpanded(open => !open)} style={[styles.summary, style]}>
       <View style={styles.summaryHeader}>
         <Ionicons name="checkmark-circle" size={16} color={t.ink} />
         <Text style={[TYPE.action, styles.summaryTitle, { color: t.ink }]}>만남 선호 지역</Text>
-        <Text style={[TYPE.supporting, { color: t.sub }]}>{message.areas.length}곳</Text>
+        <Text style={[TYPE.supporting, { color: t.sub }]}>{shown.length}곳</Text>
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={t.sub} />
       </View>
       {expanded && <View style={[styles.confirmedAreas, { borderTopColor: t.line }]}>
-        {message.areas.map(area => <Text key={area} style={[TYPE.body, { color: t.ink }]}>{area}</Text>)}
+        {shown.map(area => <Text key={area} style={[TYPE.body, { color: t.ink }]}>{area}</Text>)}
       </View>}
     </Pressable>;
   }
 
-  function save() {
-    confirm(message.id, areas);
-    setDraft(null);
-    void syncCriteria(useAppStore.getState().introductionCriteria);
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    const ok = await onSave(areas);
+    setBusy(false);
+    if (ok) setDraft(null);
+    else setFailed(true);
   }
 
   return <View style={[styles.card, style]}>
@@ -57,17 +86,18 @@ export function MeetingAreaCheck({ message, style }: { message: Extract<GalpiMes
     </View> : areas.length > 0 && <Text style={[TYPE.supporting, { color: t.sub }]}>{areaText}</Text>}
     <View style={[styles.actions, { borderTopColor: t.line }]}>
       {(editing || areas.length > 0) && <Pressable accessibilityRole="button"
-        onPress={() => setDraft(editing ? null : [...message.areas])} style={styles.secondary}>
+        onPress={() => setDraft(editing ? null : [...shown])} style={styles.secondary}>
         <Text style={[TYPE.action, { color: t.sub }]}>{editing ? '취소' : '수정'}</Text>
       </Pressable>}
-      <Pressable accessibilityRole="button" disabled={editing && !areas.length}
-        onPress={areas.length ? save : () => setDraft([])}
+      <Pressable accessibilityRole="button" disabled={busy || (editing && !areas.length)}
+        onPress={areas.length ? () => void save() : () => setDraft([])}
         style={[styles.primary, { backgroundColor: editing && !areas.length ? t.fill : t.ink }]}>
         <Text style={[TYPE.action, { color: editing && !areas.length ? t.sub : t.onInk }]}>
           {editing ? '확인' : areas.length ? '이대로 확인' : '지역 선택'}
         </Text>
       </Pressable>
     </View>
+    {failed && <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.</Text>}
   </View>;
 }
 

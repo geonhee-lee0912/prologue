@@ -8,7 +8,8 @@ export type GalpiFailure = 'login' | 'identity' | 'consent' | 'blocked' | 'tooFa
  * writing: 갈피가 답을 쓰는 중 — 화면이 '쓰는 중'을 보이고 답을 가져온다.
  * input: 지금 말할 수 있는지(에이전트 설계 9장) — 화면이 입력창을 고른다. 둘 다 모르면 비어 있다
  */
-export type GalpiServerResult = { kind: 'ok'; messages: GalpiMessage[]; writing?: boolean; input?: GalpiInputState }
+/** introReady: 만날 지역을 확인해 첫 소개 준비를 마쳤다 — 상태에서 온다 (소개 준비 연결 설계) */
+export type GalpiServerResult = { kind: 'ok'; messages: GalpiMessage[]; writing?: boolean; input?: GalpiInputState; introReady?: boolean }
   | { kind: 'failed'; reason: GalpiFailure };
 
 /** 실패 안내 — 갈피의 말이 아니라 앱의 안내라 해요체 */

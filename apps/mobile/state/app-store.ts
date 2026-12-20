@@ -145,6 +145,8 @@ export interface AppStore extends AppState, ShopSlice {
   /** 서버에 이어진 때 버튼 닫기(key)·다시 열기(null) — 고른 말은 서버가 돌려준다 */
   markGalpiQuickReply: (messageId: string, key: string | null) => void;
   confirmMeetingAreas: (messageId: string, areas: string[]) => void;
+  /** 서버가 첫 소개 준비를 마쳤다고 할 때 — 이야기 마침만 켠다. 소개 요청(예시 편지)은 만들지 않는다 (소개 준비 연결 설계) */
+  setIntroReady: (ready: boolean) => void;
   answerMeetingFollowup: (meetingKey: string, answer: A.MeetingAnswer) => void;
   saveMeetingFeedbackCriterion: (meetingKey: string, key: FeedbackKey | null, scope: FeedbackScope) => void;
   useVenueFeedbackCriterion: (key: FeedbackKey, suggestionId: string) => void;
@@ -563,6 +565,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     ? { galpiMessages: mergeServerMessages(s.galpiMessages, result.messages, false),
       failedGalpiReplies: s.failedGalpiReplies.filter(r => r.id !== id) }
     : { failedGalpiReplies: s.failedGalpiReplies.map(r => r.id === id ? { ...r, sending: false, reason: result.reason } : r) }),
+  setIntroReady: ready => set(s => !ready || s.interview.completed ? s : { interview: { ...s.interview, completed: true } }),
   confirmMeetingAreas: (messageId, selected) => set(s => {
     const card = s.galpiMessages.find(m => m.id === messageId);
     if (card?.kind !== 'meetingAreaCheck' || card.confirmed) return s;

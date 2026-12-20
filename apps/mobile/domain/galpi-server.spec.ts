@@ -42,7 +42,7 @@ describe('갈피 서버 연결', () => {
     const d = deps();
     d.status.mockResolvedValueOnce({ input: 'free', writing: true, introReady: false });
     const result = await openGalpi(d);
-    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', messages: [
+    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', introReady: false, messages: [
       { id: 'g0', kind: 'emoticon', from: 'galpi', expression: 'wave', at: greeting.messages[0].at },
       { id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요, 갈피예요.', at: greeting.messages[1].at },
     ] });
@@ -52,7 +52,7 @@ describe('갈피 서버 연결', () => {
     const d = deps();
     const result = await sendToGalpiServer('산책해요', 'local-abc-1', d);
     expect(d.send).toHaveBeenCalledWith('token', { text: '산책해요', clientId: 'local-abc-1' });
-    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', messages: [{ id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: turn.messages[0].at }] });
+    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', introReady: false, messages: [{ id: 'm1', kind: 'text', from: 'me', text: '산책해요', at: turn.messages[0].at }] });
   });
 
   it('갈피의 답은 마지막으로 받은 말 뒤를 가져온다 — 상태를 먼저 보고 그다음 말을 읽는다', async () => {
@@ -63,7 +63,7 @@ describe('갈피 서버 연결', () => {
     const result = await pollGalpi('m1', d);
     expect(d.after).toHaveBeenCalledWith('token', 'm1');
     expect(order).toEqual(['status', 'after']);
-    expect(result).toEqual({ kind: 'ok', writing: false, input: 'free', messages: [{ id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: reply.messages[0].at }] });
+    expect(result).toEqual({ kind: 'ok', writing: false, input: 'free', introReady: false, messages: [{ id: 'g2', kind: 'text', from: 'galpi', text: '좋네요', at: reply.messages[0].at }] });
   });
 
   it('다시 들어올 때도 상태를 먼저 보고 그다음 기록을 읽는다 — 그 사이에 저장된 답이 빠지지 않는다', async () => {
@@ -136,6 +136,15 @@ describe('갈피 서버 연결', () => {
     await expect(pollGalpi('m1', d)).resolves.toMatchObject({ kind: 'ok', input: 'reply_only' });
   });
 
+  it('열 때·보낼 때·가져올 때 상태의 준비 끝(introReady)을 함께 준다 (소개 준비 연결 설계)', async () => {
+    const d = deps();
+    d.status.mockResolvedValue({ input: 'free', writing: false, introReady: true });
+    d.send.mockResolvedValueOnce({ ...turn, status: { input: 'free', writing: true, introReady: true } });
+    await expect(openGalpi(d)).resolves.toMatchObject({ kind: 'ok', introReady: true });
+    await expect(sendToGalpiServer('산책해요', 'local-abc-2', d)).resolves.toMatchObject({ kind: 'ok', introReady: true });
+    await expect(pollGalpi('m1', d)).resolves.toMatchObject({ kind: 'ok', introReady: true });
+  });
+
   it('건너뛰기는 "건너뜀" 표시를 달아 보낸다 — 서버가 정해진 말로 저장한다', async () => {
     const d = deps();
     await skipOnGalpiServer('local-skip-1', d);
@@ -148,7 +157,7 @@ describe('갈피 서버 연결', () => {
       status: { input: 'free', writing: true, introReady: false } });
     const result = await answerOnGalpiServer('g3', 'c2', d);
     expect(d.answer).toHaveBeenCalledWith('token', 'g3', 'c2');
-    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free',
+    expect(result).toEqual({ kind: 'ok', writing: true, input: 'free', introReady: false,
       messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
   });
 
@@ -179,7 +188,7 @@ describe('갈피 서버 연결', () => {
     d.answer.mockRejectedValueOnce(new ApiError(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', 409));
     d.status.mockResolvedValueOnce({ input: 'free', writing: true, introReady: false });
     d.after.mockResolvedValueOnce({ messages: [{ id: 'm3', from: 'me', kind: 'text', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
-    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'ok', writing: true, input: 'free',
+    await expect(answerOnGalpiServer('g3', 'c2', d)).resolves.toEqual({ kind: 'ok', writing: true, input: 'free', introReady: false,
       messages: [{ id: 'm3', kind: 'text', from: 'me', text: '나가요', at: '2026-12-12T00:03:00.000Z' }] });
     expect(d.after).toHaveBeenCalledWith('token', 'g3');
   });
