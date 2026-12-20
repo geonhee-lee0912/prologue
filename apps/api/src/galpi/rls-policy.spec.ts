@@ -49,3 +49,23 @@ describe('갈피 테이블 RLS (CLAUDE.md 7장)', () => {
     expect(migration).toContain('"client_id"');
   });
 });
+
+/** 소개 엔진과 편지 마이그레이션(12-21)이 만든 표 — 넘긴 쪽·근거·짝 판단은 AI 와 서버만 본다 */
+const INTRODUCTION_TABLES = ['introductions', 'introduction_sides', 'match_judgements'];
+
+describe('소개 테이블 RLS (CLAUDE.md 7장)', () => {
+  const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
+
+  it('소개 테이블은 전부 RLS 를 켜고 정책을 하나도 만들지 않는다', () => {
+    const sql = read('supabase/policies/introductions.sql');
+    for (const table of INTRODUCTION_TABLES) expect(sql).toContain(`ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;`);
+    expect(sql).not.toMatch(/CREATE POLICY/i);
+  });
+
+  it('마이그레이션 SQL 이 소개 표·편지 줄 종류·소개 쉬기 칸을 만든다', () => {
+    const migration = read('apps/api/prisma/migrations/20261221000000_introductions/migration.sql');
+    for (const table of INTRODUCTION_TABLES) expect(migration).toContain(`CREATE TABLE "${table}"`);
+    expect(migration).toContain(`ALTER TYPE "GalpiMessageKind" ADD VALUE 'letter'`);
+    expect(migration).toContain('"introductions_paused"');
+  });
+});
