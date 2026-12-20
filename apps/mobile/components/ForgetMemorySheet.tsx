@@ -20,7 +20,7 @@ export function ForgetMemorySheet({ memory, busy, failed, onForget, onKeep }: {
       <SafeAreaView accessibilityViewIsModal edges={profileSheetEdges} style={[styles.sheet, { backgroundColor: t.bg }]}>
         <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>이 기억을 뺄까요?</Text>
         <View style={[styles.quote, { backgroundColor: t.fill }]}><Text style={[TYPE.body, { color: t.ink }]}>{memory.text}</Text></View>
-        <Text style={[TYPE.supporting, { color: t.sub }]}>빼면 이 이야기가 나온 내 대화도 함께 지워지고, 되돌릴 수 없어요. 갈피는 앞으로의 소개에 이 이야기를 쓰지 않아요.</Text>
+        <Text style={[TYPE.supporting, { color: t.sub }]}>빼면 이 이야기가 나온 내 대화도 함께 지워지고, 되돌릴 수 없어요. 같은 대화에서 나온 다른 기억도 함께 빠질 수 있어요. 갈피는 앞으로의 소개에 이 이야기를 쓰지 않아요.</Text>
         {failed && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: t.danger }]}>빼지 못했어요. 잠시 뒤 다시 시도해 주세요.</Text>}
         <Pressable accessibilityRole="button" accessibilityState={{ busy }} disabled={busy} onPress={onForget}
           style={[styles.forget, { backgroundColor: t.danger, opacity: busy ? 0.6 : 1 }]}>
