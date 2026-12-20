@@ -135,3 +135,14 @@ export function buildChatList(state: AppState): ChatList {
   }
   return { galpi, active, past };
 }
+
+/**
+ * 첫 홈에 펼쳐 보일 갈피의 첫인사 — 아직 답하지 않았고 연결된 사람도 없을 때, 갈피의 글 말들을 한 카드로 잇는다.
+ * 서버는 첫인사를 여러 말풍선으로, 앱 안의 예시는 한 말풍선으로 보낸다. 손 흔드는 표정은 세지 않는다
+ */
+export function firstGreetingText(state: Pick<AppState, 'firstRunDone' | 'connections' | 'galpiMessages'>): string | null {
+  if (!state.firstRunDone || state.connections.length) return null;
+  const rows = state.galpiMessages.filter(message => message.kind !== 'emoticon');
+  if (!rows.length || rows.some(message => message.from !== 'galpi' || message.kind !== 'text')) return null;
+  return rows.map(message => message.kind === 'text' ? message.text : '').join('\n\n');
+}

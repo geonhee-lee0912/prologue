@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildChatList } from './chat-list';
+import { buildChatList, firstGreetingText } from './chat-list';
 import { emptyState } from './fixtures';
 import { SCENARIOS } from '../mock/scenarios';
 import type { AppState, Connection } from './types';
@@ -106,5 +106,34 @@ describe('대화 목록', () => {
     const reply = { id: 'new', from: 'them' as const, text: '안녕하세요', at: at(3) };
     expect(buildChatList({ ...state, connections: [old, { ...fresh, messages: [reply] }] }).active[0])
       .toMatchObject({ id: 'c2', lastAt: at(3), preview: '안녕하세요', unreadCount: 1 });
+  });
+});
+
+describe('firstGreetingText — 첫 홈에 펼쳐 보일 갈피의 첫인사', () => {
+  const text = (id: string, t: string, from: 'galpi' | 'me' = 'galpi', min = 0) =>
+    ({ id, kind: 'text' as const, from, text: t, at: at(min) });
+  const wave = { id: 'w', kind: 'emoticon' as const, from: 'galpi' as const, expression: 'wave' as const, at: at(0) };
+  const home = (galpiMessages: AppState['galpiMessages'], over: Partial<AppState> = {}) =>
+    ({ ...emptyState(), firstRunDone: true, galpiMessages, ...over });
+
+  it('joins the server greeting lines into one card', () => {
+    expect(firstGreetingText(home([wave, text('a', '안녕하세요', 'galpi', 1), text('b', '가볍게 시작해 볼까요?', 'galpi', 2)])))
+      .toBe('안녕하세요\n\n가볍게 시작해 볼까요?');
+  });
+  it('keeps the single example greeting as it is', () => {
+    expect(firstGreetingText(home([wave, text('a', '안녕하세요\n\n반가워요', 'galpi', 1)]))).toBe('안녕하세요\n\n반가워요');
+  });
+  it('is gone once I have replied', () => {
+    expect(firstGreetingText(home([text('a', '안녕하세요'), text('m', '네', 'me', 1)]))).toBeNull();
+  });
+  it('is gone when galpi has sent something other than text', () => {
+    expect(firstGreetingText(home([text('a', '안녕하세요'), { id: 'r', kind: 'firstIntroReady', from: 'galpi', at: at(1) } as AppState['galpiMessages'][number]]))).toBeNull();
+  });
+  it('is gone with a connection or before the first run', () => {
+    expect(firstGreetingText(home([text('a', '안녕하세요')], { connections: [conn({})] }))).toBeNull();
+    expect(firstGreetingText(home([text('a', '안녕하세요')], { firstRunDone: false }))).toBeNull();
+  });
+  it('is null with no greeting yet', () => {
+    expect(firstGreetingText(home([]))).toBeNull();
   });
 });
