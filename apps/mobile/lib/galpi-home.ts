@@ -10,6 +10,7 @@ import type { AppState, GalpiMessage } from '../domain/types';
 import { useAppStore } from '../state/app-store';
 import { authStorage, readDeviceItem, writeDeviceItem } from './auth-storage';
 import { openGalpi } from './galpi-server';
+import { refreshAccessToken } from './profile-server-live';
 
 const readKey = (account: string) => 'prologue.galpiReadThrough.' + account;
 
@@ -20,28 +21,44 @@ type HomeDeps = {
   restoreRead: (at: string | null) => void;
   show: (messages: GalpiMessage[]) => void;
   setInput: (input: GalpiInputState) => void;
+  /** 접근 토큰을 새로 받는다 — 못 받으면 null */
+  refreshToken: () => Promise<string | null>;
 };
 
 const liveHome: HomeDeps = {
-  currentAccount: () => authStorage.currentAccount(),
+  currentAccount: () => authStorage.storedAccount(),
   loadReadThrough: account => readDeviceItem(readKey(account)),
   open: () => openGalpi(),
   restoreRead: at => useAppStore.getState().restoreGalpiRead(at),
   show: messages => useAppStore.getState().showServerGalpi(messages),
   setInput: input => useAppStore.getState().setGalpiInput(input),
+  refreshToken: () => refreshAccessToken(),
 };
 
-/** 'mock' = 로그인 안 함(앱 안의 예시로 돈다), 'server' = 로그인(가져오기가 실패해도 'server') */
-export async function refreshGalpiHome(deps: HomeDeps = liveHome): Promise<'mock' | 'server'> {
+type RestoreDeps = Pick<HomeDeps, 'currentAccount' | 'loadReadThrough' | 'restoreRead'>;
+
+/** 기기에 남긴 읽은 위치를 되살린다 — 읽는 동안 계정이 바뀌면 버린다. 대화방으로 바로 들어올 때도 부른다 */
+export async function restoreStoredGalpiRead(deps: RestoreDeps = liveHome): Promise<string | null> {
   const account = await deps.currentAccount().catch(() => null);
-  if (!account) return 'mock';
+  if (!account) return null;
   const stored = await deps.loadReadThrough(account).catch(() => undefined);
-  if (stored !== undefined) deps.restoreRead(stored);
-  const result = await deps.open();
-  if (result.kind === 'ok') {
-    deps.show(result.messages);
-    if (result.input) deps.setInput(result.input);
-  }
+  if (stored === undefined || await deps.currentAccount().catch(() => null) !== account) return account;
+  deps.restoreRead(stored);
+  return account;
+}
+
+/**
+ * 'mock' = 로그인 안 함(앱 안의 예시로 돈다), 'server' = 로그인(가져오기가 실패해도 'server').
+ * 토큰이 끝났으면 한 번 새로 받아 다시 부른다. 기다리는 동안 계정이 바뀌면 결과를 버린다 — 다른 계정의 대화가 섞이지 않게
+ */
+export async function refreshGalpiHome(deps: HomeDeps = liveHome): Promise<'mock' | 'server'> {
+  const account = await restoreStoredGalpiRead(deps);
+  if (!account) return 'mock';
+  let result = await deps.open();
+  if (result.kind === 'failed' && result.reason === 'login' && await deps.refreshToken().catch(() => null)) result = await deps.open();
+  if (result.kind !== 'ok' || await deps.currentAccount().catch(() => null) !== account) return 'server';
+  deps.show(result.messages);
+  if (result.input) deps.setInput(result.input);
   return 'server';
 }
 
@@ -49,7 +66,7 @@ type ReadState = Pick<AppState, 'galpiMessages' | 'letters' | 'connections' | 'g
 type SaveDeps = { currentAccount: () => Promise<string | null>; save: (account: string, at: string) => Promise<void> };
 
 const liveSave: SaveDeps = {
-  currentAccount: () => authStorage.currentAccount(),
+  currentAccount: () => authStorage.storedAccount(),
   save: (account, at) => writeDeviceItem(readKey(account), at),
 };
 
@@ -70,8 +87,15 @@ export function galpiReadSaver(deps: SaveDeps = liveSave): (state: ReadState) =>
   };
 }
 
-/** 앱이 켜져 있는 동안 읽은 위치를 기기에 남긴다 — 해제 함수를 돌려준다 */
-export function startGalpiReadPersistence(): () => void {
+/** 개발 중 시안 화면(기기 프레임·?preview=) — 앱 안의 예시라 진짜 계정의 읽은 위치로 남기면 안 된다 */
+function previewSession(): boolean {
+  if (!__DEV__ || typeof window === 'undefined' || !window.location) return false;
+  return window.name === 'prologue-device-frame' || new URLSearchParams(window.location.search).has('preview');
+}
+
+/** 앱이 켜져 있는 동안 읽은 위치를 기기에 남긴다 — 해제 함수를 돌려준다. 시안 화면에서는 남기지 않는다 */
+export function startGalpiReadPersistence(preview = previewSession()): () => void {
+  if (preview) return () => {};
   const save = galpiReadSaver();
   return useAppStore.subscribe(state => { void save(state); });
 }

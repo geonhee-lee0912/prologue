@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { galpiReadSaver, refreshGalpiHome } from '../lib/galpi-home';
+import { galpiReadSaver, refreshGalpiHome, restoreStoredGalpiRead, startGalpiReadPersistence } from '../lib/galpi-home';
+import { useAppStore } from '../state/app-store';
 import type { GalpiMessage } from './types';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {}, readDeviceItem: vi.fn(), writeDeviceItem: vi.fn() }));
-vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}), subscribe: () => () => {} } }));
+vi.mock('../lib/profile-server-live', () => ({ refreshAccessToken: vi.fn() }));
+vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}), subscribe: vi.fn(() => () => {}) } }));
 
 const greeting: GalpiMessage = { id: 'g1', kind: 'text', from: 'galpi', text: '안녕하세요', at: '2026-12-20T01:00:00.000Z' };
 
@@ -16,6 +18,7 @@ function homeDeps(overrides: Partial<Parameters<typeof refreshGalpiHome>[0] & ob
     restoreRead: (at: string | null) => { calls.push('restoreRead:' + at); },
     show: () => { calls.push('show'); },
     setInput: (input: string) => { calls.push('input:' + input); },
+    refreshToken: async () => 'new-token' as string | null,
     ...overrides,
   };
   return { deps, calls };
@@ -42,6 +45,55 @@ describe('refreshGalpiHome — 홈이 갈피의 말을 서버에서 가져온다
     const { deps, calls } = homeDeps({ loadReadThrough: async () => { throw new Error('storage'); } });
     expect(await refreshGalpiHome(deps)).toBe('server');
     expect(calls).toEqual(['show', 'input:free']);
+  });
+});
+
+describe('refreshGalpiHome — 계정이 바뀌거나 토큰이 끝났을 때', () => {
+  it('drops a late result after the account changed', async () => {
+    let account = 'u1';
+    const { deps, calls } = homeDeps({
+      currentAccount: async () => account,
+      open: async () => { account = 'u2'; return { kind: 'ok' as const, messages: [greeting], input: 'free' as const }; },
+    });
+    await refreshGalpiHome(deps);
+    expect(calls).toEqual(['restoreRead:10:00']);
+  });
+  it('does not restore the read position of a previous account', async () => {
+    let account = 'u1';
+    const { deps, calls } = homeDeps({
+      currentAccount: async () => account,
+      loadReadThrough: async () => { account = 'u2'; return '10:00'; },
+    });
+    await refreshGalpiHome(deps);
+    expect(calls).not.toContain('restoreRead:10:00');
+  });
+  it('retries once after refreshing the token when the server says login', async () => {
+    const open = vi.fn()
+      .mockResolvedValueOnce({ kind: 'failed', reason: 'login' })
+      .mockResolvedValueOnce({ kind: 'ok', messages: [greeting], input: 'free' });
+    const { deps, calls } = homeDeps({ open });
+    await refreshGalpiHome(deps);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(calls).toContain('show');
+  });
+  it('does not retry when the token cannot be refreshed', async () => {
+    const open = vi.fn().mockResolvedValue({ kind: 'failed', reason: 'login' });
+    const { deps } = homeDeps({ open, refreshToken: async () => null });
+    await refreshGalpiHome(deps);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('restoreStoredGalpiRead — 기기에 남긴 읽은 위치를 되살린다', () => {
+  it('restores the stored position for the current account', async () => {
+    const restoreRead = vi.fn();
+    await restoreStoredGalpiRead({ currentAccount: async () => 'u1', loadReadThrough: async () => '10:00', restoreRead });
+    expect(restoreRead).toHaveBeenCalledWith('10:00');
+  });
+  it('does nothing without an account', async () => {
+    const restoreRead = vi.fn();
+    await restoreStoredGalpiRead({ currentAccount: async () => null, loadReadThrough: async () => '10:00', restoreRead });
+    expect(restoreRead).not.toHaveBeenCalled();
   });
 });
 
@@ -87,5 +139,18 @@ describe('galpiReadSaver — 읽은 위치를 계정별로 기기에 남긴다',
     await saver(read('A'));
     await saver(read('A'));
     expect(currentAccount).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('startGalpiReadPersistence — 시안 화면은 읽은 위치를 남기지 않는다', () => {
+  it('does not save from a preview screen', () => {
+    vi.mocked(useAppStore.subscribe).mockClear();
+    startGalpiReadPersistence(true)();
+    expect(useAppStore.subscribe).not.toHaveBeenCalled();
+  });
+  it('saves in the real app', () => {
+    vi.mocked(useAppStore.subscribe).mockClear();
+    startGalpiReadPersistence(false)();
+    expect(useAppStore.subscribe).toHaveBeenCalledTimes(1);
   });
 });

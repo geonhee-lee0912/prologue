@@ -45,6 +45,8 @@ export const authStorage = {
   },
   getAccessToken: () => getItem(ACCESS_KEY),
   async currentAccount() { return liveSessionSubject(await getItem(ACCESS_KEY)); },
+  /** 이 기기에 로그인한 계정 — 토큰이 만료돼도 같은 계정이다(기기에 남기는 값의 열쇠로만 쓴다) */
+  async storedAccount() { const token = await getItem(ACCESS_KEY); return token ? decodeUserId(token) : null; },
   getRefreshToken: () => getItem(REFRESH_KEY),
   async clear() {
     resetAccountState();
