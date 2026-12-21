@@ -296,11 +296,49 @@ describe('내 이야기', () => {
     expect((await service.list('him-id', NOW)).letters[0].partner?.stories).toEqual(['주말마다 빵을 구워요, 단팥빵', '새로 쓴 이야기']);
   });
 
+  it('내 쪽 기록을 먼저 잠그고 이야기를 읽는다 — 연달아 바꿔도 앞의 변경을 덮지 않게', async () => {
+    const { db, service, intro } = await setup();
+    const order: string[] = [];
+    const sides = db.introductionSide;
+    const lock = sides.updateMany.bind(sides);
+    const read = sides.findMany.bind(sides);
+    vi.spyOn(sides, 'updateMany').mockImplementation(((args: Parameters<typeof lock>[0]) => { order.push('lock'); return lock(args); }) as typeof sides.updateMany);
+    vi.spyOn(sides, 'findMany').mockImplementation(((args: Parameters<typeof read>[0]) => { order.push('read'); return read(args); }) as typeof sides.findMany);
+    await service.changeStory('her-id', intro.id, 's1', { kind: 'omit' }, NOW);
+    expect(order[0]).toBe('lock');
+    expect(sides.updateMany).toHaveBeenCalledWith({ where: { introductionId: intro.id, userId: 'her-id' }, data: { userId: 'her-id' } });
+  });
+
   it('너무 긴 글·빈 글은 받지 않고, 닫힌 편지는 고칠 수 없다', async () => {
     const { service, intro } = await setup();
     await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: 'ㄱ'.repeat(301) }, NOW)).rejects.toMatchObject({ response: { code: 'VALIDATION_ERROR' } });
     await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: '  ' }, NOW)).rejects.toMatchObject({ response: { code: 'VALIDATION_ERROR' } });
     await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'approve', text: '괜찮은 글' }, new Date(EXPIRES.getTime() + 1))).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+  });
+});
+
+describe('편지로 차단하기', () => {
+  it('편지 상대를 차단하면 차단이 남고 편지는 양쪽 모두 닫힌다', async () => {
+    const { db, service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    await service.share('him-id', intro.id, NOW);
+    expect(await service.block('her-id', intro.id, NOW)).toMatchObject({ id: intro.id, status: 'expired', partner: null, why: null });
+    expect(db.blocks.map((b) => [b.blockerId, b.blockedId])).toEqual([['her-id', 'him-id']]);
+    expect((await service.list('him-id', NOW)).letters[0]).toMatchObject({ status: 'expired', partner: null });
+  });
+
+  it('다시 차단해도 한 번만 남는다', async () => {
+    const { db, service, intro } = await setup();
+    await service.block('her-id', intro.id, NOW);
+    await service.block('her-id', intro.id, NOW);
+    expect(db.blocks).toHaveLength(1);
+  });
+
+  it('남의 편지로는 차단할 수 없다', async () => {
+    const { db, service, intro } = await setup();
+    db.addUser({ id: 'other-id', displayName: '다른', gender: 'female', targetGender: 'male', birthYear: 1996, region1: '서울 종로' });
+    await expect(service.block('other-id', intro.id, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
+    expect(db.blocks).toHaveLength(0);
   });
 });
 

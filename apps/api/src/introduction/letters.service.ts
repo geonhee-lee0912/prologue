@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Introduction, IntroductionSide, Prisma } from '@prisma/client';
 import {
@@ -62,6 +62,8 @@ const invalid = (message: string) => new AppException(ErrorCode.VALIDATION_ERROR
  */
 @Injectable()
 export class LettersService {
+  private readonly logger = new Logger(LettersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifier: GalpiNotifier,
@@ -124,6 +126,8 @@ export class LettersService {
     await this.access.assertVerified(userId);
     if (!STORY_ID.test(storyId)) throw invalid('이야기를 찾을 수 없어요.');
     await this.prisma.$transaction(async (tx) => {
+      // 내 쪽 기록을 먼저 잠근다 — 연달아 온 변경이 같은 옛 목록을 읽고 서로 덮어쓰지 않게(잠근 뒤 읽으면 앞 변경이 보인다)
+      await tx.introductionSide.updateMany({ where: { introductionId: id, userId }, data: { userId } });
       const { intro, mine } = await this.load(tx, userId, id);
       const editable = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
       if (!editable || (await cutOff(tx, intro))) throw closed();
@@ -152,6 +156,20 @@ export class LettersService {
       const stories = current ? list.map((s) => (s === current ? revision : s)) : [...list, revision];
       await tx.introductionSide.update({ where: { id: mine.id }, data: { stories: stories as unknown as Prisma.InputJsonValue } });
     });
+    return this.reload(userId, id, now);
+  }
+
+  /**
+   * 편지 상대를 차단한다 — 앱은 상대의 내부 ID 를 모르므로 편지 번호로 받는다.
+   * 차단된 사이의 편지는 양쪽 모두 닫힌 것으로 보이고(cutOff), 매시 정리가 닫는다. 안전 기능이라 인증 상태와 상관없이 받는다
+   */
+  async block(userId: string, id: string, now = new Date()): Promise<LetterDto> {
+    await this.prisma.$transaction(async (tx) => {
+      const { intro } = await this.load(tx, userId, id);
+      const blockedId = intro.userAId === userId ? intro.userBId : intro.userAId;
+      if (!(await tx.block.findFirst({ where: { blockerId: userId, blockedId } }))) await tx.block.create({ data: { blockerId: userId, blockedId } });
+    });
+    this.logger.log(`letter block: ${id} (blocker=${userId})`);
     return this.reload(userId, id, now);
   }
 

@@ -44,6 +44,13 @@ export class LettersController {
     return this.letters.changeStory(user.userId, id, storyId, change);
   }
 
+  @Post(':id/block')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '편지 상대 차단 — 편지 번호로. 편지는 양쪽 모두 닫히고 다시 소개되지 않는다' })
+  block(@CurrentUser() user: CurrentUserData, @Param('id') id: string): Promise<LetterDto> {
+    return this.letters.block(user.userId, id);
+  }
+
   @Post(':id/answer')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: '수락·넘기기 — 수락은 양쪽 공개 허락 뒤에만' })
