@@ -3,10 +3,10 @@
  * 후보가 둘이면 이야기 한 줄로 고르고, 고른 쪽만 열린다(revealedProfile).
  * 넘긴 이유는 자유 입력, 건너뛸 수 있고, 상대에게 전달되지 않는다고 적는다.
  */
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { type ReactNode, useEffect, useReducer, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { LetterView } from '../../components/LetterView';
 import { IntroPostcard, LetterTasteLink } from '../../components/IntroPostcard';
@@ -15,7 +15,7 @@ import { Button, Empty, GalpiText, Header, IconButton, Screen } from '../../comp
 import { connectsFree } from '../../domain/actions';
 import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile } from '../../domain/letters';
 import { timeLeftLabel, untilLabel } from '../../domain/time';
-import { answerLetterOn, shareLetterOn, withdrawLetterOn } from '../../lib/letters-sync';
+import { answerLetterOn, refreshServerLetters, shareLetterOn, withdrawLetterOn } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -68,6 +68,17 @@ export default function LetterScreen() {
   useEffect(() => {
     if (letter && !letter.openedByMe && !isLetterClosed(letter, new Date(), connection?.ended)) markLetterOpened(letter.id);
   }, [letter, connection?.ended, markLetterOpened]);
+  // 상대 사진 표는 한 시간 뒤 끝난다 — 화면에 들어올 때·앱이 앞으로 올 때 편지를 다시 받아 새 표로 바꾼다 (예시 계정은 그대로)
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    void refreshServerLetters();
+    return () => { focused.current = false; };
+  }, []));
+  useEffect(() => {
+    const foreground = AppState.addEventListener('change', status => { if (status === 'active' && focused.current) void refreshServerLetters(); });
+    return () => foreground.remove();
+  }, []);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/galpi/chat'));
 
