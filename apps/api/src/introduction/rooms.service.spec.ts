@@ -82,6 +82,13 @@ describe('대화방 목록과 메시지', () => {
     expect(JSON.stringify(all)).not.toContain('her-id');
   });
 
+  it('내 메시지에만 보낼 번호가 따라온다 — 앱이 보내는 중인 말풍선과 맞춘다', async () => {
+    const { service, intro, send } = await setup();
+    await send('her-id', '안녕하세요', at(1), 'mine-1');
+    expect((await service.messages('her-id', intro.id, undefined)).messages[0].clientId).toBe('mine-1');
+    expect((await service.messages('him-id', intro.id, undefined)).messages[0]).not.toHaveProperty('clientId');
+  });
+
   it('같은 시각에 보내도 순서가 섞이지 않는다', async () => {
     const { service, intro, send } = await setup();
     await send('her-id', '하나', at(1), 'a1');

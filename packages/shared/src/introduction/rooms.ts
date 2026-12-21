@@ -11,6 +11,8 @@ export interface PersonMessageDto {
   from: 'me' | 'them';
   text: string;
   at: string;
+  /** 내 메시지에만 — 앱이 보내는 중인 말풍선과 맞춘다 */
+  clientId?: string;
 }
 
 export interface RoomDto {

@@ -1,0 +1,150 @@
+/**
+ * 사람 대화방 동작을 서버 계정이면 서버로, 예시 계정이면 앱 안에서 (사람과의 대화 설계 9장).
+ * 서버 계정은 대화방을 서버에서 한 번 받은 뒤(serverRooms) 대화 동작이 서버로 간다.
+ * 실패하면 이유를 돌려주고, 로그인이 풀린 게 아니면 서버의 지금 대화방을 다시 받아 화면을 맞춘다.
+ * 기다리는 사이 계정이 바뀌거나 로그아웃했으면 돌아온 것을 버린다 — 다른 사람의 대화가 새 계정 화면에 들어가지 않게
+ */
+import type { PersonMessageDto, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput } from '@prologue/shared';
+import type { GalpiFailure } from '../domain/galpi-sync';
+import { useAppStore } from '../state/app-store';
+import { authStorage } from './auth-storage';
+import { galpiUsesServer } from './galpi-server';
+import {
+  endServerRoom, fadeServerRoom, fetchRoomMessages, fetchServerRooms, leaveServerRoom, reportServerRoom, sendServerRoomMessage, type RoomServerResult,
+} from './rooms-server';
+
+type SyncState = {
+  serverRooms: boolean;
+  connections: { id: string; messages: { id: string; sending?: true; failed?: true }[] }[];
+  sendToPerson: (id: string, text: string) => boolean;
+  endConnection: (id: string) => void;
+  reportFadedConversation: (id: string) => void;
+  leaveConnection: (id: string) => void;
+  showServerRooms: (value: RoomsDto) => void;
+  showServerRoom: (value: RoomDto) => void;
+  showServerMessages: (roomId: string, messages: PersonMessageDto[]) => void;
+  addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
+  failPersonMessage: (roomId: string, clientId: string) => void;
+};
+
+export type RoomSyncDeps = {
+  state: () => SyncState;
+  usesServer: () => Promise<boolean>;
+  /** 지금 로그인한 계정 — 없으면 null */
+  currentAccount: () => Promise<string | null>;
+  list: () => Promise<RoomServerResult<RoomsDto>>;
+  messages: (roomId: string, after?: string) => Promise<RoomServerResult<RoomMessagesDto>>;
+  send: (roomId: string, input: SendPersonMessageInput) => Promise<RoomServerResult<PersonMessageDto>>;
+  end: (roomId: string) => Promise<RoomServerResult<RoomDto>>;
+  faded: (roomId: string) => Promise<RoomServerResult<RoomDto>>;
+  leave: (roomId: string) => Promise<RoomServerResult<void>>;
+  report: (roomId: string, input: RoomReportInput) => Promise<RoomServerResult<void>>;
+  newClientId: () => string;
+};
+
+const live: RoomSyncDeps = {
+  state: () => useAppStore.getState(),
+  usesServer: () => galpiUsesServer(),
+  currentAccount: () => authStorage.storedAccount(),
+  list: () => fetchServerRooms(),
+  messages: (roomId, after) => fetchRoomMessages(roomId, after),
+  send: (roomId, input) => sendServerRoomMessage(roomId, input),
+  end: roomId => endServerRoom(roomId),
+  faded: roomId => fadeServerRoom(roomId),
+  leave: roomId => leaveServerRoom(roomId),
+  report: (roomId, input) => reportServerRoom(roomId, input),
+  newClientId: () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+};
+
+export type RoomSyncResult = 'ok' | GalpiFailure;
+
+/** 가장 최근 목록 받기·동작의 번호 — 더 새 결과가 먼저 적용됐으면 늦게 온 목록을 버린다 */
+let latestRooms = 0;
+
+const accountNow = (deps: RoomSyncDeps) => deps.currentAccount().catch(() => null);
+const sameAccount = async (account: string | null, deps: RoomSyncDeps) => !!account && (await accountNow(deps)) === account;
+
+/** 서버 계정이면 대화방을 받아 놓는다 — 친구 탭·대화 목록·대화방에 들어올 때 */
+export async function refreshServerRooms(deps: RoomSyncDeps = live): Promise<void> {
+  if (!(await deps.usesServer())) return;
+  const ticket = ++latestRooms;
+  const account = await accountNow(deps);
+  const result = await deps.list();
+  if (result.kind !== 'ok' || ticket !== latestRooms || !(await sameAccount(account, deps)) || ticket !== latestRooms) return;
+  deps.state().showServerRooms(result.value);
+}
+
+/** 가진 마지막 서버 메시지 뒤의 것만 받는다 — 대화방을 열어 둔 동안 몇 초마다 */
+export async function refreshRoomMessages(roomId: string, deps: RoomSyncDeps = live): Promise<void> {
+  const state = deps.state();
+  if (!state.serverRooms) return;
+  const messages = state.connections.find(c => c.id === roomId)?.messages ?? [];
+  const after = messages.filter(m => !m.sending && !m.failed).at(-1)?.id;
+  const account = await accountNow(deps);
+  const result = await deps.messages(roomId, after);
+  if (result.kind !== 'ok' || !(await sameAccount(account, deps))) return;
+  if (result.value.messages.length > 0) deps.state().showServerMessages(roomId, result.value.messages);
+}
+
+/** 보내기 — 실패하면 말풍선을 실패로 두고, 다시 보낼 때는 같은 보낼 번호로 (서버에 한 통만 남는다) */
+export async function sendRoomMessage(roomId: string, text: string, retryClientId?: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  const body = text.trim();
+  if (!state.serverRooms) { state.sendToPerson(roomId, text); return 'ok'; }
+  if (!body) return 'ok';
+  const clientId = retryClientId ?? deps.newClientId();
+  const account = await accountNow(deps);
+  state.addPendingPersonMessage(roomId, clientId, body);
+  const result = await deps.send(roomId, { clientId, text: body });
+  if (!(await sameAccount(account, deps))) return 'login';
+  if (result.kind === 'ok') {
+    deps.state().showServerMessages(roomId, [result.value]);
+    return 'ok';
+  }
+  deps.state().failPersonMessage(roomId, clientId);
+  return result.reason;
+}
+
+async function settle<T>(account: string | null, call: Promise<RoomServerResult<T>>, deps: RoomSyncDeps, show: (value: T) => void): Promise<RoomSyncResult> {
+  const result = await call;
+  if (!(await sameAccount(account, deps))) return 'login';
+  if (result.kind === 'ok') {
+    latestRooms += 1;
+    show(result.value);
+    return 'ok';
+  }
+  if (result.reason !== 'login') await refreshServerRooms(deps);
+  return result.reason;
+}
+
+/** 정중히 끝내기 — 서버가 상대에게 갈피의 말로 전한다 */
+export async function endRoomOn(roomId: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) { state.endConnection(roomId); return 'ok'; }
+  const account = await accountNow(deps);
+  return settle(account, deps.end(roomId), deps, room => deps.state().showServerRoom(room));
+}
+
+/** 끝났어요 알리기 */
+export async function reportFadedRoomOn(roomId: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) { state.reportFadedConversation(roomId); return 'ok'; }
+  const account = await accountNow(deps);
+  return settle(account, deps.faded(roomId), deps, room => deps.state().showServerRoom(room));
+}
+
+/** 나가기 — 서버에 남긴 뒤 이 기기에서도 지운다. 남기지 못하면 지우지 않는다 */
+export async function leaveRoomOn(roomId: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) { state.leaveConnection(roomId); return 'ok'; }
+  const account = await accountNow(deps);
+  return settle(account, deps.leave(roomId), deps, () => deps.state().leaveConnection(roomId));
+}
+
+/** 신고 — 서버 계정만 (예시 계정은 신고 화면이 접수 표시만 남긴다) */
+export async function reportRoomOn(roomId: string, input: RoomReportInput, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const account = await accountNow(deps);
+  const result = await deps.report(roomId, input);
+  if (!(await sameAccount(account, deps))) return 'login';
+  return result.kind === 'ok' ? 'ok' : result.reason;
+}

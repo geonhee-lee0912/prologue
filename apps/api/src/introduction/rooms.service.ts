@@ -233,5 +233,6 @@ function endKind(intro: Introduction, userId: string): RoomEndKindDto {
 }
 
 function toMessageDto(message: PersonMessage, userId: string): PersonMessageDto {
-  return { id: message.id, from: message.senderId === userId ? 'me' : 'them', text: message.body, at: message.createdAt.toISOString() };
+  const mine = message.senderId === userId;
+  return { id: message.id, from: mine ? 'me' : 'them', text: message.body, at: message.createdAt.toISOString(), ...(mine ? { clientId: message.clientId } : {}) };
 }
