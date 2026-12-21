@@ -7,10 +7,11 @@
 
 ## 지금 상태
 - ② 브랜치(`claude/human-chat`, PR #26 — 아직 안 합쳐짐)의 마지막 커밋에서 땄다. ②가 합쳐지면 main 기준으로 맞춘다
-- 운영자가 방향을 승인했다(12-21 "Go as recommended"). 설계 문서를 쓰는 중
+- 설계 승인(12-21): `docs/superpowers/specs/2026-12-21-약속과-만남-design.md`. 계획: `docs/superpowers/plans/2026-12-21-약속과-만남.md`(Task 1~10). 구현 전
 
 ## 다음 할 일
-- [어디서든] 설계 문서 `docs/superpowers/specs/2026-12-21-약속과-만남-design.md` → 운영자 승인 → 계획 → 구현
+- [어디서든] 계획 Task 1~9 차례로(한 자리에서, 끝에 새 눈 리뷰 한 번)
+- [로컬에서] Task 10 실검증
 - [로컬에서] dev DB 적용은 운영자 승인 뒤
 
 ## 확인 못 한 것
