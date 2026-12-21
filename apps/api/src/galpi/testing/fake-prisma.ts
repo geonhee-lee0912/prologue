@@ -616,6 +616,14 @@ export class FakePrisma {
     status: 'open',
     closedAt: null,
     closedReason: null,
+    connectedAt: null,
+    firstMessageAt: null,
+    firstMessageBy: null,
+    outcome: null,
+    outcomeAt: null,
+    endedAt: null,
+    endReason: null,
+    endedBy: null,
     createdAt: new Date(),
   }), [['userAId', 'userBId']]);
 
@@ -629,6 +637,7 @@ export class FakePrisma {
     answer: null,
     answeredAt: null,
     reminded: [],
+    leftAt: null,
     createdAt: new Date(),
   }), [['introductionId', 'userId']]);
 
@@ -644,6 +653,25 @@ export class FakePrisma {
   }), []);
 
   block = simpleTable('block', this.blocks, () => ({ id: randomUUID(), createdAt: new Date() }), [['blockerId', 'blockedId']]);
+
+  // ── 사람과의 대화 ──
+  personMessages: Row[] = [];
+  reports: Row[] = [];
+
+  personMessage = simpleTable('personMessage', this.personMessages, () => ({ id: randomUUID() }), [['senderId', 'clientId']]);
+
+  report = simpleTable('report', this.reports, () => ({
+    id: randomUUID(),
+    conversationId: null,
+    messageId: null,
+    introductionId: null,
+    description: null,
+    status: 'pending',
+    resolutionNote: null,
+    resolvedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  }), []);
 
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     return fn(this);

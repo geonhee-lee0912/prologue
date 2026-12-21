@@ -82,6 +82,8 @@ export type LetterStatus =
 export interface Letter {
   id: string;
   blockedByMe?: boolean;
+  /** 서버 계정 — 이 편지로 연결한 대화가 끝났다(나가서 대화방이 없어도 "닫힌 편지") */
+  chatEnded?: true;
   /** 1~2명 */
   candidates: StoryCandidate[];
   chosenCandidateId: string | null;
@@ -149,6 +151,11 @@ export interface PersonMessage {
   from: 'me' | 'them' | 'system';
   text: string;
   at: string;
+  /** 서버 대화방에서 내가 보낸 말의 보낼 번호 — 다시 보내도 한 통 */
+  clientId?: string;
+  /** 서버로 보내는 중 · 보내지 못함 (이 기기에만) */
+  sending?: true;
+  failed?: true;
 }
 
 /** 서로 수락한 사람과의 대화 (IA 6장) */
@@ -162,13 +169,15 @@ export interface Connection {
   connectedAt?: string;
   ended: boolean;
   endedAt?: string;
-  /** faded: 대화 성립 뒤 상대가 말없이 사라졌다고 내가 알려 끝냈다 (컨셉 v2 4.2 ④) */
-  endKind?: 'me' | 'them' | 'review' | 'faded';
+  /** faded: 대화 성립 뒤 상대가 말없이 사라졌다고 내가 알려 끝냈다 (컨셉 v2 4.2 ④). closed: 서버 대화방이 그 밖의 까닭으로 끝남(까닭은 보이지 않는다) */
+  endKind?: 'me' | 'them' | 'review' | 'faded' | 'closed';
   /** "끝났는지 알려 주기"에 "더 기다릴게요"를 고른 내 마지막 메시지 */
   fadeCheckDismissedFor?: string;
   /** "서로 수락" 카드를 한 번 보여줬는지 */
   celebrated: boolean;
   messages: PersonMessage[];
+  /** 서버 대화방: 몇 초마다 받기로 마지막에 받은 메시지 — 다음 받기는 이 뒤부터. 보내기 응답은 옮기지 않는다 */
+  fetchedUpTo?: string;
   /** 안 읽은 수는 나에게만 (하드룰 6) */
   lastReadAt: string | null;
 }

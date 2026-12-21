@@ -14,8 +14,10 @@ import {
 import { Text, TextInput } from '../components/AppText';
 import { Button, Header, Screen } from '../components/ui';
 import { findSafetySubject } from '../domain/connection-safety';
+import { roomActionFailureText } from '../domain/room-action';
 import { ApiError, api } from '../lib/api';
 import { authStorage } from '../lib/auth-storage';
+import { reportRoomOn } from '../lib/rooms-sync';
 import { findReportablePost } from '../mock/news-questions';
 import { useAppStore } from '../state/app-store';
 
@@ -66,7 +68,10 @@ export default function ReportScreen() {
   const newsReport = params.question !== undefined;
   const post = newsReport ? findReportablePost(params.question ?? '', params.answer ?? '', params.comment) : undefined;
   const postLabel = params.comment !== undefined ? '댓글' : '답변';
-  const preview = newsReport || !!params.previewRoom || !!params.previewLetter;
+  // 서버 대화방 신고는 대화방(편지) 번호로 서버에 남긴다 — 상대는 서버가 찾는다 (사람과의 대화 설계 4장 11번)
+  const serverRooms = useAppStore(s => s.serverRooms);
+  const serverRoom = !!params.previewRoom && serverRooms && !newsReport;
+  const preview = newsReport || (!!params.previewRoom && !serverRoom) || !!params.previewLetter;
   const reasons = newsReport ? [
     { value: 'abuse', label: '모욕·괴롭힘' },
     { value: 'sexual', label: '불쾌한 성적 표현' },
@@ -93,6 +98,18 @@ export default function ReportScreen() {
   };
 
   async function onSubmit() {
+    if (serverRoom && params.previewRoom) {
+      if (!reportType) { notify('선택 필요', '신고 사유를 선택해 주세요.'); return; }
+      setSubmitting(true);
+      const result = await reportRoomOn(params.previewRoom, { reportType, ...(description.trim() ? { description: description.trim() } : {}) });
+      setSubmitting(false);
+      if (result !== 'ok') { notify('신고', roomActionFailureText('report', result)); return; }
+      // 이 기기에도 접수를 남긴다 — 신고한 대화를 끝낼 때 갈피의 말이 가지 않는다는 안내에 쓴다
+      recordReport(JSON.stringify(['room', params.previewRoom]));
+      setDescription('');
+      setComplete(true);
+      return;
+    }
     if (preview) {
       const subject = findSafetySubject(useAppStore.getState(), { roomId, letterId: params.previewLetter }, new Date());
       if (reportType && (newsReport ? post : subject)) {

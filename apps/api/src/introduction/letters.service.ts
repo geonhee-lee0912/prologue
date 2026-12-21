@@ -81,7 +81,8 @@ export class LettersService {
     if (!ticket) throw notFound();
     const intro = await this.prisma.introduction.findUnique({ where: { id: ticket.letterId } });
     if (!intro) throw notFound();
-    const live = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
+    // 대화가 끝난 연결(endedAt)의 편지는 닫혔다 — 사진도 사라진다 (사람과의 대화 설계 4.8)
+    const live = (intro.status === 'connected' && !intro.endedAt) || (intro.status === 'open' && intro.expiresAt > now);
     const sides = await this.prisma.introductionSide.findMany({ where: { introductionId: intro.id } });
     if (!live || sides.length !== 2 || sides.some((side) => !side.sharedAt) || (await cutOff(this.prisma, intro))) throw notFound();
     const photos = await this.visiblePhotos(ticket.owner === 'a' ? intro.userAId : intro.userBId);
@@ -192,7 +193,7 @@ export class LettersService {
       if (!mine.sharedAt || !theirs.sharedAt) throw notReady('두 분 다 프로필 공개를 허락한 뒤에 수락할 수 있어요.');
       await this.setAnswer(tx, mine.id, 'accept', now);
       if (theirs.answer !== 'accept') return null;
-      await tx.introduction.update({ where: { id: intro.id }, data: { status: 'connected' } });
+      await tx.introduction.update({ where: { id: intro.id }, data: { status: 'connected', connectedAt: now } });
       return Promise.all([intro.userAId, intro.userBId].map((u) => appendGalpiLine(tx, u, GALPI_COPY.letter.connected, now)));
     });
     if (connected) await Promise.all(connected.map((line) => this.notifier.notify(line.userId, line, 'letter-connected')));
@@ -318,7 +319,10 @@ export async function cutOff(db: Pick<Tx, 'user' | 'block'>, intro: Pick<Introdu
 
 function statusOf(intro: Introduction, mine: IntroductionSide, now: Date, cut: boolean): LetterStatusDto {
   if (intro.status === 'passed') return mine.answer === 'pass' ? 'passed' : 'partnerPassed';
+  // 끊긴 연결과 대화가 끝난 연결은 닫힌 편지 — 상대 프로필·사진이 사라진다 (편지는 관계를 따라간다).
+  // 대화가 끝난 것은 따로 알린다 — 나가서 대화방이 없어져도 앱이 "기한이 지나"가 아니라 "닫힌 편지"로 보이게
   if (cut) return 'expired';
+  if (intro.endedAt) return 'ended';
   if (intro.status === 'connected') return 'connected';
   if (intro.status === 'expired' || intro.expiresAt <= now) return 'expired';
   return 'open';

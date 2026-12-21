@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, PersonMessageDto, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
@@ -194,6 +194,40 @@ export const api = {
       method: 'PUT',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ paused }),
+    });
+  },
+  // === 사람 대화방 (사람과의 대화 설계 6·7장) — 대화방 번호는 편지 번호 ===
+  /** 내 대화방 — 진행 중과 끝난 대화(나간 것·끊긴 것 빼고) */
+  rooms(accessToken: string) {
+    return request<RoomsDto>('/rooms', { headers: { Authorization: `Bearer ${accessToken}` } });
+  },
+  /** 메시지 — after 를 주면 그 뒤의 것만 */
+  roomMessages(accessToken: string, roomId: string, after?: string) {
+    const query = after ? `?after=${encodeURIComponent(after)}` : '';
+    return request<RoomMessagesDto>(`/rooms/${encodeURIComponent(roomId)}/messages${query}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  },
+  /** 보내기 — 같은 보낼 번호로 다시 보내도 한 통 */
+  roomSend(accessToken: string, roomId: string, input: SendPersonMessageInput) {
+    return request<PersonMessageDto>(`/rooms/${encodeURIComponent(roomId)}/messages`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(input),
+    });
+  },
+  /** 정중히 끝내기 */
+  roomEnd(accessToken: string, roomId: string) {
+    return request<RoomDto>(`/rooms/${encodeURIComponent(roomId)}/end`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
+  },
+  /** 끝났어요 알리기 */
+  roomFaded(accessToken: string, roomId: string) {
+    return request<RoomDto>(`/rooms/${encodeURIComponent(roomId)}/faded`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
+  },
+  /** 나가기 — 끝난 대화를 내 목록에서만 */
+  roomLeave(accessToken: string, roomId: string) {
+    return request<void>(`/rooms/${encodeURIComponent(roomId)}/leave`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
+  },
+  /** 신고 — 상대는 서버가 찾는다 */
+  roomReport(accessToken: string, roomId: string, input: RoomReportInput) {
+    return request<void>(`/rooms/${encodeURIComponent(roomId)}/report`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(input),
     });
   },
   // === 갈피 ===

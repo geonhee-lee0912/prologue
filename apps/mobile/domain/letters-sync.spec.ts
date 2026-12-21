@@ -1,6 +1,6 @@
 import type { LetterDto, LettersDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { answerLetterOn, blockLetterOn, changeOwnStoryOn, refreshServerLetters, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
+import { answerLetterOn, blockLetterOn, blockServerRoomLetterOn, changeOwnStoryOn, refreshServerLetters, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }));
@@ -146,6 +146,20 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, { block: async () => ({ kind: 'failed', reason: 'failed' }) });
     expect(await blockLetterOn('L1', d)).toBe('failed');
     expect(calls).toEqual(['server:list', 'show:all:1']);
+  });
+});
+
+describe('서버 대화방에서 한 차단', () => {
+  it('편지 목록을 아직 못 받았어도 서버에 남긴다 — 대화 탭으로 바로 들어와 차단해도 상대가 계속 보낼 수 없게 (Codex 리뷰 12-21)', async () => {
+    const { d, calls } = deps(false);
+    expect(await blockServerRoomLetterOn('L1', d)).toBe('ok');
+    expect(calls).toEqual(['server:block:L1', 'local:block:L1', 'show:one:L1']);
+  });
+
+  it('서버에 남기지 못하면 이 기기에서도 차단하지 않는다', async () => {
+    const { d, calls } = deps(false, { block: async () => ({ kind: 'failed', reason: 'failed' }) });
+    expect(await blockServerRoomLetterOn('L1', d)).toBe('failed');
+    expect(calls).not.toContain('local:block:L1');
   });
 });
 

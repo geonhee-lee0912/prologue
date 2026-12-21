@@ -123,6 +123,18 @@ export async function changeOwnStoryOn(id: string, storyId: string | null, chang
 export async function blockLetterOn(id: string, deps: LetterSyncDeps = live): Promise<LetterSyncResult> {
   const state = deps.state();
   if (!state.serverLetters) { state.blockIntroduction({ letterId: id }); return 'ok'; }
+  return blockOnServer(id, deps);
+}
+
+/**
+ * 서버 대화방에서 한 차단 — 대화방 번호가 편지 번호다. 대화방이 서버에서 왔으면 편지 목록을 아직 못 받았어도
+ * 서버에 남긴다(대화 탭으로 바로 들어오면 편지는 아직 받지 않았다). 남기지 못하면 이 기기에서도 차단하지 않는다 (Codex 리뷰 12-21)
+ */
+export async function blockServerRoomLetterOn(id: string, deps: LetterSyncDeps = live): Promise<LetterSyncResult> {
+  return blockOnServer(id, deps);
+}
+
+async function blockOnServer(id: string, deps: LetterSyncDeps): Promise<LetterSyncResult> {
   const account = await accountNow(deps);
   return settle(account, deps.block(id), deps, () => deps.state().blockIntroduction({ letterId: id }));
 }

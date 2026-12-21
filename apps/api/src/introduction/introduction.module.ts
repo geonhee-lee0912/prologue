@@ -5,6 +5,8 @@ import { IntroductionService } from './introduction.service';
 import { LetterPhotosController } from './letter-photos.controller';
 import { LettersController } from './letters.controller';
 import { LettersService } from './letters.service';
+import { RoomsController } from './rooms.controller';
+import { RoomsService } from './rooms.service';
 
 /**
  * 소개 엔진과 편지 — docs/superpowers/specs/2026-12-21-소개-엔진과-편지-design.md
@@ -12,7 +14,7 @@ import { LettersService } from './letters.service';
  */
 @Module({
   imports: [GalpiModule],
-  controllers: [LettersController, LetterPhotosController],
-  providers: [IntroductionService, IntroductionScheduler, LettersService],
+  controllers: [LettersController, LetterPhotosController, RoomsController],
+  providers: [IntroductionService, IntroductionScheduler, LettersService, RoomsService],
 })
 export class IntroductionModule {}

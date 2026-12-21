@@ -6,8 +6,8 @@
 /** 내 이야기 한 문단의 최대 글자 수 — 앱 MAX_LETTER_STORY 와 같다 */
 export const LETTER_STORY_MAX = 300;
 
-/** open: 열림 · connected: 둘 다 수락 · passed: 내가 넘김 · partnerPassed: 상대가 넘김 · expired: 기한이 지남 */
-export type LetterStatusDto = 'open' | 'connected' | 'passed' | 'partnerPassed' | 'expired';
+/** open: 열림 · connected: 둘 다 수락 · passed: 내가 넘김 · partnerPassed: 상대가 넘김 · expired: 기한이 지남(또는 끊김) · ended: 연결한 대화가 끝남 */
+export type LetterStatusDto = 'open' | 'connected' | 'passed' | 'partnerPassed' | 'expired' | 'ended';
 
 export interface LetterStoryDto {
   id: string;

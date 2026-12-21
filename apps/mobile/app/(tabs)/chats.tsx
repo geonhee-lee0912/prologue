@@ -1,11 +1,15 @@
 /** 연결된 상대와 지난 대화를 확인하는 목록. */
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { PERSON_CHAT_COPY } from '@prologue/shared';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { PersonChatRow } from '../../components/PersonChatRow';
 import { Empty, Header, Screen, SectionLabel } from '../../components/ui';
 import { buildChatList } from '../../domain/chat-list';
+import { roomActionFailureText } from '../../domain/room-action';
+import { leaveRoomOn, refreshServerRooms } from '../../lib/rooms-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -16,6 +20,19 @@ export default function ChatsTab() {
   const state = useAppStore();
   const list = buildChatList(state);
   const pastOnly = useLocalSearchParams<{ section?: string }>().section === 'past';
+  const [failure, setFailure] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => { void refreshServerRooms(); }, []));
+
+  /** 나가기 — 끝난 대화를 내 목록에서만 지운다. 다시 열 수 없어 한 번 묻는다 */
+  const leave = (id: string) => {
+    const run = async () => {
+      setFailure(null);
+      const result = await leaveRoomOn(id);
+      if (result !== 'ok') setFailure(roomActionFailureText('leave', result));
+    };
+    if (Platform.OS === 'web') { if (window.confirm(PERSON_CHAT_COPY.leaveConfirm)) void run(); return; }
+    Alert.alert('나가기', PERSON_CHAT_COPY.leaveConfirm, [{ text: '취소', style: 'cancel' }, { text: '나가기', style: 'destructive', onPress: () => void run() }]);
+  };
 
   return (
     <Screen edges={['top', 'bottom']}>
@@ -38,11 +55,17 @@ export default function ChatsTab() {
         {list.past.length > 0 ? (
           <>
             {!pastOnly && <SectionLabel>지난 대화</SectionLabel>}
+            {failure && <Text style={[TYPE.supporting, styles.failure, { color: t.sub }]} accessibilityLiveRegion="polite">{failure}</Text>}
             {list.past.map((row) => (
-              <Pressable key={row.id} accessibilityRole="button" onPress={() => router.push(`/chat/${row.id}`)} style={styles.row}>
-                <Text style={[TYPE.label, { color: t.ink }]}>{row.name} 님</Text>
-                <Text style={[TYPE.supporting, { color: t.sub }]}>연결이 끝났어요</Text>
-              </Pressable>
+              <View key={row.id} style={styles.pastRow}>
+                <Pressable accessibilityRole="button" onPress={() => router.push(`/chat/${row.id}`)} style={[styles.row, styles.pastMain]}>
+                  <Text style={[TYPE.label, { color: t.ink }]}>{row.name} 님</Text>
+                  <Text style={[TYPE.supporting, { color: t.sub }]}>연결이 끝났어요</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${row.name} 님과의 지난 대화에서 나가기`} onPress={() => leave(row.id)} style={styles.leave}>
+                  <Text style={[TYPE.action, { color: t.sub }]}>나가기</Text>
+                </Pressable>
+              </View>
             ))}
           </>
         ) : null}
@@ -56,4 +79,8 @@ const styles = StyleSheet.create({
   welcome: { marginHorizontal: SPACE.l, marginVertical: 40, gap: SPACE.s },
   icon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.s },
   row: { gap: SPACE.xs, paddingHorizontal: SPACE.l, paddingVertical: SPACE.m },
+  pastRow: { flexDirection: 'row', alignItems: 'center' },
+  pastMain: { flex: 1 },
+  leave: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACE.l },
+  failure: { paddingHorizontal: SPACE.l },
 });

@@ -233,6 +233,8 @@ export const POLICY = {
     readReceipts: false,
     /** 온라인 상태 표시 금지 */
     onlineStatus: false,
+    /** 사람 메시지 한 통의 최대 글자 수 (사람과의 대화 설계 7장) */
+    messageMaxChars: 1000,
   } as const,
 
   /** 연락처 교환 — 하드룰 5 */
