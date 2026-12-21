@@ -15,7 +15,7 @@ import {
 
 type SyncState = {
   serverRooms: boolean;
-  connections: { id: string; fetchedUpTo?: string; messages: { id: string; sending?: true; failed?: true }[] }[];
+  connections: { id: string; ended?: boolean; fetchedUpTo?: string; messages: { id: string; sending?: true; failed?: true }[] }[];
   sendToPerson: (id: string, text: string) => boolean;
   endConnection: (id: string) => void;
   reportFadedConversation: (id: string) => void;
@@ -81,11 +81,17 @@ export async function refreshServerRooms(deps: RoomSyncDeps = live): Promise<voi
 export async function refreshRoomMessages(roomId: string, deps: RoomSyncDeps = live): Promise<void> {
   const state = deps.state();
   if (!state.serverRooms) return;
-  const after = state.connections.find(c => c.id === roomId)?.fetchedUpTo;
+  const room = state.connections.find(c => c.id === roomId);
   const account = await accountNow(deps);
-  const result = await deps.messages(roomId, after);
-  if (result.kind !== 'ok' || !(await sameAccount(account, deps))) return;
+  const result = await deps.messages(roomId, room?.fetchedUpTo);
+  if (!(await sameAccount(account, deps))) return;
+  // 열어 둔 채 상대가 끝냈거나(ended) 대화방이 없어졌으면(차단 등) 대화방을 다시 받아 화면을 끝남으로 바꾼다 (운영자 12-21)
+  if (result.kind !== 'ok') {
+    if (result.reason !== 'login') await refreshServerRooms(deps);
+    return;
+  }
   if (result.value.messages.length > 0) deps.state().showServerMessages(roomId, result.value.messages, true);
+  if (result.value.ended && room && !room.ended) await refreshServerRooms(deps);
 }
 
 /** 보내기 — 실패하면 말풍선을 실패로 두고, 다시 보낼 때는 같은 보낼 번호로 (서버에 한 통만 남는다) */

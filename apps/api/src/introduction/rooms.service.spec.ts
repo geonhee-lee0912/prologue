@@ -71,6 +71,11 @@ describe('대화방 목록과 메시지', () => {
     await expect(service.send('her-id', intro.id, { clientId: 'c1', text: '안녕하세요' }, at(1))).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
   });
 
+  it('끝나지 않은 대화방의 받기에는 끝남이 없다', async () => {
+    const { service, intro } = await setup();
+    expect((await service.messages('her-id', intro.id, undefined)).ended).toBeNull();
+  });
+
   it('메시지는 보낸 사람 기준 나/상대로, 어떤 번호 뒤의 것만 받을 수 있다', async () => {
     const { service, intro, send } = await setup();
     const first = await send('her-id', '안녕하세요', at(1));
@@ -157,6 +162,9 @@ describe('정중히 끝내기', () => {
     expect(mine.ended).toEqual({ at: at(3).toISOString(), kind: 'me' });
     expect(mine.photoUrl).toBeNull();
     expect((await service.list('him-id', at(3))).rooms[0].ended).toEqual({ at: at(3).toISOString(), kind: 'them' });
+    // 대화방을 열어 둔 채 몇 초마다 받는 쪽도 끝남을 안다 (운영자 12-21 "Add it")
+    expect((await service.messages('him-id', intro.id, undefined)).ended).toEqual({ at: at(3).toISOString(), kind: 'them' });
+    expect((await service.messages('her-id', intro.id, undefined)).ended).toEqual({ at: at(3).toISOString(), kind: 'me' });
     expect(db.galpiMessages.filter((m) => m.userId === 'him-id').map((m) => m.content)).toEqual([`지은 님이 ${POLITE_END_NOTE}`]);
     expect(db.galpiMessages.filter((m) => m.userId === 'her-id')).toEqual([]);
     expect(push.sent.map((p) => p.to)).toEqual(['tok-him-id']);

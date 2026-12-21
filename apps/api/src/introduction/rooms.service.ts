@@ -71,13 +71,14 @@ export class RoomsService {
   /** after 가 있으면 그 메시지 뒤의 것만 (몇 초마다 받기). 모르는 번호면 전부 */
   async messages(userId: string, id: string, after: string | undefined): Promise<RoomMessagesDto> {
     await this.access.assertVerified(userId);
-    await this.loadRoom(this.prisma, userId, id);
+    const { intro } = await this.loadRoom(this.prisma, userId, id);
     const anchor = after ? await this.prisma.personMessage.findFirst({ where: { id: after, introductionId: id } }) : null;
     const rows = await this.prisma.personMessage.findMany({
       where: { introductionId: id, ...(anchor ? { createdAt: { gt: anchor.createdAt } } : {}) },
       orderBy: { createdAt: 'asc' },
     });
-    return { messages: rows.map((m) => toMessageDto(m, userId)) };
+    const ended = intro.endedAt ? { at: intro.endedAt.toISOString(), kind: endKind(intro, userId) } : null;
+    return { messages: rows.map((m) => toMessageDto(m, userId)), ended };
   }
 
   async send(userId: string, id: string, input: SendPersonMessageInput, now = new Date()): Promise<PersonMessageDto> {

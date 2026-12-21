@@ -32,7 +32,7 @@ function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messa
     usesServer: async () => serverRooms,
     currentAccount: async () => 'A',
     list: async () => { calls.push('server:list'); return { kind: 'ok', value: { rooms: [room] } }; },
-    messages: async (id, after) => { calls.push(`server:messages:${id}:${after ?? ''}`); return { kind: 'ok', value: { messages: [sent] } }; },
+    messages: async (id, after) => { calls.push(`server:messages:${id}:${after ?? ''}`); return { kind: 'ok', value: { messages: [sent], ended: null } }; },
     send: async (id, input) => { calls.push(`server:send:${id}:${input.clientId}:${input.text}`); return { kind: 'ok', value: sent }; },
     end: async id => { calls.push('server:end:' + id); return { kind: 'ok', value: room }; },
     faded: async id => { calls.push('server:faded:' + id); return { kind: 'ok', value: room }; },
@@ -69,6 +69,28 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, {}, { R1: [{ id: 'a' }, { id: 'b' }, { id: 'c9', sending: true } as { id: string }] }, 'a');
     await refreshRoomMessages('R1', d);
     expect(calls).toEqual(['server:messages:R1:a', 'show:messages:R1:s1:fetched']);
+  });
+
+  it('열어 둔 대화방을 받다가 상대가 끝낸 것을 알면 대화방을 다시 받는다 (운영자 12-21)', async () => {
+    const { d, calls } = deps(true, { messages: async () => ({ kind: 'ok', value: { messages: [], ended: { at: '2026-12-22T02:00:00.000Z', kind: 'them' } } }) });
+    await refreshRoomMessages('R1', d);
+    expect(calls).toEqual(['server:list', 'show:rooms:1']);
+  });
+
+  it('이미 끝난 것으로 아는 대화방은 다시 받지 않는다', async () => {
+    const { d, calls } = deps(true, { messages: async () => ({ kind: 'ok', value: { messages: [], ended: { at: '2026-12-22T02:00:00.000Z', kind: 'them' } } }) });
+    (d.state().connections[0] as { ended?: boolean }).ended = true;
+    await refreshRoomMessages('R1', d);
+    expect(calls).toEqual([]);
+  });
+
+  it('받지 못하면(차단 등으로 대화방이 없어짐) 대화방을 다시 받는다 — 로그인이 풀린 때는 빼고', async () => {
+    const failed = deps(true, { messages: async () => ({ kind: 'failed', reason: 'failed' }) });
+    await refreshRoomMessages('R1', failed.d);
+    expect(failed.calls).toEqual(['server:list', 'show:rooms:1']);
+    const login = deps(true, { messages: async () => ({ kind: 'failed', reason: 'login' }) });
+    await refreshRoomMessages('R1', login.d);
+    expect(login.calls).toEqual([]);
   });
 
   it('받기로 받은 적이 없으면 처음부터 받는다', async () => {
@@ -124,7 +146,7 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, {
       currentAccount: async () => account,
       list: async () => { account = 'B'; return { kind: 'ok', value: { rooms: [room] } }; },
-      messages: async () => { account = 'C'; return { kind: 'ok', value: { messages: [sent] } }; },
+      messages: async () => { account = 'C'; return { kind: 'ok', value: { messages: [sent], ended: null } }; },
       end: async () => { account = 'D'; return { kind: 'ok', value: room }; },
     });
     await refreshServerRooms(d);

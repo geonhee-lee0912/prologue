@@ -32,6 +32,8 @@ export interface RoomsDto {
 
 export interface RoomMessagesDto {
   messages: PersonMessageDto[];
+  /** 대화방을 열어 둔 채 몇 초마다 받는 쪽도 상대가 끝낸 것을 알도록 — 대화방 목록의 ended 와 같다 */
+  ended: RoomDto['ended'];
 }
 
 export interface SendPersonMessageInput {
