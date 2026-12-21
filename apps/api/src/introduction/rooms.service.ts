@@ -11,8 +11,8 @@ import {
   declineMeetingText,
   type DeclineAppointmentInput,
   ErrorCode,
-  isMeetingVenueId,
   MEETING_COPY,
+  MEETING_PLACES,
   meetingAcceptanceText,
   planAccept,
   planCancel,
@@ -135,11 +135,16 @@ export class RoomsService {
     await this.access.assertVerified(userId);
     if (!CLIENT_ID.test(input.clientId ?? '')) throw invalid('보낼 번호가 올바르지 않아요.');
     const place = redactContacts((input.place ?? '').trim());
-    const address = input.address?.trim() ? redactContacts(input.address.trim()) : undefined;
+    const typedAddress = input.address?.trim() ? redactContacts(input.address.trim()) : undefined;
     const when = new Date(input.when);
     if (!place || [...place].length > POLICY.meeting.placeMaxChars) throw invalid(`장소는 1~${POLICY.meeting.placeMaxChars}자로 적어 주세요.`);
-    if (address && [...address].length > POLICY.meeting.addressMaxChars) throw invalid(`주소는 ${POLICY.meeting.addressMaxChars}자까지 적을 수 있어요.`);
-    if (input.venueId !== undefined && !isMeetingVenueId(input.venueId)) throw invalid('장소를 다시 골라 주세요.');
+    if (typedAddress && [...typedAddress].length > POLICY.meeting.addressMaxChars) throw invalid(`주소는 ${POLICY.meeting.addressMaxChars}자까지 적을 수 있어요.`);
+    // 예시 장소 번호는 그 장소의 이름·주소와 함께일 때만 — 다른 곳에 번호를 붙이면 만난 뒤 장소 후기가 엉뚱한 곳에 쌓인다 (리뷰 12-21)
+    const venue = input.venueId !== undefined ? MEETING_PLACES.find((p) => p.venueId === input.venueId) : undefined;
+    if (input.venueId !== undefined && (!venue || place !== venue.place || (typedAddress !== undefined && typedAddress !== venue.address))) {
+      throw invalid('장소를 다시 골라 주세요.');
+    }
+    const address = venue ? venue.address : typedAddress;
     if (Number.isNaN(when.getTime()) || when <= now) throw invalid('앞으로의 날짜와 시간을 골라 주세요.');
     const result = await this.prisma.$transaction(async (tx) => {
       const { intro, theirs } = await this.lockRoom(tx, userId, id);

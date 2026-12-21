@@ -3,6 +3,7 @@ import type { ConfigService } from '@nestjs/config';
 import { GALPI_COPY, type LlmCompletionRequest, MEETING_COPY, MockLlmProvider, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
+import { openThread } from '../galpi/agent/thread';
 import { galpiMockRespond } from '../galpi/mock-responder';
 import { GalpiNotifier } from '../galpi/notifier';
 import { FakePrisma, type FakeUserInput } from '../galpi/testing/fake-prisma';
@@ -519,6 +520,27 @@ describe('만난 다음 날 참석 묻기 (약속과 만남 설계 5장)', () =>
     paused.db.users.find((u) => u.id === 'b')!.status = 'suspended';
     await paused.service.askAttendance(kst(10, 11));
     expect([asks(paused.db, 'a').length, asks(paused.db, 'b').length]).toEqual([1, 0]);
+  });
+
+  it('묻고 몇 시간 뒤 글로 답해도 갈피가 연 대화다 — 하루 턴으로 세지 않는다 (설계 4-11·11장, 리뷰 12-21)', async () => {
+    const { db, service } = await meeting();
+    await service.askAttendance(kst(10, 11));
+    const state = db.galpiStates.find((s) => s.userId === 'a')!;
+    expect(openThread(state, kst(18, 11))).toBe('galpi');
+  });
+
+  it('한 사람 묻기가 실패해도 다른 사람과 짝 찾기는 이어진다 (리뷰 12-21)', async () => {
+    const { db, service } = await meeting();
+    const save = db.galpiMessage.create.bind(db.galpiMessage);
+    db.galpiMessage.create = (async (args: Parameters<typeof save>[0]) => {
+      if ((args.data as { userId?: string }).userId === 'a') throw new Error('boom');
+      return save(args);
+    }) as typeof save;
+    const match = vi.spyOn(service, 'match').mockResolvedValue(0);
+    service['config'] = { get: () => 'true' } as unknown as ConfigService;
+    await service.runOnce(kst(10, 11));
+    expect([asks(db, 'a').length, asks(db, 'b').length]).toEqual([0, 1]);
+    expect(match).toHaveBeenCalled();
   });
 
   it('한 회차에 한 사람에게 한 통 — 물을 약속이 둘이면 다음 회차에 나머지', async () => {

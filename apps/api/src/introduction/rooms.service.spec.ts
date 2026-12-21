@@ -364,6 +364,16 @@ describe('약속 — 보내기·고치기·수락·거절·취소 (약속과 만
     expect(db.appointments).toHaveLength(1);
   });
 
+  it('예시 장소 번호는 그 장소의 이름·주소와 함께일 때만 — 다른 곳에 번호를 붙이면 거절한다 (리뷰 12-21)', async () => {
+    const { db, propose } = await withAppointments();
+    const bad = { response: { code: 'VALIDATION_ERROR' } };
+    await expect(propose('her-id', at(1), { place: '집 앞' })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(1), { address: '서울 마포구 어딘가 1' })).rejects.toMatchObject(bad);
+    expect(db.appointments).toEqual([]);
+    const sent = await propose('her-id', at(2), { address: undefined });
+    expect(sent.appointments[0]).toMatchObject(venue);
+  });
+
   it('같은 보낼 번호로 다시 보내면 카드 한 장·같은 응답, 다른 대화방의 번호면 거절', async () => {
     const { db, push, propose, service } = await withAppointments();
     const a = await propose('her-id', at(1), { clientId: 'same' });

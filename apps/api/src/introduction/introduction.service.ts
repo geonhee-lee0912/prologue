@@ -157,21 +157,27 @@ export class IntroductionService {
       const sides = await this.prisma.appointmentSide.findMany({ where: { appointmentId: appt.id, askedAt: null } });
       for (const side of sides) {
         if (asked.has(side.userId)) continue;
-        const user = await this.prisma.user.findUnique({ where: { id: side.userId }, select: { status: true } });
-        if (user?.status !== 'active') continue;
-        const line = await this.prisma.$transaction(async (tx) => {
-          const { count } = await tx.appointmentSide.updateMany({ where: { appointmentId: appt.id, userId: side.userId, askedAt: null }, data: { askedAt: now } });
-          if (count === 0) return null;
-          // 갈피가 연 대화로 둔다 — 하루 먼저 말 걸기 자리는 쓰지 않는다
-          await tx.galpiState.updateMany({ where: { userId: side.userId }, data: { threadOpener: 'galpi', threadAt: now } });
-          return saveGalpiLine(tx, side.userId, {
-            content: day === 1 ? MEETING_COPY.askYesterday : MEETING_COPY.askDayBefore,
-            quickReply: { type: 'meeting_attendance', appointmentId: appt.id, until: attendanceAnswerUntil(appt.when).toISOString() },
-          }, await orderedAt(tx, side.userId, now));
-        });
-        if (!line) continue;
-        asked.add(side.userId);
-        await this.notifier.notify(side.userId, line, 'meeting-ask');
+        // 한 사람이 실패해도 다른 사람 묻기와 이 회차의 짝 찾기는 이어 간다 — 묻지 못한 사람은 다음 회차에 (리뷰 12-21)
+        try {
+          const user = await this.prisma.user.findUnique({ where: { id: side.userId }, select: { status: true } });
+          if (user?.status !== 'active') continue;
+          const line = await this.prisma.$transaction(async (tx) => {
+            const { count } = await tx.appointmentSide.updateMany({ where: { appointmentId: appt.id, userId: side.userId, askedAt: null }, data: { askedAt: now } });
+            if (count === 0) return null;
+            // 갈피가 먼저 건 말로 둔다 — 답할 때까지 갈피가 연 대화라 늦게 글로 답해도 하루 턴으로 세지 않는다(설계 4-11·11장).
+            // 하루 먼저 말 걸기 자리는 쓰지 않는다
+            await tx.galpiState.updateMany({ where: { userId: side.userId }, data: { threadOpener: 'galpi', threadAt: now, unansweredProactive: { increment: 1 } } });
+            return saveGalpiLine(tx, side.userId, {
+              content: day === 1 ? MEETING_COPY.askYesterday : MEETING_COPY.askDayBefore,
+              quickReply: { type: 'meeting_attendance', appointmentId: appt.id, until: attendanceAnswerUntil(appt.when).toISOString() },
+            }, await orderedAt(tx, side.userId, now));
+          });
+          if (!line) continue;
+          asked.add(side.userId);
+          await this.notifier.notify(side.userId, line, 'meeting-ask');
+        } catch (error) {
+          this.logger.warn(`meeting ask failed user=${side.userId} error=${describeError(error)}`);
+        }
       }
     }
   }
