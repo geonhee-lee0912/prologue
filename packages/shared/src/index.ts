@@ -4,6 +4,7 @@ export * from './integrations';
 export * from './onboarding';
 export * from './privacy';
 export * from './galpi';
+export * from './introduction';
 export * from './copy';
 export * from './consents';
 export * from './connection-ticket';

@@ -17,7 +17,24 @@ export function galpiMockRespond(request: LlmCompletionRequest): string {
       return MOCK_REPORT;
     case 'eval':
       return replyJson({ text: '(mock 평가 응답)', expression: 'thinking' }, null, false);
+    case 'match':
+      return mockMatch(request);
   }
+}
+
+const VISIBLE_TITLES = ['요즘의 나', '사람들', '바라는 관계', '만난 뒤 이야기'];
+
+/** 짝 판단 — 첫 후보를 고르고, 각자의 보이는 장 첫 기록 번호를 이야기로 제안한다 (buildMatchMessages 의 사람 덩어리를 읽는다) */
+function mockMatch(request: LlmCompletionRequest): string {
+  const body = request.messages.at(-1)?.content ?? '';
+  const firstStory = (alias: string): string[] => {
+    const line = body.split('\n').find((l) => l.startsWith(`[${alias}-`) && VISIBLE_TITLES.some((t) => l.endsWith(`(${t})`)));
+    const ref = line ? /^\[([^\]]+)\]/.exec(line)?.[1] : undefined;
+    return ref ? [ref] : [];
+  };
+  if (!body.includes('[후보1]')) return JSON.stringify({ pick: null });
+  const side = (stories: string[]) => ({ why: '두 분 다 천천히 마음을 여는 편이라 이야기가 편하게 이어질 것 같아요.', offPreference: null, grounds: ['기준-1', '후보1-1'], stories });
+  return JSON.stringify({ pick: '후보1', forSelf: side(firstStory('기준')), forCandidate: side(firstStory('후보1')) });
 }
 
 const LINES = [

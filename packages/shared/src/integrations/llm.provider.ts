@@ -13,7 +13,7 @@ export interface LlmMessage {
   content: string;
 }
 
-export type LlmPurpose = 'reply' | 'ingest' | 'report' | 'proactive' | 'eval';
+export type LlmPurpose = 'reply' | 'ingest' | 'report' | 'proactive' | 'eval' | 'match';
 
 export interface LlmCompletionRequest {
   purpose: LlmPurpose;

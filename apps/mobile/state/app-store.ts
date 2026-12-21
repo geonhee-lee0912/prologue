@@ -17,6 +17,7 @@ import { passHelpDue, waitingNoteDue, waitRewardDue } from '../domain/letter-wai
 import { gathering, LAUNCH_OPENED_NOTE, LAUNCH_READY_NOTE, launchProgressNote } from '../domain/launch';
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
+import { mergeServerLetter, mergeServerLetters } from '../domain/letters-server';
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, MeetingDetails } from '../domain/types';
 import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
@@ -27,7 +28,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -163,6 +164,14 @@ export interface AppStore extends AppState, ShopSlice {
   markLetterOpened: (letterId: string) => void;
   answerLetter: (letterId: string, answer: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }) => void;
   simulateMutualAccept: (letterId: string) => void;
+  /** 서버 계정 — 서버에서 편지를 받았다. 이후 편지 동작은 서버로 간다(lib/letters-sync). 계정이 바뀌면 지워진다 */
+  serverLetters: boolean;
+  /** 서버 계정 — 받은 편지로 바꾸고 소개 쉬기를 서버 값으로 둔다. 서버에 없는 편지는 남기지 않는다 */
+  showServerLetters: (value: LettersDto) => void;
+  /** 서버 계정 — 답한 뒤 돌아온 편지 하나를 바꾼다 */
+  showServerLetter: (value: LetterDto) => void;
+  /** 서버 계정 — 서버에 저장한 소개 쉬기를 둔다 */
+  showServerPause: (paused: boolean) => void;
   simulatePartnerDecision: (letterId: string, choice: 'agree' | 'decline' | 'expire') => void;
   markCelebrated: (connectionId: string) => void;
   sendToPerson: (connectionId: string, text: string, proposal?: MeetingDetails, target?: A.MeetingProposalTarget) => boolean;
@@ -603,6 +612,11 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   answerLetter: (letterId, answer, options) => set((s) => A.answerLetter(s, letterId, answer, ctx(),
     { ...options, member: s.galpiChatAccess === 'member' })),
   simulateMutualAccept: (letterId) => set((s) => A.simulateMutualAccept(s, letterId, ctx())),
+  serverLetters: false,
+  showServerLetters: value => set(s => ({ ...mergeServerLetters(s, value.letters), serverLetters: true,
+    settings: { ...s.settings, pauseLetters: value.paused } })),
+  showServerLetter: value => set(s => mergeServerLetter(s, value)),
+  showServerPause: paused => set(s => ({ settings: { ...s.settings, pauseLetters: paused } })),
   simulatePartnerDecision: (letterId, choice) => {
     if (__DEV__) set(s => A.simulatePartnerDecision(s, letterId, choice, ctx()));
   },

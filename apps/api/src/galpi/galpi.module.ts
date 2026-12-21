@@ -36,5 +36,7 @@ import { WikiService } from './wiki/wiki.service';
     GalpiScheduler,
     { provide: OUTSIDE_FACTS, useClass: EmptyOutsideFacts },
   ],
+  // 소개 엔진이 편지 알림과 서고 읽기에 쓴다
+  exports: [GalpiNotifier, WikiService, GalpiAccessService],
 })
 export class GalpiModule {}

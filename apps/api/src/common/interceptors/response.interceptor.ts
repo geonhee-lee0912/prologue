@@ -1,4 +1,4 @@
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor, StreamableFile } from '@nestjs/common';
 import { map, Observable } from 'rxjs';
 
 interface SuccessResponse<T> {
@@ -17,6 +17,8 @@ export class ResponseInterceptor<T> implements NestInterceptor<T, SuccessRespons
   intercept(_context: ExecutionContext, next: CallHandler<T>): Observable<SuccessResponse<T>> {
     return next.handle().pipe(
       map((value) => {
+        // 파일(편지 사진)은 감싸지 않는다 — 감싸면 바이트가 JSON 글로 내려간다
+        if (value instanceof StreamableFile) return value as unknown as SuccessResponse<T>;
         // 이미 { data: ... } 또는 { error: ... } 면 그대로
         if (value !== null && typeof value === 'object' && ('data' in value || 'error' in value)) {
           return value as SuccessResponse<T>;

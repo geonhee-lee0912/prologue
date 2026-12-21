@@ -6,11 +6,13 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
+/** API 주소 — 서버가 API 경로로 준 것(편지 사진)을 앱에서 열 때 */
+export const API_BASE_URL = BASE_URL;
 
 export class ApiError extends Error {
   constructor(
@@ -149,6 +151,49 @@ export const api = {
     return request<{ revokedCount: number }>('/auth/logout', {
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  // === 편지 (소개 엔진과 편지 설계 6장) ===
+  /** 내 편지 — 열린·연결된 편지와 닫힌 지 하루 안의 편지(닫힘만), 소개 쉬기 */
+  letters(accessToken: string) {
+    return request<LettersDto>('/letters', { headers: { Authorization: `Bearer ${accessToken}` } });
+  },
+  /** 이번 상대에게만 프로필 공개 허락 */
+  letterShare(accessToken: string, letterId: string) {
+    return request<LetterDto>(`/letters/${encodeURIComponent(letterId)}/sharing`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  /** 편지에 담길 내 이야기 — 확인·빼기·되돌리기 */
+  letterStory(accessToken: string, letterId: string, storyId: string, change: LetterStoryChangeInput) {
+    return request<LetterDto>(`/letters/${encodeURIComponent(letterId)}/stories/${encodeURIComponent(storyId)}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(change),
+    });
+  },
+  /** 수락·넘기기. 넘긴 이유는 갈피에게만 간다 */
+  letterAnswer(accessToken: string, letterId: string, input: LetterAnswerInput) {
+    return request<LetterDto>(`/letters/${encodeURIComponent(letterId)}/answer`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(input),
+    });
+  },
+  /** 편지 상대 차단 — 편지 번호로. 편지는 양쪽 모두 닫힌다 */
+  letterBlock(accessToken: string, letterId: string) {
+    return request<LetterDto>(`/letters/${encodeURIComponent(letterId)}/block`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  /** 소개 쉬기 켜기·끄기 */
+  lettersPause(accessToken: string, paused: boolean) {
+    return request<{ paused: boolean }>('/letters/pause', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ paused }),
     });
   },
   // === 갈피 ===

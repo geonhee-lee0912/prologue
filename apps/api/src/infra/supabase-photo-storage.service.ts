@@ -45,4 +45,10 @@ export class SupabasePhotoStorage implements PhotoStorage {
     const { data } = await this.supabase.admin.storage.from(BUCKET).createSignedUrl(key, ttlSeconds);
     return data?.signedUrl ?? null;
   }
+
+  async read(key: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+    const { data } = await this.supabase.admin.storage.from(BUCKET).download(key);
+    if (!data) return null;
+    return { bytes: Buffer.from(await data.arrayBuffer()), contentType: data.type || 'image/jpeg' };
+  }
 }

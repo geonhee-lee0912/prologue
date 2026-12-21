@@ -446,3 +446,28 @@ describe('FakePrisma — 갈피 대화 에이전트 (에이전트 설계 7.4·10
     expect(rows[0]).toMatchObject({ shortAnswerStreak: 0, turnsSinceChoice: 99, threadOpener: null, dayFreeUsed: 0, replyChoiceAnswer: false });
   });
 });
+
+describe('FakePrisma — 소개 엔진 표', () => {
+  it('편지를 만들고 조건부로 닫으면 바뀐 수를 돌려준다', async () => {
+    const db = new FakePrisma();
+    const intro = await db.introduction.create({ data: { userAId: 'a', userBId: 'b', sentAt: new Date(0), expiresAt: new Date(1) } });
+    expect(intro.status).toBe('open');
+    expect((await db.introduction.updateMany({ where: { id: intro.id, status: 'open' }, data: { status: 'expired' } })).count).toBe(1);
+    expect((await db.introduction.updateMany({ where: { id: intro.id, status: 'open' }, data: { status: 'passed' } })).count).toBe(0);
+  });
+
+  it('편지 한쪽은 (편지, 사람)으로 하나만 찾는다', async () => {
+    const db = new FakePrisma();
+    await db.introductionSide.create({ data: { introductionId: 'i1', userId: 'a' } });
+    const side = await db.introductionSide.findUnique({ where: { introductionId_userId: { introductionId: 'i1', userId: 'a' } } });
+    expect(side).toMatchObject({ stories: [], groundClaimIds: [], sharedAt: null, answer: null, reminded: [] });
+    await expect(db.introductionSide.create({ data: { introductionId: 'i1', userId: 'a' } })).rejects.toThrow(/Unique/);
+  });
+
+  it('가상 회원은 소개 기준 칸을 갖고, findMany 는 같은 모양을 돌려준다', async () => {
+    const db = new FakePrisma();
+    db.addUser({ id: 'a', gender: 'female', targetGender: 'male', birthYear: 1995, meetingAreas: ['서울'] });
+    const [u] = await db.user.findMany({ where: { status: 'active', introductionsPaused: false } });
+    expect(u).toMatchObject({ id: 'a', gender: 'female', targetGender: 'male', birthYear: 1995, targetAgeMin: null, membershipType: 'free', auth: { identityVerified: true } });
+  });
+});

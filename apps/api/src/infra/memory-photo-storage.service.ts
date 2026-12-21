@@ -18,4 +18,9 @@ export class MemoryPhotoStorage implements PhotoStorage {
     const file = this.files.get(key);
     return file ? `data:${file.contentType};base64,${file.bytes.toString('base64')}` : null;
   }
+
+  async read(key: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+    const file = this.files.get(key);
+    return file ? { bytes: Buffer.from(file.bytes), contentType: file.contentType } : null;
+  }
 }

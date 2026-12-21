@@ -67,6 +67,15 @@ export const ErrorCode = {
   /** 무료 하루 횟수가 다 차 오늘은 새로 대화를 열 수 없다 (에이전트 설계 9장) */
   GALPI_DAILY_LIMIT: 'GALPI_DAILY_LIMIT',
 
+  // 편지 (소개 엔진과 편지)
+  LETTER_NOT_FOUND: 'LETTER_NOT_FOUND',
+  /** 닫혔거나 기한이 지난 편지 */
+  LETTER_CLOSED: 'LETTER_CLOSED',
+  /** 아직 할 수 없는 단계 — 양쪽 공개 허락 전 수락, 양쪽 허락 뒤 허락 거두기 */
+  LETTER_NOT_READY: 'LETTER_NOT_READY',
+  /** 이미 답한 편지 */
+  LETTER_ANSWERED: 'LETTER_ANSWERED',
+
   // 일반
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   NOT_FOUND: 'NOT_FOUND',

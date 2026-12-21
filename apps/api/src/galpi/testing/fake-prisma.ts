@@ -23,6 +23,15 @@ export interface FakeUserInput {
   /** 소개 기준의 만날 지역 (User.meetingAreas) */
   meetingAreas?: string[];
   consents?: { consentType: string; agreed: boolean; agreedAt?: Date }[];
+  /** 소개 기준 칸 (소개 엔진과 편지) */
+  gender?: 'male' | 'female';
+  targetGender?: 'male' | 'female';
+  birthYear?: number;
+  targetAgeMin?: number | null;
+  targetAgeMax?: number | null;
+  region1?: string;
+  introductionsPaused?: boolean;
+  membershipType?: 'free' | 'plus' | 'trust_plus';
 }
 
 const AI_CONSENTS = ['sensitive_info'];
@@ -208,6 +217,64 @@ function applyData(row: Row, data: Row): void {
   if ('updatedAt' in row) row.updatedAt = new Date();
 }
 
+/**
+ * 단순한 표 하나 — 소개 엔진 표·사진·차단. where 는 평평한 칸(filterRows 규칙), findUnique 는 id 또는 묶음 유일 키(a_b: { a, b })
+ * uniques: 묶음 유일 키 — 같은 값으로 두 번 만들면 Prisma 처럼 Unique 오류
+ */
+function simpleTable(name: string, rows: Row[], defaults: () => Row, uniques: string[][]) {
+  const byUnique = (where: Row): Row | undefined => {
+    const keys = Object.keys(where);
+    if (keys.length !== 1) unsupported(`${name}.findUnique where (one key)`);
+    const [key] = keys;
+    if (key === 'id') return rows.find((r) => r.id === where.id);
+    const fields = uniques.find((u) => u.join('_') === key);
+    if (!fields) unsupported(`${name}.findUnique key "${key}"`);
+    return rows.find((r) => fields.every((f) => same(r[f], where[key][f])));
+  };
+  const find = (method: string, args: { where?: Where; orderBy?: Row; take?: number }) => {
+    checkArgs(`${name}.${method}`, args, ['where', 'orderBy', 'take']);
+    const take = checkTake(`${name}.${method}`, args.take);
+    const found = sortRows(filterRows(rows, args.where), args.orderBy);
+    return take === undefined ? found : found.slice(0, take);
+  };
+  return {
+    create: async (args: { data: Row; select?: Row }) => {
+      checkArgs(`${name}.create`, args, ['data']);
+      const row = { ...defaults(), ...args.data };
+      for (const fields of uniques) {
+        if (rows.some((r) => fields.every((f) => same(r[f], row[f])))) {
+          throw new Error(`Unique constraint failed on the fields: (${fields.join(', ')})`);
+        }
+      }
+      rows.push(row);
+      return clone(row);
+    },
+    findUnique: async (args: { where: Row; select?: Row }) => {
+      checkArgs(`${name}.findUnique`, args, ['where']);
+      return clone(byUnique(args.where) ?? null);
+    },
+    findFirst: async (args: { where?: Where; orderBy?: Row; select?: Row } = {}) => clone(find('findFirst', args)[0] ?? null),
+    findMany: async (args: { where?: Where; orderBy?: Row; take?: number; select?: Row } = {}) => find('findMany', args).map(clone),
+    count: async (args: { where?: Where } = {}) => {
+      checkArgs(`${name}.count`, args, ['where']);
+      return filterRows(rows, args.where).length;
+    },
+    update: async (args: { where: Row; data: Row; select?: Row }) => {
+      checkArgs(`${name}.update`, args, ['where', 'data']);
+      const row = byUnique(args.where);
+      if (!row) throw new Error('Record to update not found.');
+      applyData(row, args.data);
+      return clone(row);
+    },
+    updateMany: async (args: { where: Where; data: Row }) => {
+      checkArgs(`${name}.updateMany`, args, ['where', 'data']);
+      const found = filterRows(rows, args.where);
+      found.forEach((r) => applyData(r, args.data));
+      return { count: found.length };
+    },
+  };
+}
+
 export class FakePrisma {
   users: Row[] = [];
   galpiStates: Row[] = [];
@@ -230,6 +297,25 @@ export class FakePrisma {
       displayName: input.displayName ?? null,
       meetingAreas: input.meetingAreas ?? [],
       consents: consents.map((c, i) => ({ agreedAt: new Date(Date.UTC(2026, 9, 1, 0, 0, i)), ...c })),
+      gender: input.gender ?? 'female',
+      targetGender: input.targetGender ?? 'male',
+      birthYear: input.birthYear ?? 1995,
+      targetAgeMin: input.targetAgeMin ?? null,
+      targetAgeMax: input.targetAgeMax ?? null,
+      region1: input.region1 ?? '서울',
+      introductionsPaused: input.introductionsPaused ?? false,
+      membershipType: input.membershipType ?? 'free',
+    });
+  }
+
+  /** 사용자 행 → Prisma 가 돌려주는 모양 (관계는 auth·profile·consents 만) */
+  private userView(u: Row): Row {
+    const { identityVerified, displayName, consents, ...rest } = u;
+    return clone({
+      ...rest,
+      auth: { identityVerified },
+      profile: { displayName },
+      consents: sortRows(consents, { agreedAt: 'desc' }),
     });
   }
 
@@ -237,15 +323,19 @@ export class FakePrisma {
     findUnique: async (args: { where: { id: string }; select?: Row }) => {
       checkArgs('user.findUnique', args, ['where']);
       const u = this.users.find((x) => x.id === args.where.id);
-      if (!u) return null;
-      return clone({
-        id: u.id,
-        status: u.status,
-        auth: { identityVerified: u.identityVerified },
-        profile: { displayName: u.displayName },
-        meetingAreas: u.meetingAreas,
-        consents: sortRows(u.consents, { agreedAt: 'desc' }),
-      }) as Row;
+      return u ? this.userView(u) : null;
+    },
+    /** where 는 사용자 행의 평평한 칸만 (identityVerified·displayName 포함) */
+    findMany: async (args: { where?: Where; select?: Row } = {}) => {
+      checkArgs('user.findMany', args, ['where']);
+      return filterRows(this.users, args.where).map((u) => this.userView(u));
+    },
+    update: async (args: { where: { id: string }; data: Row; select?: Row }) => {
+      checkArgs('user.update', args, ['where', 'data']);
+      const u = this.users.find((x) => x.id === args.where.id);
+      if (!u) throw new Error('Record to update not found.');
+      applyData(u, args.data);
+      return this.userView(u);
     },
   };
 
@@ -513,6 +603,47 @@ export class FakePrisma {
       return { count: rows.length };
     },
   };
+
+  // ── 소개 엔진과 편지 ──
+  introductions: Row[] = [];
+  introductionSides: Row[] = [];
+  matchJudgements: Row[] = [];
+  photos: Row[] = [];
+  blocks: Row[] = [];
+
+  introduction = simpleTable('introduction', this.introductions, () => ({
+    id: randomUUID(),
+    status: 'open',
+    closedAt: null,
+    closedReason: null,
+    createdAt: new Date(),
+  }), [['userAId', 'userBId']]);
+
+  introductionSide = simpleTable('introductionSide', this.introductionSides, () => ({
+    id: randomUUID(),
+    why: null,
+    offPreference: null,
+    groundClaimIds: [],
+    stories: [],
+    sharedAt: null,
+    answer: null,
+    answeredAt: null,
+    reminded: [],
+    createdAt: new Date(),
+  }), [['introductionId', 'userId']]);
+
+  matchJudgement = simpleTable('matchJudgement', this.matchJudgements, () => ({ id: randomUUID(), introductionId: null }), []);
+
+  photo = simpleTable('photo', this.photos, () => ({
+    id: randomUUID(),
+    isMain: false,
+    sortOrder: 0,
+    reviewStatus: 'pending',
+    deletedAt: null,
+    createdAt: new Date(),
+  }), []);
+
+  block = simpleTable('block', this.blocks, () => ({ id: randomUUID(), createdAt: new Date() }), [['blockerId', 'blockedId']]);
 
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     return fn(this);

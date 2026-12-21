@@ -1,9 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { Button } from '../../components/ui';
 import { findSafetySubject } from '../../domain/connection-safety';
+import { GALPI_FAILURE_TEXT } from '../../domain/galpi-sync';
+import { blockLetterOn, type LetterSyncResult } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -13,14 +16,29 @@ export default function SafetyScreen() {
   const rooms = useAppStore(s => s.connections);
   const letters = useAppStore(s => s.letters);
   const receipts = useAppStore(s => s.reportReceipts);
-  const block = useAppStore(s => s.blockIntroduction);
+  const blockRoom = useAppStore(s => s.blockIntroduction);
   const subject = findSafetySubject({ connections: rooms, letters }, { roomId, letterId }, new Date());
   const room = subject?.room;
-  const name = subject?.name;
-  const blocked = subject?.blocked;
+  // 서버가 닫은 편지에는 상대 이름이 없다 — 차단한 직후에는 누른 때의 이름으로 "차단한 상대예요"를 보인다
+  const [blockedName, setBlockedName] = useState<string>();
+  const name = subject?.name ?? blockedName;
+  const blocked = subject?.blocked || !!blockedName;
+  // 편지 상대는 서버에 차단을 남긴다(서버 계정). 남기지 못하면 차단하지 않고 다시 누를 수 있게 둔다
+  const [blocking, setBlocking] = useState(false);
+  const [blockFailure, setBlockFailure] = useState<Exclude<LetterSyncResult, 'ok'>>();
+  const block = async () => {
+    if (room) { blockRoom({ roomId: room.id }); return; }
+    if (!letterId || blocking) return;
+    setBlocking(true);
+    setBlockFailure(undefined);
+    const result = await blockLetterOn(letterId);
+    setBlocking(false);
+    if (result === 'ok') setBlockedName(name);
+    else setBlockFailure(result);
+  };
   const close = () => router.canGoBack() ? router.back() : router.replace('/settings');
   const report = () => {
-    if (!subject) return;
+    if (!subject && !blockedName) return;
     router.push({ pathname: '/report', params: room ? { previewRoom: room.id, from: 'safety' } : { previewLetter: letterId, from: 'safety' } });
   };
   if (roomId || letterId) {
@@ -30,7 +48,9 @@ export default function SafetyScreen() {
         {!!name && <Text style={styles.hint}>{blocked ? '차단한 상대예요. 다시 소개되거나 메시지를 받을 수 없어요.' :
           '차단하면 서로의 프로필과 대화가 닫히고 예정된 약속도 취소돼요. 상대에게 차단 사실을 따로 알리지 않아요.'}</Text>}
         {!!name && !blocked && <View style={styles.action}><Button label="이 상대 차단하기" variant="secondary"
-          onPress={() => block(room ? { roomId: room.id } : { letterId })} /></View>}
+          disabled={blocking} onPress={() => void block()} /></View>}
+        {!!name && !blocked && blockFailure && <Text style={styles.hint} accessibilityLiveRegion="polite">
+          {blockFailure === 'login' ? GALPI_FAILURE_TEXT.login : '차단을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}</Text>}
         {!!name && <SettingsRow label="신고하기" icon="flag-outline" onPress={report} />}
         {blocked && <View style={styles.action}><Button label="홈으로" onPress={() => router.dismissTo('/friends')} /></View>}
       </View>

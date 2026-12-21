@@ -9,6 +9,15 @@ describe('사진 저장소 (가입 연결 설계 5.5)', () => {
     expect(await storage.viewUrl('u1/a.png', 60)).toBe(`data:image/png;base64,${Buffer.from('png-bytes').toString('base64')}`);
   });
 
+  it('메모리 저장소는 올린 사진 내용을 그대로 읽어 준다', async () => {
+    const storage = new MemoryPhotoStorage();
+    await storage.upload('u1/a.png', Buffer.from('png-bytes'), 'image/png');
+    const file = await storage.read('u1/a.png');
+    expect(file?.bytes.toString()).toBe('png-bytes');
+    expect(file?.contentType).toBe('image/png');
+    expect(await storage.read('u1/none.png')).toBeNull();
+  });
+
   it('지운 사진은 null', async () => {
     const storage = new MemoryPhotoStorage();
     await storage.upload('u1/a.png', Buffer.from('x'), 'image/png');

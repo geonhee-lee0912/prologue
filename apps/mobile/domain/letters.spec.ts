@@ -16,6 +16,7 @@ import {
   passLetter,
   pinnedLetter,
   revealedProfile,
+  waitsForPartner,
   withdrawSharing,
 } from './letters';
 import { addDays } from './time';
@@ -335,5 +336,19 @@ describe('한 번에 한 통', () => {
 
   it('편지 잠시 쉬기 중에는 받지 않는다', () => {
     expect(canReceiveNextLetter([], now, true)).toBe(false);
+  });
+});
+
+describe('상대의 답을 기다리는 편지', () => {
+  const before = new Date(sentAt.getTime() + 3_600_000);
+  it('내가 공개를 허락했거나 수락한 뒤 기한 안이면 기다린다', () => {
+    expect(waitsForPartner({ ...one(), status: 'sharingRequested' }, before)).toBe(true);
+    expect(waitsForPartner({ ...one(), status: 'acceptedWaiting' }, before)).toBe(true);
+  });
+  it('내 답을 기다리거나 끝난 편지, 기한이 지난 편지는 기다리지 않는다', () => {
+    for (const status of ['open', 'profileOpen', 'connected', 'passed', 'expired'] as const) {
+      expect(waitsForPartner({ ...one(), status }, before)).toBe(false);
+    }
+    expect(waitsForPartner({ ...one(), status: 'acceptedWaiting' }, addDays(sentAt, 4))).toBe(false);
   });
 });
