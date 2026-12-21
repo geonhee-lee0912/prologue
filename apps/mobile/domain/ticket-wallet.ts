@@ -20,7 +20,8 @@ export function connectionTicketOutcome(room: Connection, now: Date): Outcome {
   if (!Number.isFinite(start)) return { stage: 'unknown', status: 'held' };
   const until = room.ended ? Math.min(+now, Date.parse(room.endedAt ?? '')) : +now;
   if (!Number.isFinite(until)) return { stage: 'unknown', status: 'held' };
-  const messages = room.messages.filter(m => m.from !== 'system' && !m.meetingProposal
+  // 보내는 중·보내지 못한 말은 서버에 없다 — 서버와 같게 판정하려면 세지 않는다 (Codex 리뷰 12-21)
+  const messages = room.messages.filter(m => m.from !== 'system' && !m.meetingProposal && !m.sending && !m.failed
     && Date.parse(m.at) >= start && Date.parse(m.at) <= until);
   const greetingDeadline = start + POLICY.credit.firstGreetingHours * 3_600_000;
   const first = messages[0];

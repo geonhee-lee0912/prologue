@@ -22,6 +22,11 @@ describe('대화 성립 뒤 말없이 사라짐 — 끝났는지 알려 주기 (
     expect(fadeCheckDue(r, at(3))).toBe(true);
   });
 
+  it('보내지 못한 내 말은 마지막 차례가 아니다 — 서버가 거절할 "끝났어요"를 보이지 않는다 (Codex 리뷰 12-21)', () => {
+    const r = room([...established, { ...msg('c', 'me', 1), failed: true }]);
+    expect(fadeCheckDue(r, at(10))).toBe(false);
+  });
+
   it('마지막 말이 상대 것이면(내가 답할 차례) 묻지 않는다 — 사라진 쪽에는 아무것도 보이지 않는다', () => {
     expect(fadeCheckDue(room(established), at(10))).toBe(false);
   });
