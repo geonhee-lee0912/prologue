@@ -28,6 +28,7 @@ function deps(serverLetters: boolean, overrides: Partial<LetterSyncDeps> = {}) {
   const d: LetterSyncDeps = {
     state: () => state,
     usesServer: async () => serverLetters,
+    currentAccount: async () => 'A',
     list: async () => { calls.push('server:list'); return { kind: 'ok', value: list }; },
     share: async (id) => { calls.push('server:share:' + id); return { kind: 'ok', value: dto }; },
     story: async (id, storyId, change) => { calls.push(`server:story:${id}:${storyId}:${change.kind}`); return { kind: 'ok', value: dto }; },
@@ -96,5 +97,40 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, { share: async () => ({ kind: 'failed', reason: 'login' }) });
     expect(await shareLetterOn('L1', d)).toBe('login');
     expect(calls).toEqual([]);
+  });
+
+  it('편지를 받는 사이 계정이 바뀌거나 로그아웃하면 받은 편지를 버린다', async () => {
+    for (const after of ['B', null]) {
+      const accounts = ['A', after];
+      const { d, calls } = deps(true, { currentAccount: async () => accounts.shift() ?? after });
+      await refreshServerLetters(d);
+      expect(calls).toEqual(['server:list']);
+    }
+  });
+
+  it('편지 동작 사이 계정이 바뀌면 돌아온 편지를 버린다', async () => {
+    const accounts = ['A', 'B'];
+    const { d, calls } = deps(true, { currentAccount: async () => accounts.shift() ?? 'B' });
+    expect(await shareLetterOn('L1', d)).toBe('login');
+    expect(calls).toEqual(['server:share:L1']);
+  });
+
+  it('먼저 시작한 받기가 더 새 결과보다 늦게 오면 버린다', async () => {
+    let finishList: () => void = () => {};
+    const { d, calls } = deps(true);
+    const slow: LetterSyncDeps = { ...d, list: () => new Promise(resolve => { finishList = () => resolve({ kind: 'ok', value: list }); }) };
+    const first = refreshServerLetters(slow);
+    await new Promise(r => setTimeout(r, 0));
+    await shareLetterOn('L1', d);
+    finishList();
+    await first;
+    expect(calls).toEqual(['server:share:L1', 'show:one:L1']);
+  });
+
+  it('소개 쉬기를 저장하는 사이 계정이 바뀌면 화면에 두지 않는다', async () => {
+    const accounts = ['A', 'B'];
+    const { d, calls } = deps(true, { currentAccount: async () => accounts.shift() ?? 'B' });
+    expect(await setLetterPauseOn(true, d)).toBe('login');
+    expect(calls).toEqual(['server:pause:true']);
   });
 });
