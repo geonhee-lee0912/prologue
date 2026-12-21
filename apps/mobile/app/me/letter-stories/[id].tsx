@@ -5,10 +5,11 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../../components/AppText';
 import { Empty, Header, Screen } from '../../../components/ui';
 import { canEditOwnLetter, MAX_LETTER_STORY, sharedOwnParagraphs, type OwnStoryChange } from '../../../domain/own-letter-stories';
+import { letterActionFailureText } from '../../../domain/letter-action';
 import type { OwnLetterStory } from '../../../domain/types';
 import { useAppStore } from '../../../state/app-store';
 import { useLetterDeadline } from '../../../state/use-letter-deadline';
-import { changeOwnStoryOn } from '../../../lib/letters-sync';
+import { changeOwnStoryOn, type LetterSyncResult } from '../../../lib/letters-sync';
 import { COLORS, SPACE, TYPE } from '../../../theme/tokens';
 
 function Action({ label, onPress, primary = false, disabled = false }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
@@ -18,29 +19,46 @@ function Action({ label, onPress, primary = false, disabled = false }: { label: 
   </Pressable>;
 }
 
-function StoryRow({ story, change, cancelNew }: { story?: OwnLetterStory; change: (edit: OwnStoryChange) => void; cancelNew?: () => void }) {
+/** 서버의 답을 기다렸다가 성공했을 때만 입력창을 닫는다 — 실패하면 쓴 글을 두고 안내한다 (PR #25 Codex 리뷰) */
+function StoryRow({ story, change, cancelNew, saved }: { story?: OwnLetterStory; change: (edit: OwnStoryChange) => Promise<LetterSyncResult>;
+  cancelNew?: () => void; saved?: () => void }) {
   const [editing, setEditing] = useState(!story);
   const [draft, setDraft] = useState(story?.text ?? '');
-  function edit() { setDraft(story?.text ?? ''); setEditing(true); }
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  function edit() { setDraft(story?.text ?? ''); setFailure(undefined); setEditing(true); }
+  async function send(next: OwnStoryChange, done?: () => void) {
+    if (sending) return;
+    setSending(true);
+    setFailure(undefined);
+    const result = await change(next);
+    setSending(false);
+    if (result === 'ok') done?.();
+    else setFailure(letterActionFailureText('story', result));
+  }
+  const failureLine = failure && <Text style={styles.hint} accessibilityLiveRegion="polite">{failure}</Text>;
   return <View style={styles.story}>
     {editing ? <>
       <TextInput accessibilityLabel="이번 편지에 담을 내 이야기" multiline textAlignVertical="top" value={draft} onChangeText={setDraft}
         placeholder="상대에게 전하고 싶은 이야기를 적어 주세요" maxLength={MAX_LETTER_STORY} style={styles.input} />
       <View style={styles.actions}>
-        <Action label="취소" onPress={() => cancelNew ? cancelNew() : setEditing(false)} />
-        <Action primary label="확인하고 담기" disabled={!draft.trim()} onPress={() => { change({ kind: 'approve', text: draft }); setEditing(false); }} />
+        <Action label="취소" onPress={() => { setFailure(undefined); if (cancelNew) cancelNew(); else setEditing(false); }} />
+        <Action primary label="확인하고 담기" disabled={!draft.trim() || sending}
+          onPress={() => void send({ kind: 'approve', text: draft }, saved ?? (() => setEditing(false)))} />
       </View>
+      {failureLine}
     </> : story && <>
       <Text style={styles.status}>{story.state === 'approved' ? '내가 확인한 문장' : story.state === 'omitted' ? '이번 편지에서 뺀 문장' : '갈피가 제안한 문장'}</Text>
       <Text style={[styles.sentence, story.state === 'omitted' && styles.muted]}>{story.text}</Text>
       <View style={styles.actions}>
-        {story.state === 'suggested' && <Action primary label="이대로 담기" onPress={() => change({ kind: 'approve', text: story.text })} />}
+        {story.state === 'suggested' && <Action primary label="이대로 담기" disabled={sending} onPress={() => void send({ kind: 'approve', text: story.text })} />}
         {story.state === 'omitted' ? <Action label="다시 확인하기" onPress={edit} /> : <>
           <Action label="문장 수정" onPress={edit} />
-          <Action label="이번 편지에서 빼기" onPress={() => change({ kind: 'omit' })} />
+          <Action label="이번 편지에서 빼기" disabled={sending} onPress={() => void send({ kind: 'omit' })} />
         </>}
-        {story.previous && <Action label={story.state === 'omitted' && story.previous.state === 'approved' ? '빼기 취소하고 다시 담기' : '방금 변경 취소'} onPress={() => change({ kind: 'undo' })} />}
+        {story.previous && <Action label={story.state === 'omitted' && story.previous.state === 'approved' ? '빼기 취소하고 다시 담기' : '방금 변경 취소'} disabled={sending} onPress={() => void send({ kind: 'undo' })} />}
       </View>
+      {failureLine}
     </>}
   </View>;
 }
@@ -66,8 +84,8 @@ export default function OwnLetterStories() {
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <Text style={styles.title}>{name ? name + ' 님에게 전할 이야기' : '이번 소개에 전할 이야기'}</Text>
       <Text style={styles.hint}>내가 확인한 문장만 서로 프로필을 공개한 뒤 상대에게 보여요. 이야기를 담지 않아도 소개는 이어져요.</Text>
-      {stories.map(story => <StoryRow key={story.id} story={story} change={edit => void changeOwnStoryOn(letter.id, story.id, edit)} />)}
-      {adding ? <StoryRow cancelNew={() => setAdding(false)} change={edit => { void changeOwnStoryOn(letter.id, null, edit); setAdding(false); }} /> :
+      {stories.map(story => <StoryRow key={story.id} story={story} change={edit => changeOwnStoryOn(letter.id, story.id, edit)} />)}
+      {adding ? <StoryRow cancelNew={() => setAdding(false)} change={edit => changeOwnStoryOn(letter.id, null, edit)} saved={() => setAdding(false)} /> :
         <Pressable style={styles.add} accessibilityRole="button" onPress={() => setAdding(true)}>
           <Ionicons name="add" size={18} color={COLORS.ink} /><Text style={styles.link}>내 문장 추가</Text>
         </Pressable>}
