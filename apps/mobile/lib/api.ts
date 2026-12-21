@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, PersonMessageDto, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
@@ -228,6 +228,27 @@ export const api = {
   roomReport(accessToken: string, roomId: string, input: RoomReportInput) {
     return request<void>(`/rooms/${encodeURIComponent(roomId)}/report`, {
       method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(input),
+    });
+  },
+  /** 약속 보내기 — 새 제안·내 제안 고치기·다른 날 제안. 같은 보낼 번호면 한 장 (약속과 만남 설계 7장) */
+  roomPropose(accessToken: string, roomId: string, input: ProposeAppointmentInput) {
+    return request<AppointmentResultDto>(`/rooms/${encodeURIComponent(roomId)}/appointments`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(input),
+    });
+  },
+  roomAccept(accessToken: string, roomId: string, appointmentId: string) {
+    return request<AppointmentResultDto>(`/rooms/${encodeURIComponent(roomId)}/appointments/${encodeURIComponent(appointmentId)}/accept`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
+  roomDecline(accessToken: string, roomId: string, appointmentId: string, input: DeclineAppointmentInput) {
+    return request<AppointmentResultDto>(`/rooms/${encodeURIComponent(roomId)}/appointments/${encodeURIComponent(appointmentId)}/decline`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(input),
+    });
+  },
+  roomCancel(accessToken: string, roomId: string, appointmentId: string) {
+    return request<AppointmentResultDto>(`/rooms/${encodeURIComponent(roomId)}/appointments/${encodeURIComponent(appointmentId)}/cancel`, {
+      method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
     });
   },
   // === 갈피 ===

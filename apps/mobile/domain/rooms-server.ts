@@ -2,8 +2,8 @@
  * 서버 대화방 → 앱 대화 (사람과의 대화 설계 6·9장). 대화방 번호는 편지 번호다 — 상대의 내부 ID 는 오지 않는다.
  * 안 읽은 위치·축하 카드·"더 기다릴게요"는 이 기기의 것이라 서버 대화방으로 바꿔도 남긴다 (하드룰 6)
  */
-import type { PersonMessageDto, RoomDto } from '@prologue/shared';
-import type { AppState, Connection, PersonMessage } from './types';
+import type { AppointmentDto, PersonMessageDto, RoomDto } from '@prologue/shared';
+import type { AppState, Connection, Meeting, PersonMessage } from './types';
 
 type Rooms = Pick<AppState, 'connections'>;
 
@@ -37,8 +37,12 @@ export function mergeServerRoom(state: Rooms, room: RoomDto): Rooms {
   return { connections: before ? state.connections.map(c => (c.id === room.id ? next : c)) : [next, ...state.connections] };
 }
 
-const fromServer = (dto: PersonMessageDto): PersonMessage =>
-  ({ id: dto.id, from: dto.from, text: dto.text, at: dto.at, ...(dto.clientId ? { clientId: dto.clientId } : {}) });
+/** 약속 안내("확정됐어요" 등)는 누구의 말도 아닌 줄로, 약속 카드는 약속 번호와 함께 (약속과 만남 설계 7장) */
+const fromServer = (dto: PersonMessageDto): PersonMessage => ({
+  id: dto.id, from: dto.kind === 'notice' ? 'system' : dto.from, text: dto.text, at: dto.at,
+  ...(dto.clientId ? { clientId: dto.clientId } : {}),
+  ...(dto.kind === 'proposal' && dto.appointmentId ? { appointmentId: dto.appointmentId } : {}),
+});
 
 const isLocal = (m: PersonMessage) => m.sending || m.failed;
 
@@ -97,4 +101,56 @@ export function withRoomPhotoBase(room: RoomDto, base: string): RoomDto {
 /** 나가기 — 끝난 대화를 이 기기의 목록에서 지운다(서버 계정은 서버에 남긴 뒤) */
 export function withoutConnection(state: Rooms, roomId: string): Rooms {
   return { connections: state.connections.filter(c => c.id !== roomId) };
+}
+
+type RoomsWithMeetings = Pick<AppState, 'connections' | 'meetings'>;
+
+/**
+ * 서버가 준 약속 목록을 그 대화방에 씌운다 — 카드마다 지금 상태(답 기다림이면 상태 없음)와 답 대상(메시지 번호로),
+ * 그리고 확정 약속은 만남으로. 참석 답은 내 것만 온다. 이 기기에 남긴 후기 표시는 약속 번호로 이어 둔다
+ */
+export function withServerAppointments(state: RoomsWithMeetings, roomId: string, appointments: AppointmentDto[]): RoomsWithMeetings {
+  const room = state.connections.find(c => c.id === roomId);
+  if (!room) return state;
+  const byId = new Map(appointments.map(a => [a.id, a]));
+  const cardOf = new Map(room.messages.filter(m => m.appointmentId).map(m => [m.appointmentId!, m.id]));
+  const messages = room.messages.map(m => {
+    const appt = m.appointmentId ? byId.get(m.appointmentId) : undefined;
+    if (!appt) return m;
+    const replyTo = appt.replyTo ? cardOf.get(appt.replyTo) : undefined;
+    const revisionOf = appt.revisionOf ? cardOf.get(appt.revisionOf) : undefined;
+    return {
+      ...m,
+      meetingProposal: {
+        when: appt.when, place: appt.place,
+        ...(appt.address ? { address: appt.address } : {}),
+        ...(appt.venueId ? { venueId: appt.venueId } : {}),
+        ...(appt.status === 'pending' ? {} : { status: appt.status }),
+        ...(replyTo ? { replyTo } : {}),
+        ...(revisionOf ? { revisionOf } : {}),
+      },
+    };
+  });
+  const kept = state.meetings.filter(m => m.connectionId !== roomId);
+  const before = new Map(state.meetings.filter(m => m.connectionId === roomId && m.reviewAppointmentId).map(m => [m.reviewAppointmentId!, m]));
+  const meetings: Meeting[] = appointments.filter(a => a.status === 'confirmed').map(a => {
+    const prior = before.get(a.id);
+    const proposalId = cardOf.get(a.id);
+    return {
+      ...prior,
+      ...(proposalId ? { proposalId } : {}),
+      reviewAppointmentId: a.id,
+      connectionId: roomId,
+      date: a.when,
+      place: a.place,
+      ...(a.address ? { address: a.address } : {}),
+      ...(a.venueId ? { venueId: a.venueId } : {}),
+      feedbackGiven: prior?.feedbackGiven ?? false,
+      ...(a.myAttendance ? { attendance: a.myAttendance } : {}),
+    };
+  });
+  return {
+    connections: state.connections.map(c => (c.id === roomId ? { ...c, messages } : c)),
+    meetings: [...kept, ...meetings],
+  };
 }

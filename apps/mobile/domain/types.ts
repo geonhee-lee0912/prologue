@@ -153,6 +153,8 @@ export interface PersonMessage {
   at: string;
   /** 서버 대화방에서 내가 보낸 말의 보낼 번호 — 다시 보내도 한 통 */
   clientId?: string;
+  /** 서버 대화방의 약속 카드 — 그 약속 번호. 카드의 상태는 대화방이 준 약속 목록으로 씌운다 */
+  appointmentId?: string;
   /** 서버로 보내는 중 · 보내지 못함 (이 기기에만) */
   sending?: true;
   failed?: true;
