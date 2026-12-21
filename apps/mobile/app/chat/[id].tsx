@@ -68,6 +68,8 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const serverRooms = useAppStore(s => s.serverRooms);
   const [draft, setDraft] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  // 카드 답이 실패하면 그 카드 아래 한 줄 — 훅이라 아래의 이른 반환보다 위에 둔다
+  const [cardFailure, setCardFailure] = useState<{ id: string; text: string } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
 
   const connectionId = connection?.id;
@@ -115,7 +117,6 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const pinnedId = upcoming?.proposalId ?? connection.messages.find(m => m.meetingProposal?.status === 'confirmed' &&
     m.meetingProposal.when === upcoming?.date && m.meetingProposal.place === upcoming?.place)?.id;
   // 카드 답이 실패하면 그 카드 아래 한 줄 — 다시 받은 카드로 바뀐 약속인지 가린다 (약속과 만남 설계 9장)
-  const [cardFailure, setCardFailure] = useState<{ id: string; text: string } | null>(null);
   const answerCard = async (messageId: string, run: typeof acceptOn) => {
     setCardFailure(null);
     const result = await run(id, messageId);
