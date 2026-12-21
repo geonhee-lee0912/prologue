@@ -76,6 +76,10 @@ export const ErrorCode = {
   /** 이미 답한 편지 */
   LETTER_ANSWERED: 'LETTER_ANSWERED',
 
+  // 약속 (약속과 만남)
+  /** 그사이 상대가 답하거나 바꿔 이 약속에 더는 할 수 없다 */
+  APPOINTMENT_CHANGED: 'APPOINTMENT_CHANGED',
+
   // 일반
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   NOT_FOUND: 'NOT_FOUND',

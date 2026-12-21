@@ -1,12 +1,25 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Introduction, IntroductionSide, PersonMessage, Prisma } from '@prisma/client';
+import type { Appointment, Introduction, IntroductionSide, PersonMessage, Prisma } from '@prisma/client';
 import {
   type AppointmentDto,
+  type AppointmentResultDto,
+  type AppointmentState,
   type AppointmentStatusDto,
   ATTENDANCE_KEYS,
   type AttendanceKey,
+  declineMeetingText,
+  type DeclineAppointmentInput,
   ErrorCode,
+  isMeetingVenueId,
+  MEETING_COPY,
+  meetingAcceptanceText,
+  planAccept,
+  planCancel,
+  planDecline,
+  planPropose,
+  proposalSummary,
+  type ProposeAppointmentInput,
   PERSON_CHAT_COPY,
   POLICY,
   politeEndNoteFrom,
@@ -41,6 +54,7 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const notFound = () => new AppException(ErrorCode.LETTER_NOT_FOUND, '대화방을 찾을 수 없어요.', HttpStatus.NOT_FOUND);
 const closed = () => new AppException(ErrorCode.LETTER_CLOSED, '이미 끝난 대화예요.', HttpStatus.CONFLICT);
 const invalid = (message: string) => new AppException(ErrorCode.VALIDATION_ERROR, message, HttpStatus.BAD_REQUEST);
+const changed = () => new AppException(ErrorCode.APPOINTMENT_CHANGED, '이미 바뀐 약속이에요.', HttpStatus.CONFLICT);
 
 /**
  * 사람 대화방 — 보내기·받기·정중히 끝내기·끝났어요 알리기·나가기·신고 (사람과의 대화 설계 4·7장).
@@ -98,8 +112,7 @@ export class RoomsService {
         return { saved: existing, partner: null };
       }
       if (intro.endedAt) throw closed();
-      const last = await tx.personMessage.findFirst({ where: { introductionId: id }, orderBy: { createdAt: 'desc' } });
-      const createdAt = last && last.createdAt >= now ? new Date(last.createdAt.getTime() + 1) : now;
+      const createdAt = await nextAt(tx, id, now);
       const saved = await tx.personMessage.create({ data: { introductionId: id, senderId: userId, body: redactContacts(text), clientId: input.clientId, createdAt } });
       const judged = outcomeOnSend(intro, userId, createdAt);
       const data: Prisma.IntroductionUpdateInput = {
@@ -111,6 +124,134 @@ export class RoomsService {
     });
     if (result.partner) await this.pushMessage(result.partner, id);
     return toMessageDto(result.saved, userId);
+  }
+
+  /**
+   * 약속 보내기 — 새 제안·내 제안 고치기(editOf)·받은 제안이나 확정 약속에 다른 날 제안하기(replyTo).
+   * 카드는 대화에 한 장으로 놓이고 대화 성립 판정에는 들어가지 않는다 (약속과 만남 설계 6장)
+   */
+  async propose(userId: string, id: string, input: ProposeAppointmentInput, now = new Date()): Promise<AppointmentResultDto> {
+    await this.access.assertVerified(userId);
+    if (!CLIENT_ID.test(input.clientId ?? '')) throw invalid('보낼 번호가 올바르지 않아요.');
+    const place = redactContacts((input.place ?? '').trim());
+    const address = input.address?.trim() ? redactContacts(input.address.trim()) : undefined;
+    const when = new Date(input.when);
+    if (!place || [...place].length > POLICY.meeting.placeMaxChars) throw invalid(`장소는 1~${POLICY.meeting.placeMaxChars}자로 적어 주세요.`);
+    if (address && [...address].length > POLICY.meeting.addressMaxChars) throw invalid(`주소는 ${POLICY.meeting.addressMaxChars}자까지 적을 수 있어요.`);
+    if (input.venueId !== undefined && !isMeetingVenueId(input.venueId)) throw invalid('장소를 다시 골라 주세요.');
+    if (Number.isNaN(when.getTime()) || when <= now) throw invalid('앞으로의 날짜와 시간을 골라 주세요.');
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { intro, theirs } = await this.lockRoom(tx, userId, id);
+      const existing = await tx.appointment.findUnique({ where: { proposerId_clientId: { proposerId: userId, clientId: input.clientId } } });
+      if (existing) {
+        if (existing.introductionId !== id) throw invalid('보낼 번호가 올바르지 않아요.');
+        const card = await tx.personMessage.findFirst({ where: { appointmentId: existing.id, kind: 'proposal' } });
+        return { messages: card ? [card] : [], partner: null };
+      }
+      if (await tx.personMessage.findFirst({ where: { senderId: userId, clientId: input.clientId } })) throw invalid('보낼 번호가 올바르지 않아요.');
+      if (intro.endedAt) throw closed();
+      const list = await tx.appointment.findMany({ where: { introductionId: id } });
+      const plan = planPropose(list.map(toState), userId, { when, place, address, replyTo: input.replyTo, editOf: input.editOf }, now);
+      if (!plan.ok) throw plan.reason === 'past' || plan.reason === 'blank' ? invalid('앞으로의 날짜와 장소를 골라 주세요.') : plan.reason === 'unchanged' ? invalid('바뀐 내용이 없어요.') : changed();
+      const edited = input.editOf ? list.find((a) => a.id === input.editOf) : undefined;
+      if (plan.replace.length) await tx.appointment.updateMany({ where: { id: { in: plan.replace } }, data: { status: 'replaced', decidedAt: now } });
+      const appointment = await tx.appointment.create({
+        data: {
+          introductionId: id, proposerId: userId, clientId: input.clientId, when, place, address: address ?? null, venueId: input.venueId ?? null,
+          replyToId: edited ? edited.replyToId : input.replyTo ?? null, revisionOfId: plan.revisionOf ?? null, createdAt: now,
+        },
+      });
+      const card = await tx.personMessage.create({
+        data: {
+          introductionId: id, senderId: userId, clientId: input.clientId, kind: 'proposal', appointmentId: appointment.id,
+          body: proposalSummary(!!plan.revisionOf, when.toISOString(), place), createdAt: await nextAt(tx, id, now),
+        },
+      });
+      return { messages: [card], partner: theirs.userId };
+    });
+    return this.appointmentResult(userId, id, result);
+  }
+
+  /** 받은 제안 수락 — 확정 안내를 남기고 두 사람 몫의 참석 자리를 만든다. 변경 제안이면 원래 약속은 이전 제안이 된다 */
+  async acceptAppointment(userId: string, id: string, appointmentId: string, now = new Date()): Promise<AppointmentResultDto> {
+    await this.access.assertVerified(userId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { intro, theirs } = await this.lockRoom(tx, userId, id);
+      if (intro.endedAt) throw closed();
+      const list = await tx.appointment.findMany({ where: { introductionId: id } });
+      const plan = planAccept(list.map(toState), userId, appointmentId, now);
+      if (!plan.ok) throw changed();
+      const target = list.find((a) => a.id === appointmentId)!;
+      const previous = target.revisionOfId ? list.find((a) => a.id === target.revisionOfId) : undefined;
+      await tx.appointment.update({ where: { id: appointmentId }, data: { status: 'confirmed', decidedAt: now } });
+      if (plan.replace.length) await tx.appointment.updateMany({ where: { id: { in: plan.replace } }, data: { status: 'replaced', decidedAt: now } });
+      for (const side of [intro.userAId, intro.userBId]) await tx.appointmentSide.create({ data: { appointmentId, userId: side } });
+      const notice = await tx.personMessage.create({
+        data: {
+          introductionId: id, senderId: userId, clientId: `accept-${appointmentId}`, kind: 'notice', appointmentId,
+          body: meetingAcceptanceText(asPlace(target), previous && asPlace(previous)), createdAt: await nextAt(tx, id, now),
+        },
+      });
+      return { messages: [notice], partner: theirs.userId };
+    });
+    return this.appointmentResult(userId, id, result);
+  }
+
+  /** 받은 제안에 "아직은" — 거절 문장은 보통 글로 남아 대화 성립에 들어간다(앱과 같다). 같은 보낼 번호면 처음 것 */
+  async declineAppointment(userId: string, id: string, appointmentId: string, input: DeclineAppointmentInput, now = new Date()): Promise<AppointmentResultDto> {
+    await this.access.assertVerified(userId);
+    if (!CLIENT_ID.test(input.clientId ?? '')) throw invalid('보낼 번호가 올바르지 않아요.');
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { intro, theirs } = await this.lockRoom(tx, userId, id);
+      const existing = await tx.personMessage.findFirst({ where: { senderId: userId, clientId: input.clientId } });
+      if (existing) {
+        if (existing.introductionId !== id) throw invalid('보낼 번호가 올바르지 않아요.');
+        return { messages: [existing], partner: null };
+      }
+      if (intro.endedAt) throw closed();
+      const list = await tx.appointment.findMany({ where: { introductionId: id } });
+      const plan = planDecline(list.map(toState), userId, appointmentId, now);
+      if (!plan.ok) throw changed();
+      await tx.appointment.update({ where: { id: appointmentId }, data: { status: 'declined', decidedAt: now } });
+      const createdAt = await nextAt(tx, id, now);
+      const saved = await tx.personMessage.create({ data: { introductionId: id, senderId: userId, body: declineMeetingText(plan.isRevision), clientId: input.clientId, createdAt } });
+      const judged = outcomeOnSend(intro, userId, createdAt);
+      const data: Prisma.IntroductionUpdateInput = {
+        ...(judged.firstMessage ? { firstMessageAt: createdAt, firstMessageBy: userId } : {}),
+        ...(judged.outcome ? { outcome: judged.outcome, outcomeAt: judged.outcomeAt } : {}),
+      };
+      if (Object.keys(data).length > 0) await tx.introduction.update({ where: { id }, data });
+      return { messages: [saved], partner: theirs.userId };
+    });
+    return this.appointmentResult(userId, id, result);
+  }
+
+  /** 확정된 앞으로의 약속 취소 — 둘 중 누구나. 답 기다리는 그 변경 제안도 함께 */
+  async cancelAppointment(userId: string, id: string, appointmentId: string, now = new Date()): Promise<AppointmentResultDto> {
+    await this.access.assertVerified(userId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const { intro, theirs } = await this.lockRoom(tx, userId, id);
+      if (intro.endedAt) throw closed();
+      const list = await tx.appointment.findMany({ where: { introductionId: id } });
+      const plan = planCancel(list.map(toState), appointmentId, now);
+      if (!plan.ok) throw changed();
+      await tx.appointment.updateMany({ where: { id: { in: plan.cancel } }, data: { status: 'cancelled', decidedAt: now } });
+      const target = list.find((a) => a.id === appointmentId)!;
+      const notice = await tx.personMessage.create({
+        data: {
+          introductionId: id, senderId: userId, clientId: `cancel-${appointmentId}`, kind: 'notice', appointmentId,
+          body: MEETING_COPY.cancelledNote(target.place), createdAt: await nextAt(tx, id, now),
+        },
+      });
+      return { messages: [notice], partner: theirs.userId };
+    });
+    return this.appointmentResult(userId, id, result);
+  }
+
+  private async appointmentResult(userId: string, id: string, result: { messages: PersonMessage[]; partner: string | null }): Promise<AppointmentResultDto> {
+    if (result.partner) await this.pushMessage(result.partner, id);
+    this.logger.log(`room appointment user=${userId} room=${id}`);
+    return { messages: result.messages.map((m) => toMessageDto(m, userId)), appointments: await appointmentDtos(this.prisma, id, userId) };
   }
 
   /**
@@ -139,7 +280,8 @@ export class RoomsService {
     await this.prisma.$transaction(async (tx) => {
       const { intro } = await this.lockRoom(tx, userId, id);
       if (intro.endedAt) throw closed();
-      const last = await tx.personMessage.findFirst({ where: { introductionId: id }, orderBy: { createdAt: 'desc' } });
+      // 약속 안내("확정됐어요" 등)는 누구의 말도 아니다 — 글과 약속 카드만 센다 (앱 lastTurn 과 같다)
+      const last = await tx.personMessage.findFirst({ where: { introductionId: id, kind: { not: 'notice' } }, orderBy: { createdAt: 'desc' } });
       const quietFor = last ? now.getTime() - last.createdAt.getTime() : 0;
       if (intro.outcome !== 'established' || !last || last.senderId !== userId || quietFor < POLICY.conduct.fadeNoticeDays * DAY_MS) {
         throw invalid('아직 알릴 수 있는 때가 아니에요.');
@@ -232,6 +374,20 @@ export class RoomsService {
   private photoSecret(): string {
     return this.config.get<string>('SUPABASE_JWT_SECRET') ?? '';
   }
+}
+
+/** 메시지 시각 — 같은 시각이 겹쳐도 순서가 섞이지 않게 마지막 메시지 뒤로 민다 */
+async function nextAt(tx: Tx, introductionId: string, now: Date): Promise<Date> {
+  const last = await tx.personMessage.findFirst({ where: { introductionId }, orderBy: { createdAt: 'desc' } });
+  return last && last.createdAt >= now ? new Date(last.createdAt.getTime() + 1) : now;
+}
+
+function toState(a: Appointment): AppointmentState {
+  return { id: a.id, proposerId: a.proposerId, when: a.when, place: a.place, address: a.address, status: a.status as AppointmentStatusDto, replyToId: a.replyToId, revisionOfId: a.revisionOfId };
+}
+
+function asPlace(a: Appointment) {
+  return { when: a.when.toISOString(), place: a.place, ...(a.address ? { address: a.address } : {}) };
 }
 
 function settle(outcome: 'endedEarly' | 'review' | null, now: Date) {
