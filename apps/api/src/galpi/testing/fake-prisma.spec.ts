@@ -471,3 +471,30 @@ describe('FakePrisma — 소개 엔진 표', () => {
     expect(u).toMatchObject({ id: 'a', gender: 'female', targetGender: 'male', birthYear: 1995, targetAgeMin: null, membershipType: 'free', auth: { identityVerified: true } });
   });
 });
+
+describe('FakePrisma — 사람 대화 표', () => {
+  it('편지는 대화 결과 칸을 null 로 시작하고, 한쪽은 나간 시각을 null 로 시작한다', async () => {
+    const db = new FakePrisma();
+    const intro = await db.introduction.create({ data: { userAId: 'a', userBId: 'b', sentAt: new Date(0), expiresAt: new Date(1) } });
+    expect(intro).toMatchObject({ connectedAt: null, firstMessageAt: null, firstMessageBy: null, outcome: null, outcomeAt: null, endedAt: null, endReason: null, endedBy: null });
+    expect(await db.introduction.count({ where: { outcome: null } })).toBe(1);
+    const side = await db.introductionSide.create({ data: { introductionId: intro.id, userId: 'a' } });
+    expect(side.leftAt).toBeNull();
+  });
+
+  it('사람 메시지는 (보낸 사람, 보낼 번호)로 하나만 남는다', async () => {
+    const db = new FakePrisma();
+    const at = new Date(0);
+    await db.personMessage.create({ data: { introductionId: 'i1', senderId: 'a', body: '안녕하세요', clientId: 'c1', createdAt: at } });
+    await expect(db.personMessage.create({ data: { introductionId: 'i1', senderId: 'a', body: '다시', clientId: 'c1', createdAt: at } })).rejects.toThrow(/Unique/);
+    await db.personMessage.create({ data: { introductionId: 'i1', senderId: 'b', body: '반가워요', clientId: 'c1', createdAt: at } });
+    expect(await db.personMessage.count({ where: { introductionId: 'i1' } })).toBe(2);
+  });
+
+  it('신고는 편지 번호와 함께 남는다', async () => {
+    const db = new FakePrisma();
+    const report = await db.report.create({ data: { reporterId: 'a', targetUserId: 'b', reportType: 'rude_message', introductionId: 'i1' } });
+    expect(report).toMatchObject({ status: 'pending', introductionId: 'i1', description: null });
+    expect(db.reports).toHaveLength(1);
+  });
+});
