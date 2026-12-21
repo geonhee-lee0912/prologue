@@ -79,6 +79,12 @@ export async function refreshServerRooms(deps: RoomSyncDeps = live): Promise<voi
   deps.state().showServerRooms(result.value, reads);
 }
 
+/** 대화방에 들어올 때 — 목록을 먼저 받고 메시지를 받는다. 목록 전에 연 지난 대화도 기록을 받는다 (Codex 12-21) */
+export async function openServerRoom(roomId: string, deps: RoomSyncDeps = live): Promise<void> {
+  await refreshServerRooms(deps);
+  await refreshRoomMessages(roomId, deps);
+}
+
 /**
  * 받기로 마지막에 받은 메시지 뒤의 것만 받는다 — 대화방을 열어 둔 동안 몇 초마다. 받은 적이 없으면 처음부터.
  * 보내기로 붙은 내 메시지는 기준으로 쓰지 않는다 — 그보다 먼저 서버에 남은 상대 말을 놓친다 (최종 리뷰 #1)
