@@ -214,6 +214,8 @@ describe('답하기', () => {
     const letter = await service.answer('him-id', intro.id, { answer: 'accept' }, NOW);
     expect(letter.status).toBe('connected');
     expect(db.introductions[0].status).toBe('connected');
+    // 첫인사 기한의 시작 (사람과의 대화 설계 5장)
+    expect(db.introductions[0].connectedAt).toEqual(NOW);
     for (const id of ['her-id', 'him-id']) expect(linesOf(db, id).some((m) => m.content === GALPI_COPY.letter.connected)).toBe(true);
     expect(push.sent.map((p) => p.to).sort()).toEqual(['tok-her-id', 'tok-him-id']);
     // 연결된 편지는 글이 남는다 — 대화방 첫 장

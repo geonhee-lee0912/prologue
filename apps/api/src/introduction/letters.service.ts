@@ -192,7 +192,7 @@ export class LettersService {
       if (!mine.sharedAt || !theirs.sharedAt) throw notReady('두 분 다 프로필 공개를 허락한 뒤에 수락할 수 있어요.');
       await this.setAnswer(tx, mine.id, 'accept', now);
       if (theirs.answer !== 'accept') return null;
-      await tx.introduction.update({ where: { id: intro.id }, data: { status: 'connected' } });
+      await tx.introduction.update({ where: { id: intro.id }, data: { status: 'connected', connectedAt: now } });
       return Promise.all([intro.userAId, intro.userBId].map((u) => appendGalpiLine(tx, u, GALPI_COPY.letter.connected, now)));
     });
     if (connected) await Promise.all(connected.map((line) => this.notifier.notify(line.userId, line, 'letter-connected')));
