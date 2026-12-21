@@ -120,6 +120,8 @@ async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, k
     if (attendance === 'met' && appointment?.venueId) {
       await tx.verifiedVenueVisit.create({ data: { reviewerId: userId, appointmentId: appointment.id, venueId: appointment.venueId, visitedAt: appointment.when } });
     }
+    // 이어서 들려주는 만남 이야기는 갈피가 연 대화다 — 늦게 답해도 답한 때부터 다시 연다(하루 턴으로 세지 않는다, 설계 4-11·11장)
+    await tx.galpiState.updateMany({ where: { userId }, data: { threadOpener: 'galpi', threadAt: now } });
     return MEETING_COPY.ack[attendance];
   }
   if (spec.type === 'meeting_area') {

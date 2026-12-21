@@ -3,6 +3,7 @@ import { ErrorCode, GALPI_COPY, MEETING_COPY, MockLlmProvider, POLICY, type Push
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
+import { openThread } from './agent/thread';
 import { EmptyOutsideFacts } from './agent/outside-facts';
 import type { GateOverrides } from './agent/talk-gate';
 import { ConversationService } from './conversation.service';
@@ -458,6 +459,14 @@ describe('만난 다음 날 참석 답 (약속과 만남 설계 5장)', () => {
     await expect(late.service.answer('u1', late.id, 'met', new Date(UNTIL.getTime() + 1))).rejects.toMatchObject({ response: { code: ErrorCode.QUICK_REPLY_INVALID } });
     expect(mine(late.db).attendance).toBeNull();
     expect(late.db.galpiMessages.find((m) => m.id === late.id)!.answeredKey).toBeNull();
+  });
+
+  it('오래 지나 답해도 이어지는 만남 이야기는 갈피가 연 대화다 — 하루 턴으로 세지 않는다 (설계 4-11·11장, 새 눈 리뷰 1)', async () => {
+    const { db, service, id } = await attendance();
+    const late = new Date(NOW.getTime() + 8 * 3_600_000);
+    await service.answer('u1', id, 'met', late);
+    const state = db.galpiStates.find((s) => s.userId === 'u1')!;
+    expect(openThread(state, new Date(late.getTime() + 10 * 60_000))).toBe('galpi');
   });
 
   it('대화가 끝난 뒤에도 답을 받는다', async () => {

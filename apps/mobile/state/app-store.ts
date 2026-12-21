@@ -19,9 +19,9 @@ import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, typ
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { mergeServerLetter, mergeServerLetters } from '../domain/letters-server';
 import { withRestoredRoomReads } from '../domain/room-read';
-import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection, withServerAppointments } from '../domain/rooms-server';
+import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection, withServerAttendance, withServerAppointments } from '../domain/rooms-server';
 import { correctedLetterTaste } from '../domain/letter-taste';
-import type { AppState, MeetingDetails } from '../domain/types';
+import type { AppState, Meeting, MeetingDetails } from '../domain/types';
 import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
 import type { SignupDocument } from '../domain/signup-documents';
 import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenarios';
@@ -184,6 +184,8 @@ export interface AppStore extends AppState, ShopSlice {
   showServerMessages: (roomId: string, messages: PersonMessageDto[], fetched?: boolean) => void;
   /** 서버 계정 — 대화방의 약속 목록을 카드와 만남에 씌운다 (약속과 만남 설계 7장) */
   showServerAppointments: (roomId: string, appointments: AppointmentDto[]) => void;
+  /** 갈피에게 답한 참석을 그 약속의 만남에 남긴다 */
+  markServerAttendance: (appointmentId: string, attendance: NonNullable<Meeting['attendance']>) => void;
   addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
   failPersonMessage: (roomId: string, clientId: string) => void;
   /** 끝난 대화에서 나가기 — 이 기기의 목록에서 지운다 */
@@ -641,6 +643,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   showServerRoom: value => set(s => mergeServerRoom(s, value)),
   showServerMessages: (roomId, messages, fetched) => set(s => appendServerMessages(s, roomId, messages, fetched)),
   showServerAppointments: (roomId, appointments) => set(s => withServerAppointments(s, roomId, appointments)),
+  markServerAttendance: (appointmentId, attendance) => set(s => ({ meetings: withServerAttendance(s.meetings, appointmentId, attendance) })),
   addPendingPersonMessage: (roomId, clientId, text) => set(s => addPendingMessage(s, roomId, clientId, text, new Date().toISOString())),
   failPersonMessage: (roomId, clientId) => set(s => failPendingMessage(s, roomId, clientId)),
   leaveConnection: connectionId => set(s => withoutConnection(s, connectionId)),

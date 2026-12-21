@@ -14,7 +14,7 @@ import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
 import { GalpiQuickReplies, GalpiSkip, GalpiWriting } from '../../components/GalpiQuickReplies';
 import { shownQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
-import { GALPI_SKIP_TEXT } from '@prologue/shared';
+import { ATTENDANCE_KEYS, GALPI_SKIP_TEXT, type AttendanceKey } from '@prologue/shared';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
 import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
@@ -37,6 +37,8 @@ import { useChatTheme } from '../../state/chat-theme';
 import type { ChatColors, NoticeColors } from '../../theme/chat-colors';
 import { chatPalettePreview } from '../../mock/chat-palette-preview';
 import { ChatStationery } from '../../mock/ChatStationery';
+
+const isAttendanceKey = (key: string): key is AttendanceKey => (ATTENDANCE_KEYS as readonly string[]).includes(key);
 
 export default function GalpiChatScreen() {
   const { preview, palette, message } = useLocalSearchParams<{ preview?: string; palette?: string; message?: string }>();
@@ -271,8 +273,12 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       return;
     }
     addServerGalpi(result.messages);
-    // 참석 답은 대화방의 약속에 남는다 — 받아 와야 장소 후기 줄이 보인다
-    if (key === 'met' && useAppStore.getState().galpiMessages.find(g => g.id === id && g.kind === 'text' && g.quickReply?.type === 'meeting_attendance')) void refreshServerRooms();
+    // 참석 답은 그 약속의 만남에 바로 남긴다(끝난 대화방의 만남도) — 그래야 장소 후기 줄이 보인다. 목록도 다시 받는다
+    const asked = useAppStore.getState().galpiMessages.find(g => g.id === id);
+    if (asked?.kind === 'text' && asked.quickReply?.type === 'meeting_attendance' && asked.quickReply.appointmentId && isAttendanceKey(key)) {
+      useAppStore.getState().markServerAttendance(asked.quickReply.appointmentId, key);
+      void refreshServerRooms();
+    }
     if (result.writing) setWriting(true);
     if (result.input) setGalpiInput(result.input);
     if (result.introReady) setIntroReady(true);

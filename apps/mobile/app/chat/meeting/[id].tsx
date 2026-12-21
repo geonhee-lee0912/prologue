@@ -5,7 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import { Text, TextInput } from '../../../components/AppText';
 import { Button, Empty, Header, IconButton, Screen } from '../../../components/ui';
 import { meetingDate } from '../../../components/ProposalCard';
-import { proposeOn } from '../../../lib/rooms-sync';
+import { newRoomClientId, proposeOn } from '../../../lib/rooms-sync';
 import { useAppStore } from '../../../state/app-store';
 import { canAnswerMeeting, canEditSentMeeting, confirmedMeeting } from '../../../domain/actions';
 import { TYPE } from '../../../theme/tokens';
@@ -51,6 +51,8 @@ export default function ProposeMeeting() {
   };
   const [error, setError] = useState('');
   const sent = useRef(false);
+  // 같은 내용을 다시 보내면 같은 번호 — 응답만 잃은 요청이 카드를 두 장 만들지 않는다. 내용을 고치면 새 번호
+  const attempt = useRef<{ key: string; clientId: string } | null>(null);
   const back = () => router.canGoBack() ? router.back() : router.replace({ pathname: '/chat/[id]', params: { id } });
   const title = edit ? '약속 제안 수정' : replyTo ? '약속 변경 제안' : '약속 제안';
   if (!connection || (edit && !canEditSentMeeting(original, now)) || (replyTo && !confirmed && !canAnswerMeeting(original, now))) {
@@ -71,8 +73,11 @@ export default function ProposeMeeting() {
     sent.current = true;
     if (serverRooms) {
       // 서버 대화방 — 서버가 카드를 만든다. 장소 기준 소모·받는 쪽 미리보기는 예시 계정에만 (약속과 만남 설계 7장)
-      void proposeOn(id, title + ' · ' + meetingDate.format(when) + ' · ' + place.trim(),
-        { when: when.toISOString(), place: place.trim(), address, venueId }, edit ? { editPendingId: edit } : replyTo).then(result => {
+      const details = { when: when.toISOString(), place: place.trim(), address, venueId };
+      const target = edit ? { editPendingId: edit } : replyTo;
+      const key = JSON.stringify([details, target ?? null]);
+      if (attempt.current?.key !== key) attempt.current = { key, clientId: newRoomClientId() };
+      void proposeOn(id, title + ' · ' + meetingDate.format(when) + ' · ' + place.trim(), details, target, undefined, attempt.current.clientId).then(result => {
         if (result === 'ok') { back(); return; }
         sent.current = false;
         setError('보내지 못했어요. 다시 눌러 주세요.');

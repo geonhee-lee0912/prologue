@@ -228,6 +228,13 @@ describe('약속 — 서버 대화방이면 서버로, 예시 계정이면 앱 �
     ]);
   });
 
+  it('다시 보낼 때는 처음 보낸 번호를 그대로 쓴다 — 응답만 잃은 요청이 카드를 두 장 만들지 않는다 (설계 6장, 새 눈 리뷰 2)', async () => {
+    const { d, calls } = deps(true);
+    await proposeOn('R1', '약속 제안', details, undefined, d, 'k1');
+    await proposeOn('R1', '약속 제안', details, undefined, d, 'k1');
+    expect(calls.filter(c => c.startsWith('server:propose'))).toEqual(['server:propose:R1:k1:카페::', 'server:propose:R1:k1:카페::']);
+  });
+
   it('약속 번호를 모르는 카드면 서버를 부르지 않는다', async () => {
     const { d, calls } = deps(true, {}, { R1: [{ id: 'm1' }] });
     expect(await acceptOn('R1', 'm1', d)).toBe('failed');

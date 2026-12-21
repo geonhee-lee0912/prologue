@@ -3,6 +3,8 @@
  * 안 읽은 위치·축하 카드·"더 기다릴게요"는 이 기기의 것이라 서버 대화방으로 바꿔도 남긴다 (하드룰 6)
  */
 import type { AppointmentDto, PersonMessageDto, RoomDto } from '@prologue/shared';
+import { canAnswerMeeting } from './actions';
+import { GALPI_FAILURE_TEXT, type GalpiFailure } from './galpi-sync';
 import type { AppState, Connection, Meeting, PersonMessage } from './types';
 
 type Rooms = Pick<AppState, 'connections'>;
@@ -153,4 +155,20 @@ export function withServerAppointments(state: RoomsWithMeetings, roomId: string,
     connections: state.connections.map(c => (c.id === roomId ? { ...c, messages } : c)),
     meetings: [...kept, ...meetings],
   };
+}
+
+/**
+ * 약속 카드에 답(수락·거절)이 실패했을 때 카드 아래 한 줄 (약속과 만남 설계 9장).
+ * 실패하면 대화방을 다시 받으니, 다시 받은 카드가 더는 답할 수 없으면 그 사이 약속이 바뀐 것이다
+ */
+export function meetingAnswerFailure(result: 'ok' | GalpiFailure, card: PersonMessage | undefined, now: Date): string | null {
+  if (result === 'ok') return null;
+  if (result === 'login') return GALPI_FAILURE_TEXT.login;
+  return canAnswerMeeting(card, now) ? '보내지 못했어요. 다시 눌러 주세요.' : '이미 바뀐 약속이에요.';
+}
+
+/** 갈피에게 답한 참석을 그 약속의 만남에 남긴다 — 목록에 없는 끝난 대화방의 만남도 장소 후기 줄이 열린다 */
+export function withServerAttendance(meetings: Meeting[], appointmentId: string, attendance: NonNullable<Meeting['attendance']>): Meeting[] {
+  if (!meetings.some(m => m.reviewAppointmentId === appointmentId)) return meetings;
+  return meetings.map(m => (m.reviewAppointmentId === appointmentId ? { ...m, attendance } : m));
 }

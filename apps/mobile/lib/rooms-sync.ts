@@ -58,6 +58,11 @@ export type RoomSyncDeps = {
   newClientId: () => string;
 };
 
+/** 보낼 번호 — 다시 보낼 때 같은 번호를 쓰려고 화면이 미리 받아 둘 수 있다 */
+export function newRoomClientId() {
+  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+
 const live: RoomSyncDeps = {
   state: () => useAppStore.getState(),
   usesServer: () => galpiUsesServer(),
@@ -74,7 +79,7 @@ const live: RoomSyncDeps = {
   accept: (roomId, appointmentId) => acceptServerAppointment(roomId, appointmentId),
   decline: (roomId, appointmentId, input) => declineServerAppointment(roomId, appointmentId, input),
   cancel: (roomId, appointmentId) => cancelServerAppointment(roomId, appointmentId),
-  newClientId: () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+  newClientId: newRoomClientId,
 };
 
 export type RoomSyncResult = 'ok' | GalpiFailure;
@@ -204,16 +209,18 @@ async function settleAppointment(roomId: string, run: () => Promise<RoomServerRe
 
 /**
  * 약속 보내기 (약속과 만남 설계 7장) — target 이 메시지 번호면 그 카드에 다른 날 제안, editPendingId 면 내 제안 고치기.
- * 서버 계정은 카드 메시지 번호를 약속 번호로 바꿔 보낸다. 예시 계정은 지금처럼 앱 안에서
+ * 서버 계정은 카드 메시지 번호를 약속 번호로 바꿔 보낸다. 예시 계정은 지금처럼 앱 안에서.
+ * clientId — 화면이 한 번 만들어 다시 보낼 때도 같은 것을 넘긴다(응답만 잃은 요청이 카드를 두 장 만들지 않는다)
  */
-export async function proposeOn(roomId: string, text: string, details: MeetingDetails, target?: MeetingProposalTarget, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+export async function proposeOn(roomId: string, text: string, details: MeetingDetails, target?: MeetingProposalTarget, deps: RoomSyncDeps = live,
+  clientId = deps.newClientId()): Promise<RoomSyncResult> {
   const state = deps.state();
   if (!state.serverRooms) return state.sendToPerson(roomId, text, details, target) ? 'ok' : 'failed';
   const targetId = typeof target === 'string' ? target : target?.editPendingId;
   const appointmentId = targetId ? appointmentOf(state, roomId, targetId) : null;
   if (targetId && !appointmentId) return 'failed';
   const input: ProposeAppointmentInput = {
-    clientId: deps.newClientId(), when: details.when, place: details.place,
+    clientId, when: details.when, place: details.place,
     ...(details.address ? { address: details.address } : {}),
     ...(details.venueId ? { venueId: details.venueId } : {}),
     ...(appointmentId && typeof target === 'string' ? { replyTo: appointmentId } : {}),
