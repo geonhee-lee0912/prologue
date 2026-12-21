@@ -1,18 +1,21 @@
 #!/bin/bash
 # 세션 시작 때 1회: scripts/agent/init.sh (두 번째부터는 수 초)
-# 의존성(lockfile 이 바뀌었을 때만) → Node·pnpm 버전 → 필요한 변수 이름 중 없는 것(이름만). 키 값은 읽지도 출력하지도 않는다.
+# 의존성·Prisma 클라이언트(lockfile·Prisma 스키마가 바뀌었을 때만) → Node·pnpm 버전 → 필요한 변수 이름 중 없는 것(이름만). 키 값은 읽지도 출력하지도 않는다.
 # 비밀값이 전혀 없는 트리(클라우드 기본 환경)에서도 통과한다.
 root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "저장소 안에서 실행할 것"; exit 1; }
 cd "$root" || exit 1
 
 command -v pnpm >/dev/null || { echo "pnpm 없음 — corepack enable 또는 npm i -g pnpm"; exit 1; }
 
-# 의존성: node_modules 가 없거나, 이 스크립트가 설치한 트리에서 lockfile 이 바뀌었을 때만 설치.
+# 의존성: node_modules 가 없거나, 이 스크립트가 설치한 트리에서 lockfile·Prisma 스키마가 바뀌었을 때만 설치.
 # 해시 파일이 없는 트리(사람이 관리하는 공유 트리)는 건드리지 않는다
 hashes=node_modules/.agent-init.sha256
-if [ ! -d node_modules ] || { [ -f "$hashes" ] && ! sha256sum --check --status "$hashes" 2>/dev/null; }; then
+schema=apps/api/prisma/schema.prisma
+if [ ! -d node_modules ] || { [ -f "$hashes" ] && { ! sha256sum --check --status "$hashes" 2>/dev/null || ! grep -q "$schema" "$hashes"; }; }; then
   pnpm install --frozen-lockfile || { echo "pnpm install 실패"; exit 1; }
-  sha256sum package.json pnpm-lock.yaml >"$hashes"
+  # Prisma 클라이언트는 설치로 만들어지지 않는다 — 없으면 API 타입검사가 깨진다. DB 주소 없이도 만들어진다
+  pnpm --filter @prologue/api exec prisma generate >/dev/null || { echo "prisma generate 실패"; exit 1; }
+  sha256sum package.json pnpm-lock.yaml "$schema" >"$hashes"
 elif [ ! -f "$hashes" ]; then
   echo "node_modules 는 이 스크립트가 관리하지 않는다 — 의존성이 이상하면 운영자에게 알릴 것"
 fi
