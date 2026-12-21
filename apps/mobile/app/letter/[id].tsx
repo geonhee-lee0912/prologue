@@ -15,7 +15,8 @@ import { Button, Empty, GalpiText, Header, IconButton, Screen } from '../../comp
 import { connectsFree } from '../../domain/actions';
 import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile, waitsForPartner } from '../../domain/letters';
 import { timeLeftLabel, untilLabel } from '../../domain/time';
-import { answerLetterOn, refreshServerLetters, shareLetterOn, withdrawLetterOn } from '../../lib/letters-sync';
+import { letterActionFailureText, type LetterAction } from '../../domain/letter-action';
+import { answerLetterOn, refreshServerLetters, shareLetterOn, withdrawLetterOn, type LetterSyncResult } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
@@ -37,12 +38,26 @@ export default function LetterScreen() {
   const member = useAppStore(s => s.galpiChatAccess === 'member');
   const connection = rooms.find(c => c.letterId === id);
   const choose = useAppStore((s) => s.chooseLetterCandidate);
-  // 서버 계정이면 서버로, 예시 계정이면 앱 안에서 (lib/letters-sync)
+  // 서버 계정이면 서버로, 예시 계정이면 앱 안에서 (lib/letters-sync).
+  // 서버의 답을 기다렸다가 성공했을 때만 넘어가고, 실패하면 화면을 그대로 두고 안내한다 — 적은 넘긴 이유도 남는다
   const serverLetters = useAppStore(s => s.serverLetters);
-  const allowSharing = (letterId: string) => void shareLetterOn(letterId);
-  const withdraw = (letterId: string) => void withdrawLetterOn(letterId);
-  const answer = (letterId: string, choice: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }) =>
-    void answerLetterOn(letterId, choice, options);
+  const [sending, setSending] = useState<LetterAction>();
+  const [failure, setFailure] = useState<{ action: LetterAction; text: string }>();
+  const run = async (action: LetterAction, call: () => Promise<LetterSyncResult>, onDone?: () => void) => {
+    if (sending) return;
+    setSending(action);
+    setFailure(undefined);
+    const result = await call();
+    setSending(undefined);
+    if (result === 'ok') onDone?.();
+    else setFailure({ action, text: letterActionFailureText(action, result) });
+  };
+  const allowSharing = (letterId: string) => void run('share', () => shareLetterOn(letterId));
+  const withdraw = (letterId: string) => void run('withdraw', () => withdrawLetterOn(letterId));
+  const answer = (letterId: string, choice: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }, onDone?: () => void) =>
+    void run(choice, () => answerLetterOn(letterId, choice, options), onDone);
+  const failureLine = (action: LetterAction) => failure?.action === action &&
+    <Text style={[TYPE.supporting, { color: t.sub }]} accessibilityLiveRegion="polite">{failure.text}</Text>;
   const [asking, setAsking] = useState(false);
   const [choosingFor, setChoosingFor] = useState<string>();
   const [confirmingWithdrawal, setConfirmingWithdrawal] = useState(false);
@@ -122,8 +137,7 @@ export default function LetterScreen() {
   );
 
   const finishPass = (withReason: boolean) => {
-    answer(letter.id, 'pass', { reason: withReason ? reason : undefined });
-    close();
+    answer(letter.id, 'pass', { reason: withReason ? reason : undefined }, close);
   };
 
   let body: ReactNode;
@@ -149,9 +163,10 @@ export default function LetterScreen() {
           style={[styles.reason, { backgroundColor: t.fill, color: t.ink, borderColor: t.fill }]}
         />
         <View style={styles.row}>
-          <Button variant="secondary" label="건너뛰기" onPress={() => finishPass(false)} />
-          <Button label="남기기" disabled={!reason.trim()} onPress={() => finishPass(true)} />
+          <Button variant="secondary" label="건너뛰기" disabled={!!sending} onPress={() => finishPass(false)} />
+          <Button label="남기기" disabled={!reason.trim() || !!sending} onPress={() => finishPass(true)} />
         </View>
+        {failureLine('pass')}
       </View>
     );
   } else if (letter.status === 'choosing') {
@@ -202,6 +217,7 @@ export default function LetterScreen() {
             }}>
               <Text style={[TYPE.action, { color: t.sub }]}>{confirmingWithdrawal ? '편지 닫고 그만두기' : '이번 소개 그만두기'}</Text>
             </Pressable>
+            {failureLine('withdraw')}
           </> : undefined} />
         <View style={styles.readerTools}>
           {appliedTaste && <View accessible accessibilityLabel={`나에게만. ${appliedTaste}`}
@@ -221,7 +237,8 @@ export default function LetterScreen() {
               <Text style={[TYPE.supporting, { color: t.sub }]}>두 분 모두 동의하면 서로의 전체 프로필이 열려요. 대화는 그다음에 결정해요.</Text>
             </View>
           </View>
-          <View style={styles.row}><Button label="프로필 공개에 동의하기" onPress={() => allowSharing(letter.id)} /></View>
+          <View style={styles.row}><Button label="프로필 공개에 동의하기" disabled={!!sending} onPress={() => allowSharing(letter.id)} /></View>
+          {failureLine('share')}
           <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
             <Text style={[TYPE.action, { color: t.sub }]}>이번 소개 넘기기</Text>
           </Pressable>
@@ -235,8 +252,9 @@ export default function LetterScreen() {
         <>
           {/* 결정 버튼은 첫 편지와 같은 모양 — 주 버튼 아래 글자 버튼 (운영자 화면 검토 2026-12-10) */}
           <View style={styles.row}>
-            <Button label="이야기 나눠볼게요" onPress={() => free ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />
+            <Button label="이야기 나눠볼게요" disabled={!!sending} onPress={() => free ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />
           </View>
+          {failureLine('accept')}
           <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
             <Text style={[TYPE.action, { color: t.sub }]}>이번엔 넘길게요</Text>
           </Pressable>
