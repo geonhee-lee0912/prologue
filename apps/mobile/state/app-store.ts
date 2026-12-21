@@ -18,6 +18,7 @@ import { gathering, LAUNCH_OPENED_NOTE, LAUNCH_READY_NOTE, launchProgressNote } 
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { mergeServerLetter, mergeServerLetters } from '../domain/letters-server';
+import { withRestoredRoomReads } from '../domain/room-read';
 import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection } from '../domain/rooms-server';
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, MeetingDetails } from '../domain/types';
@@ -176,7 +177,7 @@ export interface AppStore extends AppState, ShopSlice {
   /** 서버 계정 — 서버에서 대화방을 받았다. 이후 대화 동작은 서버로 간다(lib/rooms-sync). 계정이 바뀌면 지워진다 */
   serverRooms: boolean;
   /** 서버 계정 — 받은 대화방으로 바꾼다. 서버에 없는 대화방(나갔거나 끊긴 것)은 남기지 않는다 */
-  showServerRooms: (value: RoomsDto) => void;
+  showServerRooms: (value: RoomsDto, reads?: Record<string, string>) => void;
   /** 서버 계정 — 끝낸 뒤 돌아온 대화방 하나를 바꾼다 */
   showServerRoom: (value: RoomDto) => void;
   /** 서버 계정 — 받은 메시지를 붙인다 */
@@ -631,7 +632,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   showServerLetter: value => set(s => mergeServerLetter(s, value)),
   showServerPause: paused => set(s => ({ settings: { ...s.settings, pauseLetters: paused } })),
   serverRooms: false,
-  showServerRooms: value => set(s => ({ ...mergeServerRooms(s, value.rooms), serverRooms: true })),
+  showServerRooms: (value, reads = {}) => set(s => ({ connections: withRestoredRoomReads(mergeServerRooms(s, value.rooms).connections, reads), serverRooms: true })),
   showServerRoom: value => set(s => mergeServerRoom(s, value)),
   showServerMessages: (roomId, messages, fetched) => set(s => appendServerMessages(s, roomId, messages, fetched)),
   addPendingPersonMessage: (roomId, clientId, text) => set(s => addPendingMessage(s, roomId, clientId, text, new Date().toISOString())),

@@ -20,7 +20,8 @@ function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messa
     endConnection: (id: string) => calls.push('mock:end:' + id),
     reportFadedConversation: (id: string) => calls.push('mock:faded:' + id),
     leaveConnection: (id: string) => calls.push('local:leave:' + id),
-    showServerRooms: (value: RoomsDto) => calls.push('show:rooms:' + value.rooms.length),
+    showServerRooms: (value: RoomsDto, reads?: Record<string, string>) =>
+      calls.push('show:rooms:' + value.rooms.length + (reads && Object.keys(reads).length ? ':' + JSON.stringify(reads) : '')),
     showServerRoom: (value: RoomDto) => calls.push('show:room:' + value.id),
     showServerMessages: (id: string, value: PersonMessageDto[], fetched?: boolean) =>
       calls.push(`show:messages:${id}:${value.map(m => m.id).join(',')}${fetched ? ':fetched' : ''}`),
@@ -31,6 +32,7 @@ function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messa
     state: () => state,
     usesServer: async () => serverRooms,
     currentAccount: async () => 'A',
+    loadReads: async () => ({}),
     list: async () => { calls.push('server:list'); return { kind: 'ok', value: { rooms: [room] } }; },
     messages: async (id, after) => { calls.push(`server:messages:${id}:${after ?? ''}`); return { kind: 'ok', value: { messages: [sent], ended: null } }; },
     send: async (id, input) => { calls.push(`server:send:${id}:${input.clientId}:${input.text}`); return { kind: 'ok', value: sent }; },
@@ -62,6 +64,14 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true);
     await refreshServerRooms(d);
     expect(calls).toEqual(['server:list', 'show:rooms:1']);
+  });
+
+  it('목록을 받을 때 이 계정이 기기에 남긴 읽은 위치를 함께 넣는다 (리뷰 12-21)', async () => {
+    const loadReads = vi.fn(async () => ({ R1: '2026-12-22T01:00:00.000Z' }));
+    const { d, calls } = deps(true, { loadReads });
+    await refreshServerRooms(d);
+    expect(loadReads).toHaveBeenCalledWith('A');
+    expect(calls).toEqual(['server:list', 'show:rooms:1:{"R1":"2026-12-22T01:00:00.000Z"}']);
   });
 
   it('메시지는 받기로 마지막에 받은 것 뒤부터 받는다 — 보내기로 붙은 내 메시지(b)·보내는 중 말풍선은 자리를 옮기지 않는다', async () => {

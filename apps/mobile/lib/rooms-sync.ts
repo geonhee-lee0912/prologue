@@ -12,6 +12,7 @@ import { galpiUsesServer } from './galpi-server';
 import {
   endServerRoom, fadeServerRoom, fetchRoomMessages, fetchServerRooms, leaveServerRoom, reportServerRoom, sendServerRoomMessage, type RoomServerResult,
 } from './rooms-server';
+import { loadRoomReads } from './room-reads';
 
 type SyncState = {
   serverRooms: boolean;
@@ -20,7 +21,7 @@ type SyncState = {
   endConnection: (id: string) => void;
   reportFadedConversation: (id: string) => void;
   leaveConnection: (id: string) => void;
-  showServerRooms: (value: RoomsDto) => void;
+  showServerRooms: (value: RoomsDto, reads?: Record<string, string>) => void;
   showServerRoom: (value: RoomDto) => void;
   showServerMessages: (roomId: string, messages: PersonMessageDto[], fetched?: boolean) => void;
   addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
@@ -32,6 +33,8 @@ export type RoomSyncDeps = {
   usesServer: () => Promise<boolean>;
   /** 지금 로그인한 계정 — 없으면 null */
   currentAccount: () => Promise<string | null>;
+  /** 이 계정이 기기에 남긴 사람 대화 읽은 위치 */
+  loadReads: (account: string) => Promise<Record<string, string>>;
   list: () => Promise<RoomServerResult<RoomsDto>>;
   messages: (roomId: string, after?: string) => Promise<RoomServerResult<RoomMessagesDto>>;
   send: (roomId: string, input: SendPersonMessageInput) => Promise<RoomServerResult<PersonMessageDto>>;
@@ -46,6 +49,7 @@ const live: RoomSyncDeps = {
   state: () => useAppStore.getState(),
   usesServer: () => galpiUsesServer(),
   currentAccount: () => authStorage.storedAccount(),
+  loadReads: account => loadRoomReads(account),
   list: () => fetchServerRooms(),
   messages: (roomId, after) => fetchRoomMessages(roomId, after),
   send: (roomId, input) => sendServerRoomMessage(roomId, input),
@@ -69,9 +73,10 @@ export async function refreshServerRooms(deps: RoomSyncDeps = live): Promise<voi
   if (!(await deps.usesServer())) return;
   const ticket = ++latestRooms;
   const account = await accountNow(deps);
-  const result = await deps.list();
+  // 앱을 다시 켜도 읽은 대화에 안 읽은 표시가 다시 생기지 않게 — 기기에 남긴 읽은 위치를 함께 넣는다
+  const [result, reads] = await Promise.all([deps.list(), account ? deps.loadReads(account).catch(() => ({})) : {}]);
   if (result.kind !== 'ok' || ticket !== latestRooms || !(await sameAccount(account, deps)) || ticket !== latestRooms) return;
-  deps.state().showServerRooms(result.value);
+  deps.state().showServerRooms(result.value, reads);
 }
 
 /**

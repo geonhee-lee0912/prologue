@@ -4,7 +4,7 @@
  * 읽음 표시·온라인 상태 없음(하드룰 6). 연락처 교환은 메뉴 안쪽, 권하지 않는다(하드룰 5).
  */
 import { Ionicons } from '@expo/vector-icons';
-import { PERSON_CHAT_COPY } from '@prologue/shared';
+import { PERSON_CHAT_COPY, POLICY } from '@prologue/shared';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -163,6 +163,8 @@ function PersonChat({ colors }: { colors: ChatColors }) {
         onChangeText={setDraft}
         placeholder="메시지"
         placeholderTextColor={t.sub}
+        // 서버가 받는 길이까지만 — 넘으면 "다시 보내기"도 늘 실패한다
+        maxLength={POLICY.conversation.messageMaxChars}
         style={[chatSurfaces.composerInput, styles.input, { color: t.ink }]}
         {...(Platform.OS === 'web' ? { rows: 1 } : {})}
         multiline
