@@ -37,10 +37,13 @@ function profileOf(partner: NonNullable<LetterDto['partner']>, why: string): Let
   };
 }
 
+/** 소개 이유, 그리고 선호에서 벗어난 점이 있으면 다음 단락에 솔직한 한 줄 — 서버는 받는 사람에게만 보낸다 (컨셉 v2 6장) */
+const reasonText = (dto: LetterDto) => [dto.why, dto.offPreference].filter(Boolean).join('\n\n') || undefined;
+
 export function letterFromServer(dto: LetterDto): Letter {
   return {
     id: dto.id,
-    candidates: [{ id: SERVER_PARTNER, storyLine: '', introductionReason: dto.why ?? undefined }],
+    candidates: [{ id: SERVER_PARTNER, storyLine: '', introductionReason: reasonText(dto) }],
     chosenCandidateId: SERVER_PARTNER,
     profiles: dto.partner ? { [SERVER_PARTNER]: profileOf(dto.partner, dto.why ?? '') } : {},
     status: statusOf(dto),

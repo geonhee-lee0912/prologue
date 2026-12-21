@@ -40,6 +40,11 @@ describe('서버 편지 → 앱 편지', () => {
     expect(letter.sentAt).toBe(base.sentAt);
   });
 
+  it('선호에서 벗어난 점은 소개 이유 다음 단락으로 받는 사람에게 보인다', () => {
+    const letter = letterFromServer({ ...base, offPreference: '생활권이 조금 멀어요.' });
+    expect(letter.candidates[0].introductionReason).toBe(`${base.why}\n\n생활권이 조금 멀어요.`);
+  });
+
   it('둘 다 허락 전: 아무도 안 했으면 open, 내가 했으면 sharingRequested, 상대만 했으면 open 에 상대 허락 표시', () => {
     expect(status({})).toBe('open');
     expect(status({ mySharing: true })).toBe('sharingRequested');
