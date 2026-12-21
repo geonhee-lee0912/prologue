@@ -437,7 +437,7 @@ describe('만난 다음 날 참석 답 (약속과 만남 설계 5장)', () => {
   it('보여 줄 때 버튼 다섯과 답 기한이 따라간다', async () => {
     const { conversation, id } = await attendance();
     const { messages } = await conversation.history('u1', {});
-    expect(messages.find((m) => m.id === id)).toMatchObject({ quickReply: { type: 'meeting_attendance', until: UNTIL.toISOString(), answeredKey: null } });
+    expect(messages.find((m) => m.id === id)).toMatchObject({ quickReply: { type: 'meeting_attendance', until: UNTIL.toISOString(), answeredKey: null, appointmentId: expect.any(String) } });
   });
 
   it('만났어요 + 예시 장소면 장소 후기 자리가 생긴다 — 직접 적은 장소면 없다', async () => {

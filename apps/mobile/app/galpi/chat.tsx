@@ -28,6 +28,8 @@ import { GALPI_FAILURE_ACTION, GALPI_FAILURE_TEXT, GALPI_POLL_MS, latestServerId
 import { openGalpiRoom } from '../../lib/galpi-home';
 import { answerOnGalpiServer, galpiUsesServer, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../../lib/galpi-server';
 import { refreshServerLetters } from '../../lib/letters-sync';
+import { refreshServerRooms } from '../../lib/rooms-sync';
+import { MeetingVenueReview } from '../../components/MeetingVenueReview';
 import { gathering } from '../../domain/launch';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -56,6 +58,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const galpiMessages = useAppStore(s => s.galpiMessages);
   const letters = useAppStore(s => s.letters);
   const connections = useAppStore(s => s.connections);
+  const meetings = useAppStore(s => s.meetings);
   const ownStories = useAppStore(s => s.ownLetterStories);
   const [clock, setClock] = useState(Date.now);
   const delivered = useMemo(() => visibleGalpiMessages({ galpiMessages, letters, connections }, new Date(clock)),
@@ -268,6 +271,8 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       return;
     }
     addServerGalpi(result.messages);
+    // 참석 답은 대화방의 약속에 남는다 — 받아 와야 장소 후기 줄이 보인다
+    if (key === 'met' && useAppStore.getState().galpiMessages.find(g => g.id === id && g.kind === 'text' && g.quickReply?.type === 'meeting_attendance')) void refreshServerRooms();
     if (result.writing) setWriting(true);
     if (result.input) setGalpiInput(result.input);
     if (result.introReady) setIntroReady(true);
@@ -393,6 +398,11 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           {row}
           {buttons && shownQuickReply(messages, i) && <GalpiQuickReplies reply={shownQuickReply(messages, i)!} width={maxBubbleWidth}
             onAnswer={key => void answerAndScroll(m.id, key)} />}
+          {m.kind === 'text' && m.quickReply?.type === 'meeting_attendance' && m.quickReply.answeredKey === 'met' && (() => {
+            // "만났어요" 뒤 — 그 약속이 예시 장소면 장소 후기 줄 (약속과 만남 설계 5장)
+            const met = meetings.find(meeting => meeting.reviewAppointmentId === m.quickReply?.appointmentId);
+            return met ? <MeetingVenueReview meeting={met} /> : null;
+          })()}
           {answerFailure?.id === m.id && <View style={styles.answerFailure}>
             <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">{GALPI_FAILURE_TEXT[answerFailure.reason]}</Text>
             <FailureAction reason={answerFailure.reason} />

@@ -98,6 +98,14 @@ describe('만날 지역 확인 카드 (소개 준비 연결 설계)', () => {
     quickReply: { type: 'meeting_area', options: [{ key: 'confirm', label: '이 지역이 좋아요' }], answeredKey } });
   const mine: GalpiMessage = { id: 'm1', kind: 'text', from: 'me', text: '다른 얘기', at: '2026-12-20T00:01:00.000Z' };
 
+  it('만난 다음 날 참석 질문은 그 뒤에 말해도 답 기한 전이면 보이고, 기한이 지나면 안 보인다 (약속과 만남 설계 5장)', () => {
+    const attend = { type: 'meeting_attendance' as const, options: [{ key: 'met', label: '만났어요' }], answeredKey: null, until: '2026-12-21T15:00:00.000Z' };
+    const asked: GalpiMessage = { id: 'a1', kind: 'text', from: 'galpi', text: '어제 잘 만나셨어요?', at: '2026-12-20T01:00:00.000Z', quickReply: attend };
+    const mine: GalpiMessage = { id: 'm1', kind: 'text', from: 'me', text: '네 잘 다녀왔어요', at: '2026-12-20T02:00:00.000Z' };
+    expect(shownQuickReply([asked, mine], 0, new Date('2026-12-21T14:59:00.000Z'))).toBe(attend);
+    expect(shownQuickReply([asked], 0, new Date('2026-12-21T15:00:01.000Z'))).toBeUndefined();
+  });
+
   it('지역 확인과 준비 끝은 일반 버튼으로 그리지 않는다', () => {
     expect(shownQuickReply([area(null)], 0)).toBeUndefined();
     const ready: GalpiMessage = { id: 'r1', kind: 'text', from: 'galpi', text: '준비 끝', at: '2026-12-20T00:02:00.000Z', quickReply: { type: 'intro_ready', options: [], answeredKey: null } };

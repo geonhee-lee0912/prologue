@@ -11,6 +11,11 @@ export function reviewKey(meeting: Meeting) {
   return meeting.reviewAppointmentId ?? meeting.proposalId;
 }
 
+/** 서버가 이어 준 약속이고 예시 장소에서 만났을 때만 서버에 후기 자리가 있다 — 직접 적은 장소는 후기를 받지 않는다 (약속과 만남 설계 5장) */
+export function hasServerVisit(meeting: Meeting) {
+  return !!meeting.reviewAppointmentId && !!meeting.venueId;
+}
+
 export function canReviewVenue(meeting: Meeting, now: Date) {
   return !!reviewKey(meeting) && !!meeting.place?.trim() &&
     meeting.attendance === 'met' && Date.parse(meeting.date) <= now.getTime();

@@ -1,9 +1,11 @@
+import { POLICY } from '@prologue/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../../components/AppText';
 import { Button, Empty, Header, IconButton, Screen } from '../../../components/ui';
 import { meetingDate } from '../../../components/ProposalCard';
+import { proposeOn } from '../../../lib/rooms-sync';
 import { useAppStore } from '../../../state/app-store';
 import { canAnswerMeeting, canEditSentMeeting, confirmedMeeting } from '../../../domain/actions';
 import { TYPE } from '../../../theme/tokens';
@@ -19,6 +21,7 @@ export default function ProposeMeeting() {
   const t = useTheme();
   const connection = useAppStore(s => s.connections.find(c => c.id === id && !c.ended));
   const send = useAppStore(s => s.sendToPerson);
+  const serverRooms = useAppStore(s => s.serverRooms);
   const now = new Date();
   const original = connection?.messages.find(m => m.id === (edit ?? replyTo));
   const meetings = useAppStore(s => s.meetings);
@@ -66,6 +69,16 @@ export default function ProposeMeeting() {
     if (!when || !place.trim() || unchanged || sent.current) return;
     if (+when <= Date.now()) { setError('앞으로 만날 시간을 골라주세요.'); return; }
     sent.current = true;
+    if (serverRooms) {
+      // 서버 대화방 — 서버가 카드를 만든다. 장소 기준 소모·받는 쪽 미리보기는 예시 계정에만 (약속과 만남 설계 7장)
+      void proposeOn(id, title + ' · ' + meetingDate.format(when) + ' · ' + place.trim(),
+        { when: when.toISOString(), place: place.trim(), address, venueId }, edit ? { editPendingId: edit } : replyTo).then(result => {
+        if (result === 'ok') { back(); return; }
+        sent.current = false;
+        setError('보내지 못했어요. 다시 눌러 주세요.');
+      });
+      return;
+    }
     const saved = send(id, title + ' · ' + meetingDate.format(when) + ' · ' + place.trim(),
       { when: when.toISOString(), place: place.trim(), address, venueId }, edit ? { editPendingId: edit } : replyTo);
     if (!saved) {
@@ -90,7 +103,7 @@ export default function ProposeMeeting() {
     <Header title="장소 검색" onBack={() => setSearching(false)} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
       <TextInput accessibilityLabel="장소 검색" placeholder="가게 이름, 지역 또는 주소" placeholderTextColor={t.sub}
-        value={query} onChangeText={setQuery} maxLength={100} style={field} />
+        value={query} onChangeText={setQuery} maxLength={POLICY.meeting.placeMaxChars} style={field} />
       <VenueSuggestions places={matches} searching={!!query.trim()} onSelect={(item, criteria) => selectPlace(item.place, item.address, item.venueId, criteria)} />
       {matches.length === 0 && <Text style={[TYPE.supporting, { color: t.sub }]}>검색 결과가 없어요.</Text>}
       {!!query.trim() && <Button variant="secondary" label={'‘' + query.trim() + '’ 직접 입력'} onPress={() => selectPlace(query.trim())} />}

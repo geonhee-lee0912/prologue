@@ -142,6 +142,8 @@ export interface GalpiQuickReplyDto {
   answeredKey: string | null;
   /** meeting_attendance — 이 시각까지 답할 수 있다 */
   until?: string;
+  /** meeting_attendance — 내 약속 번호. "만났어요" 뒤 장소 후기 줄을 찾는다 */
+  appointmentId?: string;
 }
 
 export interface GalpiMessageDto {

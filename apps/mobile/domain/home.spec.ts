@@ -109,6 +109,12 @@ describe('친구 탭 우선순위', () => {
     expect(collectHomeEvents(st, now).map((e) => e.kind)).not.toContain('meetingNextDay');
     expect(selectHome(st, now).primary.kind).toBe('letterArrived');
   });
+
+  it('서버 대화방의 만남은 서버의 갈피가 묻는다 — 앱이 따로 카드로 묻지 않는다 (약속과 만남 설계 5장)', () => {
+    const server = { ...meeting(new Date(2026, 9, 10, 19, 0)), reviewAppointmentId: 'A1' };
+    const st: AppState = { ...emptyState(), letters: [letter()], meetings: [server] };
+    expect(collectHomeEvents(st, now).map((e) => e.kind)).not.toContain('meetingNextDay');
+  });
 });
 
 describe('만남 이야기를 기다리는 때', () => {

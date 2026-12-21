@@ -94,6 +94,7 @@ export function toMessageDto(m: GalpiMessage, ctx: MessageRenderContext): GalpiM
             options: quickReplyOptions(spec),
             answeredKey: m.answeredKey,
             ...(spec.until ? { until: spec.until } : {}),
+            ...(spec.appointmentId ? { appointmentId: spec.appointmentId } : {}),
           },
         }
       : {}),
