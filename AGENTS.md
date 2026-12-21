@@ -23,7 +23,7 @@ Claude Code·Codex 등 개발 도구의 공통 지침이다. 서비스 갈피 AI
 
 - **작업 시작**: `scripts/agent/start.sh` → 브랜치 선택(새 일이면 `git switch -c claude/<일> origin/main` 또는 `codex/<일>`) → `HANDOFF.md` → `scripts/agent/init.sh`. PR 은 base `main` — main 에 직접 커밋하지 않는다(교차 리뷰는 PR 이 있어야 한다)
 - **작업 종료**: `HANDOFF.md` 갱신 → 커밋·푸시 → `scripts/agent/stop.sh`
-- **세션 시작 1회**: `scripts/agent/init.sh` — lockfile 이 바뀌었을 때만 `pnpm install --frozen-lockfile` · Node·pnpm 버전 · `.env.example` 의 변수 이름 중 없는 것(값은 출력 안 함). 비밀값 0 인 클라우드에서도 통과. Node ≥20, pnpm ≥9(`package.json` engines)
+- **세션 시작 1회**: `scripts/agent/init.sh` — lockfile·Prisma 스키마가 바뀌었을 때만 `pnpm install --frozen-lockfile`·Prisma 클라이언트 생성 · Node·pnpm 버전 · `.env.example` 의 변수 이름 중 없는 것(값은 출력 안 함). 비밀값 0 인 클라우드에서도 통과. Node ≥20, pnpm ≥9(`package.json` engines)
 - 타입: `pnpm typecheck` · 린트: `pnpm lint` · 테스트: `pnpm test` · 빌드: `pnpm build` (루트는 Turbo 로 각 패키지 스크립트를 부른다. 모바일 `build` 는 EAS 원격 빌드)
 - API 실행·RLS·시나리오 패널 등 서비스 명령은 `README.md` 와 `docs/context/개발-환경.md`
 - GitHub: 클라우드 세션에선 `gh pr`·`gh issue`(GraphQL)가 막힐 수 있다 — `gh api repos/geonhee-lee0912/prologue/...` REST 로
