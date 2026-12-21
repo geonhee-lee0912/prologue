@@ -109,3 +109,17 @@ describe('서고 수집 프롬프트', () => {
     expect(INGEST_SYSTEM_PROMPT).toContain('- 사용자를 가리킬 때 이름이나 [이름] 을 쓰지 않고 주어 없이 쓴다.');
   });
 });
+
+describe('서고 수집 프롬프트 — 만난 뒤 이야기 (약속과 만남 설계 5장)', () => {
+  it('만난 뒤 이야기 장을 연다 — 내 경험으로만, 상대를 알아볼 수 있는 정보 없이', () => {
+    expect(INGEST_SYSTEM_PROMPT).not.toContain('met(만난 뒤 이야기)는 지금 쓰지 않는다');
+    const met = INGEST_SYSTEM_PROMPT.split('\n').find((line) => line.startsWith('- met(만난 뒤 이야기)'));
+    expect(met).toContain('내 경험으로만');
+    expect(met).toContain('상대를 알아볼 수 있는 정보(이름·직장·사는 곳)는 쓰지 않는다');
+  });
+
+  it('끌리는 것에는 만남에서 드러난 끌림·아닌 것도 담는다', () => {
+    const attraction = INGEST_SYSTEM_PROMPT.split('\n').find((line) => line.startsWith('- attraction('));
+    expect(attraction).toContain('만남에서 드러난 끌림·아닌 것');
+  });
+});

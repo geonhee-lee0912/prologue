@@ -35,7 +35,7 @@ export interface IngestContext {
 }
 
 /** 수집으로 쓸 수 있는 장 — 만난 뒤 이야기는 2단계 */
-export const WRITABLE_PAGES: readonly WikiPageKey[] = ['now', 'people', 'relationship', 'attraction', 'next_topics'];
+export const WRITABLE_PAGES: readonly WikiPageKey[] = ['now', 'people', 'relationship', 'attraction', 'next_topics', 'met'];
 
 /** 문장·값 길이 상한 — 코드 포인트로 센다 */
 const MAX_CLAIM_LENGTH = 200;
