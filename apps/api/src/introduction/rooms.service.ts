@@ -125,7 +125,8 @@ export class RoomsService {
       const me = await tx.user.findUnique({ where: { id: userId }, select: { profile: { select: { displayName: true } } } });
       return appendGalpiLine(tx, theirs.userId, politeEndNoteFrom(me?.profile?.displayName ?? ''), now);
     });
-    if (line) await this.notifier.notify(line.userId, line, 'room-ended');
+    // 갈피의 말에는 끝낸 사람의 이름이 있다 — 알림에는 이름 없는 문장으로 (설계 4·9장)
+    if (line) await this.notifier.notify(line.userId, line, 'room-ended', PERSON_CHAT_COPY.endPushBody);
     return this.reload(userId, id, now);
   }
 
@@ -154,7 +155,8 @@ export class RoomsService {
   /** 신고 — 상대는 서버가 편지에서 찾는다. 차단·끝난 뒤에도 할 수 있다. 신고만으로 대화를 끝내지 않는다 */
   async report(userId: string, id: string, input: RoomReportInput, now = new Date()): Promise<void> {
     const intro = await this.prisma.introduction.findUnique({ where: { id } });
-    if (!intro || (intro.userAId !== userId && intro.userBId !== userId) || !intro.connectedAt) throw notFound();
+    // 이 기능 전에 연결된 대화방은 서로 수락한 시각이 없다 — 목록에 보이는 대화방이면 신고할 수 있다
+    if (!intro || (intro.userAId !== userId && intro.userBId !== userId) || (intro.status !== 'connected' && !intro.connectedAt)) throw notFound();
     const targetUserId = intro.userAId === userId ? intro.userBId : intro.userAId;
     await this.prisma.report.create({
       data: { reporterId: userId, targetUserId, reportType: input.reportType as ReportTypeEnum, description: input.description, introductionId: id, createdAt: now },

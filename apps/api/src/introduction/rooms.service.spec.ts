@@ -168,6 +168,9 @@ describe('정중히 끝내기', () => {
     expect(db.galpiMessages.filter((m) => m.userId === 'him-id').map((m) => m.content)).toEqual([`지은 님이 ${POLITE_END_NOTE}`]);
     expect(db.galpiMessages.filter((m) => m.userId === 'her-id')).toEqual([]);
     expect(push.sent.map((p) => p.to)).toEqual(['tok-him-id']);
+    // 잠금 화면에는 끝낸 사람의 이름 없이 (설계 4·9장 — 리뷰 12-21)
+    expect(push.sent[0].body).toBe(PERSON_CHAT_COPY.endPushBody);
+    expect(JSON.stringify(push.sent)).not.toContain('지은');
     expect(introOf(db, intro.id)).toMatchObject({ outcome: 'established', endReason: 'polite', endedBy: 'her-id' });
   });
 
@@ -268,6 +271,14 @@ describe('신고', () => {
     expect(db.reports).toHaveLength(1);
     expect(db.reports[0]).toMatchObject({ reporterId: 'her-id', targetUserId: 'him-id', reportType: 'harassment', description: '무서웠어요', introductionId: intro.id });
     expect((await service.list('her-id', at(1))).rooms[0].ended).toBeNull();
+  });
+
+  it('이 기능 전에 연결된 대화방(서로 수락한 시각 없음)도 신고할 수 있다', async () => {
+    const { db, service, intro } = await setup();
+    introOf(db, intro.id).connectedAt = null;
+    expect((await service.list('her-id', at(1))).rooms).toHaveLength(1);
+    await service.report('her-id', intro.id, { reportType: 'other' }, at(1));
+    expect(db.reports).toHaveLength(1);
   });
 
   it('차단한 뒤에도 신고할 수 있고, 남의 대화방은 신고할 수 없다', async () => {

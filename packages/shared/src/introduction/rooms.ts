@@ -59,4 +59,6 @@ export const PERSON_CHAT_COPY = {
   /** "끝났어요" 알림을 받은 쪽·그 밖에 끝난 대화 — 까닭 없이 */
   closedNote: '대화가 끝났어요',
   leaveConfirm: '이 대화를 내 목록에서 지울까요? 다시 열 수 없어요.',
+  /** 정중히 끝냄을 전하는 갈피 말의 알림 — 끝낸 사람의 이름이 잠금 화면에 보이지 않게 */
+  endPushBody: '갈피가 전할 말이 있어요',
 } as const;

@@ -19,13 +19,14 @@ export class GalpiNotifier {
   ) {}
 
   /** 잠금화면 문구는 티 나지 않게 — 제목은 "갈피", 본문은 갈피의 말 (AI 엔진 문서 7장, IA 3.11). 알림이 실패해도 대화방의 말은 남는다 */
-  async notify(userId: string, saved: GalpiMessage, purpose = 'galpi'): Promise<void> {
+  /** body — 주면 갈피의 말 대신 이 문장으로 알린다(잠금 화면에 보이면 안 되는 말일 때) */
+  async notify(userId: string, saved: GalpiMessage, purpose = 'galpi', body?: string): Promise<void> {
     try {
       const token = await this.prisma.pushToken.findUnique({ where: { userId } });
       if (!token) return;
-      const text = toMessageDto(saved, await loadRenderContext(this.prisma, userId)).text ?? '';
-      const body = [...text].length > PUSH_BODY_MAX ? `${truncateCodePoints(text, PUSH_BODY_MAX - 1)}…` : text;
-      const result = await this.push.send({ to: token.token, title: '갈피', body, data: { screen: 'galpi' } });
+      const text = body ?? toMessageDto(saved, await loadRenderContext(this.prisma, userId)).text ?? '';
+      const shown = [...text].length > PUSH_BODY_MAX ? `${truncateCodePoints(text, PUSH_BODY_MAX - 1)}…` : text;
+      const result = await this.push.send({ to: token.token, title: '갈피', body: shown, data: { screen: 'galpi' } });
       if (result.status === 'error') this.logger.warn(`${purpose} push rejected user=${userId}`);
     } catch {
       this.logger.warn(`${purpose} push failed user=${userId}`);
