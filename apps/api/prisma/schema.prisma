@@ -113,6 +113,7 @@ model User {
   introductionsAsUserA        Introduction[]          @relation("IntroductionUserA")
   introductionsAsUserB        Introduction[]          @relation("IntroductionUserB")
   introductionSides           IntroductionSide[]
+  personMessages              PersonMessage[]
   matchJudgements             MatchJudgement[]
 
   @@index([status, gender, targetGender])
@@ -514,6 +515,8 @@ model Report {
   // 신고 대상이 메시지/대화일 수 있음
   conversationId String? @map("conversation_id")
   messageId      String? @map("message_id")
+  // 사람 대화방(편지)에서 온 신고 — 편지가 지워져도 신고는 남도록 관계를 두지 않는다
+  introductionId String? @map("introduction_id")
 
   reportType  ReportType @map("report_type")
   description String?    @db.Text // 사용자에게 절대 공개 금지
@@ -917,9 +920,23 @@ model Introduction {
   closedReason String?            @map("closed_reason")
   createdAt    DateTime           @default(now()) @map("created_at")
 
-  sides         IntroductionSide[]
-  galpiMessages GalpiMessage[]
-  judgements    MatchJudgement[]
+  // ── 사람과의 대화 (사람과의 대화 설계 5·8장). 연결권은 이 결과를 나중에 정산에 쓴다 ──
+  // 둘 다 수락한 시각 — 첫인사 기한의 시작
+  connectedAt    DateTime? @map("connected_at")
+  firstMessageAt DateTime? @map("first_message_at")
+  firstMessageBy String?   @map("first_message_by") @db.Uuid
+  // established | noGreeting | noReply | endedEarly | review — 한 번 정해지면 바뀌지 않는다. 사용자에게 보이지 않는다
+  outcome        String?
+  outcomeAt      DateTime? @map("outcome_at")
+  // 대화가 끝난 시각·까닭(polite | faded | review)·누가(정중히 끝낸 사람, 끝났어요를 알린 사람)
+  endedAt        DateTime? @map("ended_at")
+  endReason      String?   @map("end_reason")
+  endedBy        String?   @map("ended_by") @db.Uuid
+
+  sides          IntroductionSide[]
+  galpiMessages  GalpiMessage[]
+  judgements     MatchJudgement[]
+  personMessages PersonMessage[]
 
   @@unique([userAId, userBId])
   @@index([userBId])
@@ -948,6 +965,8 @@ model IntroductionSide {
   answeredAt     DateTime?    @map("answered_at")
   // 보낸 만료 알림 (시간 단위: 24, 12)
   reminded       Int[]        @default([])
+  // 끝난 대화에서 "나가기" — 내 목록에서만 사라진다
+  leftAt         DateTime?    @map("left_at")
   createdAt      DateTime     @default(now()) @map("created_at")
 
   @@unique([introductionId, userId])
@@ -968,4 +987,22 @@ model MatchJudgement {
 
   @@index([userId, judgedAt])
   @@map("match_judgements")
+}
+
+// 사람 대화 메시지 (사람과의 대화 설계 7·8장). 모바일은 직접 읽고 쓰지 않는다 — NestJS 경유. AI 에 보내지 않는다
+model PersonMessage {
+  id             String       @id @default(cuid())
+  introductionId String       @map("introduction_id")
+  introduction   Introduction @relation(fields: [introductionId], references: [id], onDelete: Cascade)
+  senderId       String       @map("sender_id") @db.Uuid
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  // 연락처는 가려서 저장한다 (AGENTS.md 10.1)
+  body           String       @db.Text
+  // 앱이 만든 보낼 번호 — 다시 보내도 한 통만
+  clientId       String       @map("client_id")
+  createdAt      DateTime     @map("created_at")
+
+  @@unique([senderId, clientId])
+  @@index([introductionId, createdAt])
+  @@map("person_messages")
 }

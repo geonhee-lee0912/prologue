@@ -69,3 +69,19 @@ describe('소개 테이블 RLS (CLAUDE.md 7장)', () => {
     expect(migration).toContain('"introductions_paused"');
   });
 });
+
+describe('사람 대화 표 RLS (사람과의 대화 설계 8장)', () => {
+  const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
+
+  it('사람 메시지 표는 RLS 를 켜고 정책을 하나도 만들지 않는다 — 모바일은 NestJS 를 거친다', () => {
+    const sql = read('supabase/policies/person_messages.sql');
+    expect(sql).toContain('ALTER TABLE person_messages ENABLE ROW LEVEL SECURITY;');
+    expect(sql).not.toMatch(/CREATE POLICY/i);
+  });
+
+  it('마이그레이션 SQL 이 메시지 표와 결과·나가기·신고 칸을 만든다', () => {
+    const migration = read('apps/api/prisma/migrations/20261222000000_person_chat/migration.sql');
+    expect(migration).toContain('CREATE TABLE "person_messages"');
+    for (const column of ['connected_at', 'outcome', 'ended_at', 'left_at', 'introduction_id']) expect(migration).toContain(`"${column}"`);
+  });
+});

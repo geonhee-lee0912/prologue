@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { daysSinceMyLastTurn, fadeCheckDue } from '../domain/conversation-end';
+import { roomActionFailureText } from '../domain/room-action';
+import { reportFadedRoomOn } from '../lib/rooms-sync';
 import type { Connection } from '../domain/types';
 import { useAppStore } from '../state/app-store';
 import { useTheme } from '../theme/use-theme';
@@ -13,8 +16,9 @@ import { Button } from './ui';
  */
 export function FadeCheckCard({ room }: { room: Connection }) {
   const t = useTheme();
-  const report = useAppStore(s => s.reportFadedConversation);
   const wait = useAppStore(s => s.keepWaitingForReply);
+  const [sending, setSending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const now = new Date();
   if (!fadeCheckDue(room, now)) return null;
   const days = daysSinceMyLastTurn(room, now);
@@ -25,8 +29,15 @@ export function FadeCheckCard({ room }: { room: Connection }) {
     </Text>
     <View style={styles.row}>
       <Button variant="secondary" label="더 기다릴게요" onPress={() => wait(room.id)} />
-      <Button label="끝난 것 같아요" onPress={() => report(room.id)} />
+      <Button label="끝난 것 같아요" disabled={sending} onPress={async () => {
+        setSending(true);
+        setFailure(null);
+        const result = await reportFadedRoomOn(room.id);
+        setSending(false);
+        if (result !== 'ok') setFailure(roomActionFailureText('faded', result));
+      }} />
     </View>
+    {failure && <Text style={[TYPE.supporting, { color: t.sub }]} accessibilityLiveRegion="polite">{failure}</Text>}
   </View>;
 }
 

@@ -13,7 +13,8 @@ function statusOf(dto: LetterDto): LetterStatus {
     case 'connected': return 'connected';
     case 'passed': return 'passed';
     case 'partnerPassed': return 'partnerDeclined';
-    case 'expired': return 'expired';
+    case 'expired':
+    case 'ended': return 'expired';
     case 'open':
       if (dto.myAnswer === 'accept') return 'acceptedWaiting';
       if (dto.mySharing && dto.partnerSharing) return 'profileOpen';
@@ -47,6 +48,7 @@ export function letterFromServer(dto: LetterDto): Letter {
     chosenCandidateId: SERVER_PARTNER,
     profiles: dto.partner ? { [SERVER_PARTNER]: profileOf(dto.partner, dto.why ?? '') } : {},
     status: statusOf(dto),
+    ...(dto.status === 'ended' ? { chatEnded: true as const } : {}),
     ...(dto.partnerSharing ? { otherAgreedToShare: true } : {}),
     sentAt: dto.sentAt,
     expiresAt: dto.expiresAt,

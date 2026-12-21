@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../components/AppText';
 import { meetingDate, meetingTime } from '../../../components/ProposalCard';
@@ -6,7 +7,9 @@ import { Button, Empty, Header, Screen } from '../../../components/ui';
 import { upcomingMeetings } from '../../../domain/actions';
 import { hasSafetyReport } from '../../../domain/connection-safety';
 import { POLITE_END_NOTE } from '../../../domain/conversation-end';
+import { roomActionFailureText } from '../../../domain/room-action';
 import { connectionTicketOutcome } from '../../../domain/ticket-wallet';
+import { endRoomOn } from '../../../lib/rooms-sync';
 import { useAppStore } from '../../../state/app-store';
 import { TYPE } from '../../../theme/tokens';
 import { useTheme } from '../../../theme/use-theme';
@@ -19,7 +22,8 @@ export default function EndConnectionScreen() {
   const letter = useAppStore(s => s.letters.find(l => l.id === connection?.letterId));
   const hasReport = useAppStore(s => !!connection && hasSafetyReport(s.reportReceipts, connection));
   const meetings = useAppStore(s => s.meetings);
-  const end = useAppStore(s => s.endConnection);
+  const [ending, setEnding] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const back = () => router.dismissTo({ pathname: '/chat/[id]', params: { id } });
   const now = new Date();
   const upcoming = upcomingMeetings(meetings, id, now);
@@ -55,8 +59,17 @@ export default function EndConnectionScreen() {
       </ScrollView>
       <View style={styles.footer}>
         <Button variant="secondary" label="대화로 돌아가기" onPress={back} />
-        <Pressable accessibilityRole="button" style={styles.end} onPress={() => { end(id); back(); }}>
-          <Text style={[TYPE.primaryButton, { color: t.danger }]}>정중히 끝내기</Text>
+        {failure && <Text style={[TYPE.supporting, styles.failure, { color: t.sub }]} accessibilityLiveRegion="polite">{failure}</Text>}
+        <Pressable accessibilityRole="button" disabled={ending} style={styles.end} onPress={async () => {
+          // 서버 계정은 서버가 끝낸 뒤에만 닫는다 — 실패하면 화면을 두고 안내한다
+          setEnding(true);
+          setFailure(null);
+          const result = await endRoomOn(id);
+          setEnding(false);
+          if (result === 'ok') back();
+          else setFailure(roomActionFailureText('end', result));
+        }}>
+          <Text style={[TYPE.primaryButton, { color: ending ? t.sub : t.danger }]}>정중히 끝내기</Text>
         </Pressable>
       </View>
     </>}
@@ -68,4 +81,5 @@ const styles = StyleSheet.create({
   meetings: { marginTop: 8, padding: 16, gap: 12, borderRadius: 16 },
   footer: { paddingHorizontal: 20, paddingVertical: 12, gap: 4 },
   end: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  failure: { textAlign: 'center' },
 });

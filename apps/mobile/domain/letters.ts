@@ -81,7 +81,7 @@ export type LetterCardView = { kind: 'line'; text: string } | { kind: 'card'; te
  * 기한이 지난 편지는 수락했던 편지여도 "닫힌 편지" — 내가 넘겼다고 말하지 않고, 상대 쪽을 짐작하게 하지 않는다.
  */
 export function letterCardView(letter: Letter, now: Date, connectionEnded: boolean): LetterCardView {
-  if (connectionEnded || letter.blockedByMe) return { kind: 'line', text: '닫힌 편지' };
+  if (connectionEnded || letter.blockedByMe || letter.chatEnded) return { kind: 'line', text: '닫힌 편지' };
   const expiredLine: LetterCardView = { kind: 'line', text: '응답 기한이 지나 이번 소개가 끝났어요.' };
   const card = (text: string): LetterCardView =>
     isLetterClosed(letter, now) ? expiredLine : { kind: 'card', text, openable: true };

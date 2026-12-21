@@ -31,6 +31,13 @@ describe('연결권 예약·정산', () => {
     expect(ticketStatus(ticket, [letter], [sent], after(50))).toBe('restored');
     expect(connectionTicketOutcome(room([message('them', 1)]), after(74)).status).toBe('used');
   });
+  it('보내는 중이거나 보내지 못한 내 답은 첫 답장으로 세지 않는다 — 서버에 없는 말이다 (Codex 리뷰 12-21)', () => {
+    const failed = { ...message('me', 2), failed: true as const };
+    const sending = { ...message('me', 3), id: 'me-sending', sending: true as const };
+    expect(connectionTicketOutcome(room([message('them', 1), failed, sending]), after(4)).stage).toBe('firstReply');
+    expect(connectionTicketOutcome(room([failed]), after(4)).stage).toBe('firstGreeting');
+  });
+
   it('산 연결권은 만료되지 않는다', () => {
     expect(ticketStatus(ticket, [], [], after(24 * 365 * 3))).toBe('available');
   });

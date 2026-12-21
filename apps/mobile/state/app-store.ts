@@ -18,6 +18,8 @@ import { gathering, LAUNCH_OPENED_NOTE, LAUNCH_READY_NOTE, launchProgressNote } 
 import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, type FeedbackKey, type FeedbackScope } from '../domain/meeting-feedback';
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { mergeServerLetter, mergeServerLetters } from '../domain/letters-server';
+import { withRestoredRoomReads } from '../domain/room-read';
+import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection } from '../domain/rooms-server';
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, MeetingDetails } from '../domain/types';
 import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
@@ -28,7 +30,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type VenueFeedbackInput } from '@prologue/shared';
+import { isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -172,6 +174,18 @@ export interface AppStore extends AppState, ShopSlice {
   showServerLetter: (value: LetterDto) => void;
   /** 서버 계정 — 서버에 저장한 소개 쉬기를 둔다 */
   showServerPause: (paused: boolean) => void;
+  /** 서버 계정 — 서버에서 대화방을 받았다. 이후 대화 동작은 서버로 간다(lib/rooms-sync). 계정이 바뀌면 지워진다 */
+  serverRooms: boolean;
+  /** 서버 계정 — 받은 대화방으로 바꾼다. 서버에 없는 대화방(나갔거나 끊긴 것)은 남기지 않는다 */
+  showServerRooms: (value: RoomsDto, reads?: Record<string, string>) => void;
+  /** 서버 계정 — 끝낸 뒤 돌아온 대화방 하나를 바꾼다 */
+  showServerRoom: (value: RoomDto) => void;
+  /** 서버 계정 — 받은 메시지를 붙인다 */
+  showServerMessages: (roomId: string, messages: PersonMessageDto[], fetched?: boolean) => void;
+  addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
+  failPersonMessage: (roomId: string, clientId: string) => void;
+  /** 끝난 대화에서 나가기 — 이 기기의 목록에서 지운다 */
+  leaveConnection: (connectionId: string) => void;
   simulatePartnerDecision: (letterId: string, choice: 'agree' | 'decline' | 'expire') => void;
   markCelebrated: (connectionId: string) => void;
   sendToPerson: (connectionId: string, text: string, proposal?: MeetingDetails, target?: A.MeetingProposalTarget) => boolean;
@@ -617,6 +631,13 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
     settings: { ...s.settings, pauseLetters: value.paused } })),
   showServerLetter: value => set(s => mergeServerLetter(s, value)),
   showServerPause: paused => set(s => ({ settings: { ...s.settings, pauseLetters: paused } })),
+  serverRooms: false,
+  showServerRooms: (value, reads = {}) => set(s => ({ connections: withRestoredRoomReads(mergeServerRooms(s, value.rooms).connections, reads), serverRooms: true })),
+  showServerRoom: value => set(s => mergeServerRoom(s, value)),
+  showServerMessages: (roomId, messages, fetched) => set(s => appendServerMessages(s, roomId, messages, fetched)),
+  addPendingPersonMessage: (roomId, clientId, text) => set(s => addPendingMessage(s, roomId, clientId, text, new Date().toISOString())),
+  failPersonMessage: (roomId, clientId) => set(s => failPendingMessage(s, roomId, clientId)),
+  leaveConnection: connectionId => set(s => withoutConnection(s, connectionId)),
   simulatePartnerDecision: (letterId, choice) => {
     if (__DEV__) set(s => A.simulatePartnerDecision(s, letterId, choice, ctx()));
   },

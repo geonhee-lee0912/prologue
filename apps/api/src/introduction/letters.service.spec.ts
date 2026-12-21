@@ -188,6 +188,16 @@ describe('차단·탈퇴·정지', () => {
     expect((await service.list('her-id', NOW)).letters[0]).toMatchObject({ status: 'expired', partner: null });
     await expect(service.photo(token, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
   });
+
+  it('대화가 끝나면 편지도 닫힌다 — 상대 프로필·사진이 사라지고 나간 뒤에도 다시 열리지 않는다 (최종 리뷰 #3)', async () => {
+    const { db, service, intro, token } = await opened();
+    await service.answer('her-id', intro.id, { answer: 'accept' }, NOW);
+    await service.answer('him-id', intro.id, { answer: 'accept' }, NOW);
+    db.introductions[0].endedAt = NOW;
+    db.introductions[0].endReason = 'polite';
+    for (const user of ['her-id', 'him-id']) expect((await service.list(user, NOW)).letters[0]).toMatchObject({ status: 'ended', partner: null });
+    await expect(service.photo(token, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
+  });
 });
 
 describe('공개 허락', () => {
@@ -214,6 +224,8 @@ describe('답하기', () => {
     const letter = await service.answer('him-id', intro.id, { answer: 'accept' }, NOW);
     expect(letter.status).toBe('connected');
     expect(db.introductions[0].status).toBe('connected');
+    // 첫인사 기한의 시작 (사람과의 대화 설계 5장)
+    expect(db.introductions[0].connectedAt).toEqual(NOW);
     for (const id of ['her-id', 'him-id']) expect(linesOf(db, id).some((m) => m.content === GALPI_COPY.letter.connected)).toBe(true);
     expect(push.sent.map((p) => p.to).sort()).toEqual(['tok-her-id', 'tok-him-id']);
     // 연결된 편지는 글이 남는다 — 대화방 첫 장

@@ -11,12 +11,14 @@ import type { Connection } from './types';
 
 const DAY = 86_400_000;
 
-/** 정중히 끝낸 쪽 대신 갈피가 상대에게 전하는 말. 사람 대화를 갈피는 읽지 않으므로 대화 내용은 말하지 않는다 */
-export const POLITE_END_NOTE = '이번 대화는 여기서 마무리하고 싶다는 말을 갈피에게 전해 왔어요. 누구의 잘못도 아니에요. 다음 소개는 갈피가 이어서 찾을게요.';
-export const politeEndNoteFrom = (name: string) => `${name} 님이 ${POLITE_END_NOTE}`;
+/** 정중히 끝낸 쪽 대신 갈피가 상대에게 전하는 말. 사람 대화를 갈피는 읽지 않으므로 대화 내용은 말하지 않는다 — 서버와 같은 문장 */
+export { POLITE_END_NOTE, politeEndNoteFrom } from '@prologue/shared';
 
-/** 대화의 마지막 차례. 약속 제안도 답이다 — 상대가 약속으로 답했으면 기다리는 쪽은 상대다 */
-const lastTurn = (room: Connection) => room.messages.filter(m => m.from !== 'system').at(-1);
+/**
+ * 대화의 마지막 차례. 약속 제안도 답이다 — 상대가 약속으로 답했으면 기다리는 쪽은 상대다.
+ * 보내는 중·보내지 못한 말은 상대에게 가지 않았으니 차례가 아니다 (Codex 리뷰 12-21)
+ */
+const lastTurn = (room: Connection) => room.messages.filter(m => m.from !== 'system' && !m.sending && !m.failed).at(-1);
 
 /** 내 마지막 말 뒤로 지난 날수. 마지막 차례가 내 말이 아니면 null */
 export function daysSinceMyLastTurn(room: Connection, now: Date): number | null {
