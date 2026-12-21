@@ -39,6 +39,7 @@ import { GalpiAccessService } from '../galpi/access.service';
 import { GalpiNotifier } from '../galpi/notifier';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ReportTypeEnum } from '../safety/dto/create-report.dto';
+import { cancelFutureAppointments } from './appointment-cancel';
 import { appendGalpiLine } from './introduction.service';
 import { signLetterPhoto } from './letter-photo-token';
 import { cutOff } from './letters.service';
@@ -266,6 +267,7 @@ export class RoomsService {
       const lapsed = lapsedOutcome(intro, now);
       const outcome = lapsed ? { outcome: lapsed.outcome, outcomeAt: lapsed.at } : settle(outcomeOnEnd(intro, reported), now);
       await tx.introduction.update({ where: { id }, data: { endedAt: now, endReason: reported ? 'review' : 'polite', endedBy: userId, ...outcome } });
+      await cancelFutureAppointments(tx, id, now);
       if (reported) return null;
       const me = await tx.user.findUnique({ where: { id: userId }, select: { profile: { select: { displayName: true } } } });
       return appendGalpiLine(tx, theirs.userId, politeEndNoteFrom(me?.profile?.displayName ?? ''), now);
@@ -287,6 +289,7 @@ export class RoomsService {
         throw invalid('아직 알릴 수 있는 때가 아니에요.');
       }
       await tx.introduction.update({ where: { id }, data: { endedAt: now, endReason: 'faded', endedBy: userId } });
+      await cancelFutureAppointments(tx, id, now);
     });
     return this.reload(userId, id, now);
   }

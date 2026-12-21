@@ -408,6 +408,21 @@ describe('대화 기한 판정 (사람과의 대화 설계 5장)', () => {
     expect(late.introductions[0]).toMatchObject({ status: 'expired', outcome: 'noGreeting', outcomeAt: new Date(start.getTime() + 48 * HOUR) });
   });
 
+  it('차단으로 닫히면 앞으로의 약속도 취소한다 — 지난 약속은 그대로, 안내 줄은 없다', async () => {
+    const db = new FakePrisma();
+    const start = kst(13, 10);
+    const intro = await connected(db, start, { outcome: 'established', outcomeAt: start });
+    const mk = (clientId: string, when: Date, status: string) =>
+      db.appointment.create({ data: { introductionId: intro.id, proposerId: 'a', clientId, when, place: '카페', status } });
+    await mk('past', new Date(start.getTime() + HOUR), 'confirmed');
+    await mk('future', new Date(start.getTime() + 30 * HOUR), 'confirmed');
+    await mk('open', new Date(start.getTime() + 40 * HOUR), 'pending');
+    await db.block.create({ data: { blockerId: 'a', blockedId: 'b' } });
+    await make(db, { open: false }).service.runOnce(new Date(start.getTime() + 5 * HOUR));
+    expect(db.appointments.map((a) => `${a.clientId}:${a.status}`)).toEqual(['past:confirmed', 'future:cancelled', 'open:cancelled']);
+    expect(db.personMessages).toEqual([]);
+  });
+
   it('차단으로 닫혀도 이미 정해진 결과는 그대로 둔다', async () => {
     const db = new FakePrisma();
     const start = kst(13, 10);

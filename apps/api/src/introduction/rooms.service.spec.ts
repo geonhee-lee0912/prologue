@@ -466,3 +466,30 @@ describe('약속 — 보내기·고치기·수락·거절·취소 (약속과 만
     expect(room.ended?.kind).toBe('faded');
   });
 });
+
+describe('끝나면 앞으로의 약속도 취소 (약속과 만남 설계 6장)', () => {
+  async function seeded(ctx: Awaited<ReturnType<typeof setup>>) {
+    const mk = (clientId: string, when: Date, status: string) =>
+      ctx.db.appointment.create({ data: { introductionId: ctx.intro.id, proposerId: 'her-id', clientId, when, place: '카페', status } });
+    return { past: await mk('a', at(1), 'confirmed'), future: await mk('b', at(80), 'confirmed'), open: await mk('c', at(90), 'pending'), declined: await mk('d', at(90), 'declined') };
+  }
+  const statuses = (db: FakePrisma) => db.appointments.map((a) => `${a.clientId}:${a.status}`);
+
+  it('정중히 끝내면 지난 약속만 남고 앞으로의 확정 약속·답 기다리는 제안은 취소된다 — 안내 줄은 없다', async () => {
+    const ctx = await setup();
+    await seeded(ctx);
+    await ctx.service.end('her-id', ctx.intro.id, at(5));
+    expect(statuses(ctx.db)).toEqual(['a:confirmed', 'b:cancelled', 'c:cancelled', 'd:declined']);
+    expect(ctx.db.personMessages.filter((m) => m.kind === 'notice')).toEqual([]);
+  });
+
+  it('끝났어요 알리기도 앞으로의 약속을 취소한다', async () => {
+    const ctx = await setup();
+    await ctx.send('her-id', '안녕하세요', at(1));
+    await ctx.send('him-id', '반가워요', at(2));
+    await ctx.send('her-id', '주말 어때요?', at(3));
+    await seeded(ctx);
+    await ctx.service.faded('her-id', ctx.intro.id, new Date(at(3).getTime() + 2 * DAY));
+    expect(statuses(ctx.db)).toEqual(['a:confirmed', 'b:cancelled', 'c:cancelled', 'd:declined']);
+  });
+});

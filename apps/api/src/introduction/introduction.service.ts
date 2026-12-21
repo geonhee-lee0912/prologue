@@ -11,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
 import { lapsedOutcome, restoredConnectedAt } from './room-rules';
 import { ageAt, canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
+import { cancelFutureAppointments } from './appointment-cancel';
 
 const HOUR_MS = 3_600_000;
 /** 짝 판단에 넘기는 서고 장 — 다음에 꺼낼 것은 넘기지 않는다 */
@@ -123,6 +124,7 @@ export class IntroductionService {
         });
         if (count === 0) return;
         await clearClosedText(tx, intro.id);
+        await cancelFutureAppointments(tx, intro.id, now);
         // 결과가 나기 전에 끊긴 대화 — 기한이 이미 지났으면 그 결과, 아니면 따로 검토 (사람과의 대화 설계 5장, Codex 12-21)
         if (intro.status === 'connected' && !intro.outcome) {
           const lapsed = lapsedOutcome(await withConnectedAt(tx, intro), now);
