@@ -198,7 +198,8 @@ describe('짝 찾기', () => {
       await ready(db, 'b', him());
       const llm = new MockLlmProvider({
         respond: (request) => {
-          if (change === 'block') void db.block.create({ data: { blockerId: 'b', blockedId: 'a' } });
+          // 두 사람 다 판단받을 수 있다 — 차단은 한 번만 만든다
+          if (change === 'block') { if (!db.blocks.length) void db.block.create({ data: { blockerId: 'b', blockedId: 'a' } }); }
           else db.users.find((u) => u.id === 'b')!.introductionsPaused = true;
           return galpiMockRespond(request);
         },
@@ -301,6 +302,32 @@ describe('만료와 알림', () => {
     expect(db.introductions[0]).toMatchObject({ id: intro.id, status: 'expired', closedReason: 'expired' });
     for (const side of db.introductionSides) expect(side).toMatchObject({ why: null, offPreference: null, stories: [] });
     for (const id of ['a', 'b']) expect(db.galpiMessages.some((m) => m.userId === id && m.content === GALPI_COPY.letter.expired)).toBe(true);
+  });
+
+  it.each([
+    ['차단', (db: FakePrisma) => db.block.create({ data: { blockerId: 'b', blockedId: 'a' } })],
+    ['탈퇴', (db: FakePrisma) => db.user.update({ where: { id: 'b' }, data: { status: 'withdrawn' } })],
+    ['정지', (db: FakePrisma) => db.user.update({ where: { id: 'a' }, data: { status: 'suspended' } })],
+  ])('%s으로 끊긴 편지는 회차에 조용히 닫는다 — 글을 지우고, 갈피 줄·만료 알림은 보내지 않는다', async (_, cut) => {
+    const db = new FakePrisma();
+    const intro = await openLetter(db, kst(16, 18)); // 23시간 남음 — 끊기지 않았으면 알림이 간다
+    await cut(db);
+    const before = db.galpiMessages.length;
+    const { service } = make(db, { open: false });
+    await service.runOnce(kst(17, 20));
+    expect(db.introductions[0]).toMatchObject({ id: intro.id, status: 'expired', closedAt: kst(17, 20), closedReason: 'cutoff' });
+    for (const side of db.introductionSides) expect(side).toMatchObject({ why: null, offPreference: null, stories: [] });
+    expect(db.galpiMessages).toHaveLength(before);
+  });
+
+  it('연결된 편지도 차단되면 닫는다', async () => {
+    const db = new FakePrisma();
+    const intro = await openLetter(db, kst(13, 21), { a: 'accept', b: 'accept' });
+    await db.introduction.update({ where: { id: intro.id }, data: { status: 'connected' } });
+    await db.block.create({ data: { blockerId: 'a', blockedId: 'b' } });
+    const { service } = make(db, { open: false });
+    await service.runOnce(kst(14, 21));
+    expect(db.introductions[0]).toMatchObject({ status: 'expired', closedReason: 'cutoff' });
   });
 
   it('만료 24·12시간 전 알림은 답하지 않은 쪽에만 한 번씩', async () => {

@@ -56,6 +56,7 @@ export class IntroductionService {
   /** 만든 편지 수 */
   async runOnce(now = new Date()): Promise<number> {
     await this.closeExpired(now);
+    await this.closeCutOff(now);
     await this.remind(now);
     if (this.config.get<string>('INTRODUCTIONS_OPEN') !== 'true') return 0;
     return this.match(now);
@@ -69,6 +70,32 @@ export class IntroductionService {
         if (count === 0) return;
         await clearClosedText(tx, intro.id);
         for (const userId of [intro.userAId, intro.userBId]) await appendGalpiLine(tx, userId, GALPI_COPY.letter.expired, now);
+      });
+    }
+  }
+
+  /**
+   * 차단(어느 쪽이든)·탈퇴·정지로 끊긴 열린·연결된 편지를 닫는다. 이유는 어디에도 보이지 않고 갈피 줄도 없다.
+   * 회차 사이에는 편지 쪽(letters.service cutOff)이 닫힌 것으로 다룬다
+   */
+  async closeCutOff(now: Date): Promise<void> {
+    const live = await this.prisma.introduction.findMany({ where: { status: { in: ['open', 'connected'] } } });
+    if (!live.length) return;
+    const ids = [...new Set(live.flatMap((i) => [i.userAId, i.userBId]))];
+    const [active, blocks] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: ids }, status: 'active' }, select: { id: true } }),
+      this.prisma.block.findMany({ where: { blockerId: { in: ids } } }),
+    ]);
+    const activeIds = new Set(active.map((u) => u.id));
+    const blocked = new Set(blocks.map((b) => [b.blockerId, b.blockedId].sort().join(' ')));
+    for (const intro of live) {
+      if (activeIds.has(intro.userAId) && activeIds.has(intro.userBId) && !blocked.has([intro.userAId, intro.userBId].sort().join(' '))) continue;
+      await this.prisma.$transaction(async (tx) => {
+        const { count } = await tx.introduction.updateMany({
+          where: { id: intro.id, status: { in: ['open', 'connected'] } },
+          data: { status: 'expired', closedAt: now, closedReason: 'cutoff' },
+        });
+        if (count > 0) await clearClosedText(tx, intro.id);
       });
     }
   }

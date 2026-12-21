@@ -81,7 +81,7 @@ export class LettersService {
     if (!intro) throw notFound();
     const live = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
     const sides = await this.prisma.introductionSide.findMany({ where: { introductionId: intro.id } });
-    if (!live || sides.length !== 2 || sides.some((side) => !side.sharedAt)) throw notFound();
+    if (!live || sides.length !== 2 || sides.some((side) => !side.sharedAt) || (await cutOff(this.prisma, intro))) throw notFound();
     const photos = await this.visiblePhotos(ticket.owner === 'a' ? intro.userAId : intro.userBId);
     const photo = photos[ticket.n];
     const file = photo ? await this.storage.read(photo.storageKey) : null;
@@ -124,7 +124,7 @@ export class LettersService {
     await this.prisma.$transaction(async (tx) => {
       const { intro, mine } = await this.load(tx, userId, id);
       const editable = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
-      if (!editable) throw closed();
+      if (!editable || (await cutOff(tx, intro))) throw closed();
       const list = readStories(mine.stories);
       const current = list.find((s) => s.id === storyId);
       let next: { text: string; state: StoryState };
@@ -214,7 +214,7 @@ export class LettersService {
   private async lockOpen(tx: Tx, userId: string, id: string, now: Date) {
     const loaded = await this.load(tx, userId, id);
     const { count } = await tx.introduction.updateMany({ where: { id, status: 'open', expiresAt: { gt: now } }, data: { status: 'open' } });
-    if (count === 0) throw closed();
+    if (count === 0 || (await cutOff(tx, loaded.intro))) throw closed();
     return this.load(tx, userId, loaded.intro.id);
   }
 
@@ -236,7 +236,7 @@ export class LettersService {
 
   private async toDto(intro: Introduction, userId: string, now: Date): Promise<LetterDto> {
     const { mine, theirs } = await this.load(this.prisma, userId, intro.id);
-    const status = statusOf(intro, mine, now);
+    const status = statusOf(intro, mine, now, await cutOff(this.prisma, intro));
     const live = status === 'open' || status === 'connected';
     const partner = live && mine.sharedAt && theirs.sharedAt ? await this.partnerView(intro, theirs, now) : null;
     return {
@@ -284,9 +284,22 @@ export class LettersService {
   }
 }
 
-function statusOf(intro: Introduction, mine: IntroductionSide, now: Date): LetterStatusDto {
-  if (intro.status === 'connected') return 'connected';
+/**
+ * 차단(어느 쪽이든)·탈퇴·정지로 끊긴 사이 — 열렸거나 연결된 편지도 닫힌 것으로 다룬다.
+ * 왜 닫혔는지는 보이지 않는다 (AGENTS.md 10.2 차단 여부의 상세). 매시 회차가 편지를 실제로 닫는다
+ */
+export async function cutOff(db: Pick<Tx, 'user' | 'block'>, intro: Pick<Introduction, 'userAId' | 'userBId'>): Promise<boolean> {
+  const { userAId: a, userBId: b } = intro;
+  const active = await db.user.findMany({ where: { id: { in: [a, b] }, status: 'active' }, select: { id: true } });
+  if (active.length !== 2) return true;
+  const block = (await db.block.findFirst({ where: { blockerId: a, blockedId: b } })) ?? (await db.block.findFirst({ where: { blockerId: b, blockedId: a } }));
+  return block !== null;
+}
+
+function statusOf(intro: Introduction, mine: IntroductionSide, now: Date, cut: boolean): LetterStatusDto {
   if (intro.status === 'passed') return mine.answer === 'pass' ? 'passed' : 'partnerPassed';
+  if (cut) return 'expired';
+  if (intro.status === 'connected') return 'connected';
   if (intro.status === 'expired' || intro.expiresAt <= now) return 'expired';
   return 'open';
 }

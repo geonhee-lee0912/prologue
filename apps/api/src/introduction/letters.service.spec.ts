@@ -139,6 +139,47 @@ describe('편지 읽기', () => {
   });
 });
 
+describe('차단·탈퇴·정지', () => {
+  async function opened() {
+    const env = await setup();
+    await env.service.share('her-id', env.intro.id, NOW);
+    await env.service.share('him-id', env.intro.id, NOW);
+    const [first] = (await env.service.list('her-id', NOW)).letters[0].partner!.photoUrls;
+    return { ...env, token: first.replace('letter-photos/', '') };
+  }
+  const cases: [string, (db: FakePrisma) => Promise<unknown>][] = [
+    ['내가 차단하면', (db) => db.block.create({ data: { blockerId: 'her-id', blockedId: 'him-id' } })],
+    ['상대가 차단하면', (db) => db.block.create({ data: { blockerId: 'him-id', blockedId: 'her-id' } })],
+    ['상대가 탈퇴하면', (db) => db.user.update({ where: { id: 'him-id' }, data: { status: 'withdrawn' } })],
+    ['상대가 정지되면', (db) => db.user.update({ where: { id: 'him-id' }, data: { status: 'suspended' } })],
+  ];
+
+  it.each(cases)('%s 편지는 닫힌 것으로 보이고 상대 프로필·사진·이유가 사라진다', async (_, cut) => {
+    const { db, service, token } = await opened();
+    await cut(db);
+    const [letter] = (await service.list('her-id', NOW)).letters;
+    expect(letter).toMatchObject({ status: 'expired', partner: null, why: null, offPreference: null, myStories: [] });
+    await expect(service.photo(token, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
+  });
+
+  it.each(cases)('%s 수락·공개 허락·이야기 고치기를 할 수 없다', async (_, cut) => {
+    const { db, service, intro } = await opened();
+    await cut(db);
+    await expect(service.answer('her-id', intro.id, { answer: 'accept' }, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+    await expect(service.share('her-id', intro.id, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+    await expect(service.changeStory('her-id', intro.id, 's1', { kind: 'omit' }, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+  });
+
+  it('연결된 뒤에 차단해도 상대 프로필·사진이 사라진다', async () => {
+    const { db, service, intro, token } = await opened();
+    await service.answer('her-id', intro.id, { answer: 'accept' }, NOW);
+    await service.answer('him-id', intro.id, { answer: 'accept' }, NOW);
+    await db.block.create({ data: { blockerId: 'him-id', blockedId: 'her-id' } });
+    expect((await service.list('her-id', NOW)).letters[0]).toMatchObject({ status: 'expired', partner: null });
+    await expect(service.photo(token, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
+  });
+});
+
 describe('공개 허락', () => {
   it('다시 허락해도 한 번만 남는다', async () => {
     const { service, db, intro } = await setup();
