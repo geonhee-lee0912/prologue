@@ -391,6 +391,42 @@ describe('대화 기한 판정 (사람과의 대화 설계 5장)', () => {
     expect(db.introductions[0]).toMatchObject({ outcome: 'noReply', outcomeAt: new Date(first.getTime() + 48 * HOUR) });
   });
 
+  it('결과가 나기 전에 차단으로 닫힌 대화는 따로 검토로 남긴다 — 기한이 이미 지났으면 그 결과로 (Codex 12-21)', async () => {
+    const db = new FakePrisma();
+    const start = kst(13, 10);
+    await connected(db, start);
+    await db.block.create({ data: { blockerId: 'a', blockedId: 'b' } });
+    const { service } = make(db, { open: false });
+    const at = new Date(start.getTime() + 5 * HOUR);
+    await service.runOnce(at);
+    expect(db.introductions[0]).toMatchObject({ status: 'expired', closedReason: 'cutoff', outcome: 'review', outcomeAt: at });
+
+    const late = new FakePrisma();
+    await connected(late, start);
+    await late.block.create({ data: { blockerId: 'a', blockedId: 'b' } });
+    await make(late, { open: false }).service.runOnce(new Date(start.getTime() + 50 * HOUR));
+    expect(late.introductions[0]).toMatchObject({ status: 'expired', outcome: 'noGreeting', outcomeAt: new Date(start.getTime() + 48 * HOUR) });
+  });
+
+  it('차단으로 닫혀도 이미 정해진 결과는 그대로 둔다', async () => {
+    const db = new FakePrisma();
+    const start = kst(13, 10);
+    await connected(db, start, { outcome: 'established', outcomeAt: start });
+    await db.block.create({ data: { blockerId: 'a', blockedId: 'b' } });
+    await make(db, { open: false }).service.runOnce(new Date(start.getTime() + 5 * HOUR));
+    expect(db.introductions[0]).toMatchObject({ status: 'expired', outcome: 'established', outcomeAt: start });
+  });
+
+  it('이 기능 전에 연결된 대화(서로 수락한 시각 없음)는 두 사람의 마지막 답 시각으로 기한을 판정한다 (Codex 12-21)', async () => {
+    const db = new FakePrisma();
+    const answered = kst(13, 10);
+    const intro = await connected(db, kst(9, 10), { connectedAt: null });
+    await db.introductionSide.create({ data: { introductionId: intro.id, userId: 'a', answer: 'accept', answeredAt: kst(11, 10) } });
+    await db.introductionSide.create({ data: { introductionId: intro.id, userId: 'b', answer: 'accept', answeredAt: answered } });
+    await make(db, { open: false }).service.runOnce(new Date(answered.getTime() + 50 * HOUR));
+    expect(db.introductions[0]).toMatchObject({ outcome: 'noGreeting', outcomeAt: new Date(answered.getTime() + 48 * HOUR) });
+  });
+
   it('이미 정해진 결과는 그대로 둔다', async () => {
     const db = new FakePrisma();
     const start = kst(13, 10);

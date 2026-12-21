@@ -4,13 +4,21 @@
  * 결과는 사용자에게 보이지 않는다 — ④ 무시·노쇼와 연결권 정산이 쓴다
  */
 import { POLICY } from '@prologue/shared';
-import type { Introduction } from '@prisma/client';
+import type { Introduction, IntroductionSide } from '@prisma/client';
 
 export type RoomOutcome = 'established' | 'noGreeting' | 'noReply' | 'endedEarly' | 'review';
 
 export type OutcomeFacts = Pick<Introduction, 'connectedAt' | 'firstMessageAt' | 'firstMessageBy' | 'outcome'>;
 
 const HOUR = 3_600_000;
+
+/**
+ * 서로 수락한 시각 — 이 기능 전에 연결된 편지는 비어 있어 두 사람의 마지막 답 시각으로 채운다(대화방 목록과 같은 값).
+ * 판정 전에 늘 이것으로 채운다 — 비어 있으면 기한을 판정하지 못한다 (Codex 12-21)
+ */
+export function restoredConnectedAt(intro: Pick<Introduction, 'connectedAt' | 'sentAt'>, sides: Pick<IntroductionSide, 'answeredAt'>[]): Date {
+  return intro.connectedAt ?? new Date(Math.max(...sides.map((s) => s.answeredAt?.getTime() ?? intro.sentAt.getTime()), intro.sentAt.getTime()));
+}
 const greetingDeadline = (connectedAt: Date) => new Date(connectedAt.getTime() + POLICY.credit.firstGreetingHours * HOUR);
 const replyDeadline = (firstMessageAt: Date) => new Date(firstMessageAt.getTime() + POLICY.credit.firstReplyHours * HOUR);
 

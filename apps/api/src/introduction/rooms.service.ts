@@ -25,7 +25,7 @@ import type { ReportTypeEnum } from '../safety/dto/create-report.dto';
 import { appendGalpiLine } from './introduction.service';
 import { signLetterPhoto } from './letter-photo-token';
 import { cutOff } from './letters.service';
-import { lapsedOutcome, outcomeOnEnd, outcomeOnSend } from './room-rules';
+import { lapsedOutcome, outcomeOnEnd, outcomeOnSend, restoredConnectedAt } from './room-rules';
 
 type Tx = Prisma.TransactionClient;
 type Db = Pick<Tx, 'introduction' | 'introductionSide' | 'user' | 'block'>;
@@ -191,7 +191,7 @@ export class RoomsService {
     const mine = sides.find((s) => s.userId === userId);
     const theirs = sides.find((s) => s.userId !== userId);
     if (!mine || !theirs || mine.leftAt || (await cutOff(db, intro))) throw notFound();
-    return { intro, mine, theirs };
+    return { intro: { ...intro, connectedAt: restoredConnectedAt(intro, sides) }, mine, theirs };
   }
 
   private async reload(userId: string, id: string, now: Date): Promise<RoomDto> {
@@ -210,7 +210,7 @@ export class RoomsService {
       this.prisma.personMessage.findFirst({ where: { introductionId: intro.id }, orderBy: { createdAt: 'desc' } }),
     ]);
     // 서로 수락한 시각이 없던 편지(이 기능 전에 연결됨)는 두 사람의 마지막 답 시각으로
-    const connectedAt = intro.connectedAt ?? new Date(Math.max(...sides.map((s) => s.answeredAt?.getTime() ?? intro.sentAt.getTime())));
+    const connectedAt = restoredConnectedAt(intro, sides);
     const ended = intro.endedAt ? { at: intro.endedAt.toISOString(), kind: endKind(intro, userId) } : null;
     return {
       id: intro.id,

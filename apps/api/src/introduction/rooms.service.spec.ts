@@ -273,6 +273,14 @@ describe('신고', () => {
     expect((await service.list('her-id', at(1))).rooms[0].ended).toBeNull();
   });
 
+  it('이 기능 전에 연결된 대화방도 첫 답장 기한을 판정한다 — 기한 뒤 답은 성립이 아니다 (Codex 12-21)', async () => {
+    const { db, intro, send } = await setup();
+    introOf(db, intro.id).connectedAt = null;
+    await send('her-id', '안녕하세요', at(1));
+    await send('him-id', '늦었어요', at(50));
+    expect(introOf(db, intro.id)).toMatchObject({ outcome: 'noReply', outcomeAt: at(49) });
+  });
+
   it('이 기능 전에 연결된 대화방(서로 수락한 시각 없음)도 신고할 수 있다', async () => {
     const { db, service, intro } = await setup();
     introOf(db, intro.id).connectedAt = null;
