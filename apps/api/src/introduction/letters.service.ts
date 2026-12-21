@@ -1,4 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Introduction, IntroductionSide, Prisma } from '@prisma/client';
 import {
   CONDITION_FACTS,
@@ -24,12 +25,14 @@ import { GalpiNotifier } from '../galpi/notifier';
 import { profileLines } from '../galpi/prompt/reply-prompt';
 import { PrismaService } from '../prisma/prisma.service';
 import { appendGalpiLine, clearClosedText } from './introduction.service';
+import { signLetterPhoto, verifyLetterPhoto } from './letter-photo-token';
 import { ageAt } from './rules';
 
 const HOUR_MS = 3_600_000;
 /** 닫힌 편지를 "닫혔어요"로 보여 주는 시간 — 그 뒤에는 목록에서 사라진다 (편지함 금지) */
 const CLOSED_VISIBLE_MS = 24 * HOUR_MS;
-const SIGNED_URL_TTL = 60 * 60;
+/** 사진 표의 기한 — 편지를 다시 받으면 새 표가 온다 */
+const PHOTO_TOKEN_TTL_MS = 60 * 60 * 1000;
 const MAX_STORIES = 5;
 const STORY_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -63,7 +66,35 @@ export class LettersService {
     private readonly notifier: GalpiNotifier,
     @Inject(PHOTO_STORAGE_PROVIDER) private readonly storage: PhotoStorage,
     private readonly access: GalpiAccessService,
+    private readonly config: ConfigService,
   ) {}
+
+  /**
+   * 사진 표로 상대 사진 한 장 — 편지가 살아 있고 둘 다 공개를 허락했을 때만. 아니면 찾을 수 없음.
+   * 로그인 없이 부른다(사진 주소로 쓴다). 표에는 편지 ID·쪽·순서·기한만 있다
+   */
+  async photo(token: string, now = new Date()): Promise<{ bytes: Buffer; contentType: string }> {
+    const ticket = verifyLetterPhoto(this.photoSecret(), token, now);
+    if (!ticket) throw notFound();
+    const intro = await this.prisma.introduction.findUnique({ where: { id: ticket.letterId } });
+    if (!intro) throw notFound();
+    const live = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
+    const sides = await this.prisma.introductionSide.findMany({ where: { introductionId: intro.id } });
+    if (!live || sides.length !== 2 || sides.some((side) => !side.sharedAt)) throw notFound();
+    const photos = await this.visiblePhotos(ticket.owner === 'a' ? intro.userAId : intro.userBId);
+    const photo = photos[ticket.n];
+    const file = photo ? await this.storage.read(photo.storageKey) : null;
+    if (!file) throw notFound();
+    return file;
+  }
+
+  private photoSecret(): string {
+    return this.config.get<string>('SUPABASE_JWT_SECRET') ?? '';
+  }
+
+  private visiblePhotos(userId: string) {
+    return this.prisma.photo.findMany({ where: { userId, deletedAt: null, reviewStatus: { not: 'rejected' } }, orderBy: { sortOrder: 'asc' } });
+  }
 
   async list(userId: string, now = new Date()): Promise<LettersDto> {
     await this.access.assertVerified(userId);
@@ -206,7 +237,7 @@ export class LettersService {
     const { mine, theirs } = await this.load(this.prisma, userId, intro.id);
     const status = statusOf(intro, mine, now);
     const live = status === 'open' || status === 'connected';
-    const partner = live && mine.sharedAt && theirs.sharedAt ? await this.partnerView(theirs, now) : null;
+    const partner = live && mine.sharedAt && theirs.sharedAt ? await this.partnerView(intro, theirs, now) : null;
     return {
       id: intro.id,
       status,
@@ -223,13 +254,13 @@ export class LettersService {
   }
 
   /** 상대가 편지에 공개한 것만 — 사진(거절 빼고)·실용 정보·신뢰 배지·허락한 조건·담은 이야기 */
-  private async partnerView(side: IntroductionSide, now: Date): Promise<LetterPartnerDto> {
+  private async partnerView(intro: Introduction, side: IntroductionSide, now: Date): Promise<LetterPartnerDto> {
     const [user, photos, facts] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: side.userId },
         select: { birthYear: true, region1: true, profile: { select: { displayName: true } }, auth: { select: { identityVerified: true } } },
       }),
-      this.prisma.photo.findMany({ where: { userId: side.userId, deletedAt: null, reviewStatus: { not: 'rejected' } }, orderBy: { sortOrder: 'asc' } }),
+      this.visiblePhotos(side.userId),
       this.prisma.profileFact.findMany({ where: { userId: side.userId }, select: { key: true, value: true, letterAllowed: true } }),
     ]);
     const byKey = (keep: (key: string, letterAllowed: boolean | null) => boolean) =>
@@ -239,7 +270,10 @@ export class LettersService {
       name: user?.profile?.displayName ?? '',
       age: user ? ageAt(user.birthYear, now) : 0,
       area: user?.region1 ?? '',
-      photoUrls: (await Promise.all(photos.map((p) => this.storage.viewUrl(p.storageKey, SIGNED_URL_TTL)))).filter((url): url is string => !!url),
+      // 저장소 서명 주소에는 사용자 내부 ID 로 시작하는 경로가 들어간다 — 편지 사진 표로만 준다 (앱이 API 주소를 붙인다)
+      photoUrls: photos.map((_, n) => `letter-photos/${signLetterPhoto(this.photoSecret(), {
+        letterId: intro.id, owner: side.userId === intro.userAId ? 'a' : 'b', n, exp: now.getTime() + PHOTO_TOKEN_TTL_MS,
+      })}`),
       practical: profileLines(byKey((key) => kinds[key]?.kind === 'practical' && key !== 'area')),
       badges: user?.auth?.identityVerified ? ['신원 인증'] : [],
       allowedConditions: profileLines(byKey((key, allowed) => (CONDITION_FACTS as readonly string[]).includes(key) && allowed === true)),

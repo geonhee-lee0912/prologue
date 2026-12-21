@@ -14,4 +14,6 @@ export interface PhotoStorage {
   remove(keys: string[]): Promise<void>;
   /** 잠시 볼 수 있는 주소. 없으면 null */
   viewUrl(key: string, ttlSeconds: number): Promise<string | null>;
+  /** 파일 내용 — 서버가 대신 보내 줄 때(편지 속 상대 사진). 없으면 null */
+  read(key: string): Promise<{ bytes: Buffer; contentType: string } | null>;
 }

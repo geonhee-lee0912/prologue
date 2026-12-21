@@ -5,7 +5,8 @@
  */
 import type { LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
 import type { GalpiFailure } from '../domain/galpi-sync';
-import { api } from './api';
+import { withPhotoBase } from '../domain/letters-server';
+import { API_BASE_URL, api } from './api';
 import { authStorage } from './auth-storage';
 import { galpiFailure } from './galpi-server';
 
@@ -22,10 +23,13 @@ type Deps = {
 
 const live: Deps = {
   getAccessToken: () => authStorage.getAccessToken(),
-  list: token => api.letters(token),
-  share: (token, id) => api.letterShare(token, id),
-  story: (token, id, storyId, change) => api.letterStory(token, id, storyId, change),
-  answer: (token, id, input) => api.letterAnswer(token, id, input),
+  list: async token => {
+    const value = await api.letters(token);
+    return { ...value, letters: value.letters.map(dto => withPhotoBase(dto, API_BASE_URL)) };
+  },
+  share: async (token, id) => withPhotoBase(await api.letterShare(token, id), API_BASE_URL),
+  story: async (token, id, storyId, change) => withPhotoBase(await api.letterStory(token, id, storyId, change), API_BASE_URL),
+  answer: async (token, id, input) => withPhotoBase(await api.letterAnswer(token, id, input), API_BASE_URL),
   pause: (token, paused) => api.lettersPause(token, paused),
 };
 

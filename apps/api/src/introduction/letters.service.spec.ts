@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { GALPI_COPY, type PhotoStorage, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
@@ -25,7 +26,13 @@ class RecordingPush implements PushProvider {
   }
 }
 
-const storage = { viewUrl: async (key: string) => `https://signed.example/${key}` } as unknown as PhotoStorage;
+// 실제 저장 경로처럼 사용자 내부 ID 로 시작한다 — 서명 주소에는 이 경로가 그대로 들어간다
+const files: Record<string, string> = { 'him-id/main.jpg': 'MAIN', 'him-id/second.jpg': 'SECOND' };
+const storage = {
+  viewUrl: async (key: string) => `https://signed.example/object/sign/photos/${key}?token=t`,
+  read: async (key: string) => (files[key] ? { bytes: Buffer.from(files[key]), contentType: 'image/jpeg' } : null),
+} as unknown as PhotoStorage;
+const config = { get: (name: string) => (name === 'SUPABASE_JWT_SECRET' ? 'test-secret' : undefined) } as unknown as ConfigService;
 
 async function setup() {
   const db = new FakePrisma();
@@ -35,8 +42,9 @@ async function setup() {
     await db.galpiState.create({ data: { userId: id, firstMeetingAt: SENT } });
     await db.pushToken.upsert({ where: { userId: id }, create: { userId: id, token: `tok-${id}` }, update: {} });
   }
-  await db.photo.create({ data: { userId: 'him-id', isMain: true, sortOrder: 0, storageKey: 'him/main', reviewStatus: 'approved' } });
-  await db.photo.create({ data: { userId: 'him-id', sortOrder: 1, storageKey: 'him/rejected', reviewStatus: 'rejected' } });
+  await db.photo.create({ data: { userId: 'him-id', isMain: true, sortOrder: 0, storageKey: 'him-id/main.jpg', reviewStatus: 'approved' } });
+  await db.photo.create({ data: { userId: 'him-id', sortOrder: 1, storageKey: 'him-id/rejected.jpg', reviewStatus: 'rejected' } });
+  await db.photo.create({ data: { userId: 'him-id', sortOrder: 2, storageKey: 'him-id/second.jpg', reviewStatus: 'pending' } });
   await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'smoking' } }, create: { userId: 'him-id', key: 'smoking', value: 'no' }, update: {} });
   await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'company' } }, create: { userId: 'him-id', key: 'company', value: '프롤로그', letterAllowed: false }, update: {} });
   await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'housing' } }, create: { userId: 'him-id', key: 'housing', value: '자가', letterAllowed: true }, update: {} });
@@ -49,7 +57,7 @@ async function setup() {
   });
   const prisma = db as unknown as PrismaService;
   const push = new RecordingPush();
-  const service = new LettersService(prisma, new GalpiNotifier(prisma, push), storage, new GalpiAccessService(prisma));
+  const service = new LettersService(prisma, new GalpiNotifier(prisma, push), storage, new GalpiAccessService(prisma), config);
   return { db, service, intro, push };
 }
 
@@ -62,6 +70,7 @@ describe('편지 읽기', () => {
     await service.share('him-id', intro.id, NOW);
     const json = JSON.stringify(await service.list('her-id', NOW));
     expect(json).not.toContain('him-id');
+    expect(json).not.toContain('main.jpg');
     expect(json).not.toContain('claim-');
     expect(json).not.toContain('그에게 보이는 이유');
     expect(json).toContain('그녀에게 보이는 이유');
@@ -82,12 +91,34 @@ describe('편지 읽기', () => {
       name: '민준',
       age: 33,
       area: '서울 성동',
-      photoUrls: ['https://signed.example/him/main'],
+      photoUrls: [expect.stringMatching(/^letter-photos\/[\w-]+\.[\w-]+$/), expect.stringMatching(/^letter-photos\//)],
       practical: ['흡연: 비흡연'],
       badges: ['신원 인증'],
       allowedConditions: ['주거 형태: 자가'],
       stories: ['한강을 자주 걸어요'],
     });
+  });
+
+  it('사진 표로 상대 사진을 차례대로 받는다', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    const [first, second] = (await service.share('him-id', intro.id, NOW).then(() => service.list('her-id', NOW))).letters[0].partner!.photoUrls;
+    const token = (url: string) => url.replace('letter-photos/', '');
+    expect((await service.photo(token(first), NOW)).bytes.toString()).toBe('MAIN');
+    expect((await service.photo(token(second), NOW)).bytes.toString()).toBe('SECOND');
+  });
+
+  it('편지가 닫히면 사진 표로도 사진을 받을 수 없다', async () => {
+    const { service, intro } = await setup();
+    await service.share('her-id', intro.id, NOW);
+    const [first] = (await service.share('him-id', intro.id, NOW).then(() => service.list('her-id', NOW))).letters[0].partner!.photoUrls;
+    await service.answer('him-id', intro.id, { answer: 'pass' }, NOW);
+    await expect(service.photo(first.replace('letter-photos/', ''), NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
+  });
+
+  it('고친 사진 표는 받을 수 없다', async () => {
+    const { service } = await setup();
+    await expect(service.photo('abc.def', NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
   });
 
   it('남의 편지 ID 는 찾을 수 없다', async () => {

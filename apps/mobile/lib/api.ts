@@ -11,6 +11,8 @@ import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
+/** API 주소 — 서버가 API 경로로 준 것(편지 사진)을 앱에서 열 때 */
+export const API_BASE_URL = BASE_URL;
 
 export class ApiError extends Error {
   constructor(

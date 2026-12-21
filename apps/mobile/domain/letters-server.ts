@@ -72,3 +72,10 @@ export function mergeServerLetter(state: Pick<AppState, 'letters' | 'ownLetterSt
     ownLetterStories: { ...state.ownLetterStories, [dto.id]: ownStoriesFromServer(dto) },
   };
 }
+
+/** 서버는 상대 사진을 API 경로(letter-photos/<표>)로 준다 — 앱의 API 주소를 붙인다. 온전한 주소는 그대로 */
+export function withPhotoBase(dto: LetterDto, base: string): LetterDto {
+  if (!dto.partner) return dto;
+  const absolute = (url: string) => (/^[a-z]+:/i.test(url) ? url : `${base.replace(/\/$/, '')}/${url}`);
+  return { ...dto, partner: { ...dto.partner, photoUrls: dto.partner.photoUrls.map(absolute) } };
+}

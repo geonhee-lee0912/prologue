@@ -1,6 +1,6 @@
 import type { LetterDto } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
-import { letterFromServer, mergeServerLetter, mergeServerLetters, ownStoriesFromServer, SERVER_PARTNER } from './letters-server';
+import { letterFromServer, mergeServerLetter, mergeServerLetters, ownStoriesFromServer, SERVER_PARTNER, withPhotoBase } from './letters-server';
 import { revealedProfile } from './letters';
 import type { AppState, Letter } from './types';
 
@@ -106,5 +106,14 @@ describe('서버 편지 합치기', () => {
     const merged = mergeServerLetter(state([other, { ...letterFromServer(base), openedByMe: true }]), { ...base, status: 'passed', why: null, myStories: [] });
     expect(merged.letters.map((l) => [l.id, l.status, !!l.openedByMe])).toEqual([['L0', 'open', false], ['L1', 'passed', true]]);
     expect(merged.ownLetterStories?.L1).toEqual([]);
+  });
+});
+
+describe('편지 사진 주소', () => {
+  it('서버가 준 사진 표 경로에 API 주소를 붙인다 — 이미 온전한 주소는 그대로', () => {
+    const dto = withPhotoBase({ ...base, mySharing: true, partnerSharing: true, partner: { ...partner, photoUrls: ['letter-photos/abc.def', 'https://p/2'] } },
+      'https://api.example/api/v1');
+    expect(dto.partner?.photoUrls).toEqual(['https://api.example/api/v1/letter-photos/abc.def', 'https://p/2']);
+    expect(withPhotoBase(base, 'https://api.example/api/v1')).toEqual(base);
   });
 });
