@@ -658,7 +658,31 @@ export class FakePrisma {
   personMessages: Row[] = [];
   reports: Row[] = [];
 
-  personMessage = simpleTable('personMessage', this.personMessages, () => ({ id: randomUUID() }), [['senderId', 'clientId']]);
+  personMessage = simpleTable('personMessage', this.personMessages, () => ({ id: randomUUID(), kind: 'text', appointmentId: null }), [['senderId', 'clientId']]);
+
+  // ── 약속과 만남 ──
+  appointments: Row[] = [];
+  appointmentSides: Row[] = [];
+  verifiedVenueVisits: Row[] = [];
+
+  appointment = simpleTable('appointment', this.appointments, () => ({
+    id: randomUUID(),
+    address: null,
+    venueId: null,
+    status: 'pending',
+    replyToId: null,
+    revisionOfId: null,
+    createdAt: new Date(),
+    decidedAt: null,
+  }), [['proposerId', 'clientId']]);
+
+  appointmentSide = simpleTable('appointmentSide', this.appointmentSides, () => ({ askedAt: null, attendance: null, answeredAt: null }), [['appointmentId', 'userId']]);
+
+  verifiedVenueVisit = simpleTable('verifiedVenueVisit', this.verifiedVenueVisits, () => ({
+    tags: [],
+    useForRecommendations: false,
+    note: null,
+  }), [['reviewerId', 'appointmentId']]);
 
   report = simpleTable('report', this.reports, () => ({
     id: randomUUID(),

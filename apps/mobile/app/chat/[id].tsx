@@ -20,7 +20,8 @@ import { canAnswerMeeting, canEditSentMeeting, upcomingMeetings } from '../../do
 import { Empty, Header, IconButton, Screen } from '../../components/ui';
 import { revealedProfile } from '../../domain/letters';
 import { ROOM_POLL_MS, shouldPollRoom } from '../../domain/room-poll';
-import { openServerRoom, refreshRoomMessages, sendRoomMessage } from '../../lib/rooms-sync';
+import { acceptOn, declineOn, openServerRoom, refreshRoomMessages, sendRoomMessage } from '../../lib/rooms-sync';
+import { meetingAnswerFailure } from '../../domain/rooms-server';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -61,14 +62,14 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const connection = useAppStore((s) => s.connections.find((c) => c.id === id));
   const letter = useAppStore((s) => s.letters.find((l) => l.id === connection?.letterId));
   const sendToPerson = useAppStore((s) => s.sendToPerson);
-  const acceptMeeting = useAppStore(s => s.acceptMeeting);
-  const declineMeeting = useAppStore(s => s.declineMeeting);
   const meetings = useAppStore(s => s.meetings);
   const markPersonRead = useAppStore((s) => s.markPersonRead);
   const markCelebrated = useAppStore((s) => s.markCelebrated);
   const serverRooms = useAppStore(s => s.serverRooms);
   const [draft, setDraft] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  // 카드 답이 실패하면 그 카드 아래 한 줄 — 훅이라 아래의 이른 반환보다 위에 둔다
+  const [cardFailure, setCardFailure] = useState<{ id: string; text: string } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
 
   const connectionId = connection?.id;
@@ -115,6 +116,14 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const upcoming = upcomingMeetings(meetings, id, now).find(m => m.place);
   const pinnedId = upcoming?.proposalId ?? connection.messages.find(m => m.meetingProposal?.status === 'confirmed' &&
     m.meetingProposal.when === upcoming?.date && m.meetingProposal.place === upcoming?.place)?.id;
+  // 카드 답이 실패하면 그 카드 아래 한 줄 — 다시 받은 카드로 바뀐 약속인지 가린다 (약속과 만남 설계 9장)
+  const answerCard = async (messageId: string, run: typeof acceptOn) => {
+    setCardFailure(null);
+    const result = await run(id, messageId);
+    const card = useAppStore.getState().connections.find(c => c.id === id)?.messages.find(m => m.id === messageId);
+    const text = meetingAnswerFailure(result, card, new Date());
+    if (text) setCardFailure({ id: messageId, text });
+  };
   const openDetails = (proposalId: string) => router.push({ pathname: '/chat/appointment/[id]', params: { id, proposalId } });
   const photoUri = connection.ended ? null : profile?.photoUri ?? connection.photoUri;
   const send = () => {
@@ -188,8 +197,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
         style={StyleSheet.absoluteFill}
       />
       <View style={[styles.menu, { backgroundColor: t.bg, borderColor: t.line }]}>
-        {/* 서버 대화방의 약속은 ③ 약속·만남에서 잇는다 */}
-        {!connection.ended && !serverRooms && <MenuItem label="약속 보내기" onPress={() => {
+        {!connection.ended && <MenuItem label="약속 보내기" onPress={() => {
           setMenuOpen(false);
           router.push({ pathname: '/chat/meeting/[id]', params: { id: connection.id } });
         }} />}
@@ -264,8 +272,8 @@ function PersonChat({ colors }: { colors: ChatColors }) {
                 <View style={[styles.bubbleRow, mine && styles.mineBubbleRow]}>
                   {message.meetingProposal ? <ProposalCard proposal={message.meetingProposal} style={[shape, { width: cardWidth, flexShrink: 1 }]}
                     onDetails={message.meetingProposal.status === 'confirmed' && !connection.ended && Date.parse(message.meetingProposal.when) > +now ? () => openDetails(message.id) : undefined}
-                    onAccept={canAnswer ? () => acceptMeeting(id, message.id) : undefined}
-                    onDecline={canAnswer ? () => declineMeeting(id, message.id) : undefined}
+                    onAccept={canAnswer ? () => void answerCard(message.id, acceptOn) : undefined}
+                    onDecline={canAnswer ? () => void answerCard(message.id, declineOn) : undefined}
                     onChange={canAnswer || canEdit ? () => router.push({ pathname: '/chat/meeting/[id]',
                       params: canEdit ? { id, edit: message.id } : { id, replyTo: message.id } }) : undefined}
                   /> : <Text style={[styles.bubble, mine
@@ -276,6 +284,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
                   </Text>}
                   {endsGroup && !message.sending && !message.failed && <Text style={[styles.timestamp, { color: t.sub }]}>{messageTime.format(new Date(message.at))}</Text>}
                 </View>
+                {cardFailure?.id === message.id && <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">{cardFailure.text}</Text>}
                 {message.sending && <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">보내는 중</Text>}
                 {message.failed && <View style={styles.retryLine}>
                   <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">전송 실패</Text>

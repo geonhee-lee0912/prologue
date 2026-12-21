@@ -81,8 +81,9 @@ export function collectHomeEvents(state: AppState, now: Date): HomeEvent[] {
     });
   }
 
-  // 2. 만남 다음 날 (이틀 뒤까지). 갈피가 대화방에서 이미 물어봤으면 답이 없어도 다시 묻지 않는다
-  const pendingMeeting = state.meetings.find((m) => isMeetingPending(m, now) && !m.askedAt &&
+  // 2. 만남 다음 날 (이틀 뒤까지). 갈피가 대화방에서 이미 물어봤으면 답이 없어도 다시 묻지 않는다.
+  // 서버 대화방의 만남(reviewAppointmentId)은 서버의 갈피가 10시 회차에 묻는다 — 여기서 따로 묻지 않는다 (약속과 만남 설계 5장)
+  const pendingMeeting = state.meetings.find((m) => isMeetingPending(m, now) && !m.askedAt && !m.reviewAppointmentId &&
     !state.connections.some(c => c.id === m.connectionId && c.ended));
   if (pendingMeeting) {
     const yesterday = calendarDayDiff(now, new Date(pendingMeeting.date)) === 1;

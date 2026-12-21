@@ -28,17 +28,14 @@ describe('서고 수집 결과 검증', () => {
     expect(ops.adds).toEqual([{ page: 'now', text: '퇴근 뒤에는 혼자 걷는다', sources: ['m1'] }]);
   });
 
-  it('만난 뒤 이야기(2단계)와 모르는 장에는 쓰지 않는다', () => {
-    const ops = parseIngest(
-      json({
-        claims: [
-          { op: 'add', page: 'met', text: 'a', sources: ['m1'] },
-          { op: 'add', page: 'secret', text: 'b', sources: ['m1'] },
-        ],
-      }),
-      ctx(),
-    );
+  it('모르는 장에는 쓰지 않는다', () => {
+    const ops = parseIngest(json({ claims: [{ op: 'add', page: 'secret', text: 'b', sources: ['m1'] }] }), ctx());
     expect(ops.adds).toEqual([]);
+  });
+
+  it('만난 뒤 이야기에 쓴다 (약속과 만남 설계 5장)', () => {
+    const ops = parseIngest(json({ claims: [{ op: 'add', page: 'met', text: '처음 만난 자리에서 말을 먼저 걸어 줘 편했다', sources: ['m1'] }] }), ctx());
+    expect(ops.adds).toEqual([{ page: 'met', text: '처음 만난 자리에서 말을 먼저 걸어 줘 편했다', sources: ['m1'] }]);
   });
 
   it('AI 만 보는 장(끌리는 것·다음에 꺼낼 것)에는 쓴다', () => {

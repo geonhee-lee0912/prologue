@@ -1,8 +1,9 @@
 import { HttpStatus, Logger } from '@nestjs/common';
-import { ErrorCode, GALPI_COPY, MockLlmProvider, POLICY, type PushProvider } from '@prologue/shared';
+import { ErrorCode, GALPI_COPY, MEETING_COPY, MockLlmProvider, POLICY, type PushProvider } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from './access.service';
+import { openThread } from './agent/thread';
 import { EmptyOutsideFacts } from './agent/outside-facts';
 import type { GateOverrides } from './agent/talk-gate';
 import { ConversationService } from './conversation.service';
@@ -410,5 +411,67 @@ describe('만날 지역 확인 (소개 준비 연결 설계)', () => {
     const id = await ask({ type: 'meeting_area' });
     await service.answer('u1', id, 'confirm', NOW);
     expect(known.checkAndMarkKnown).not.toHaveBeenCalled();
+  });
+});
+
+describe('만난 다음 날 참석 답 (약속과 만남 설계 5장)', () => {
+  const MEET = new Date('2026-10-10T10:00:00Z');
+  const UNTIL = new Date('2026-10-12T15:00:00Z');
+  async function attendance(venueId: string | null = 'onion-seongsu', intro: Record<string, unknown> = {}) {
+    const ctx = await setup();
+    const room = await ctx.db.introduction.create({ data: { userAId: 'u1', userBId: 'u2', sentAt: MEET, expiresAt: MEET, status: 'connected', ...intro } });
+    const appt = await ctx.db.appointment.create({ data: { introductionId: room.id, proposerId: 'u2', clientId: 'p1', when: MEET, place: '카페', venueId, status: 'confirmed' } });
+    for (const userId of ['u1', 'u2']) await ctx.db.appointmentSide.create({ data: { appointmentId: appt.id, userId, askedAt: MEET } });
+    const id = await ctx.ask({ type: 'meeting_attendance', appointmentId: appt.id, until: UNTIL.toISOString() });
+    return { ...ctx, appt, id };
+  }
+  const mine = (db: FakePrisma) => db.appointmentSides.find((s) => s.userId === 'u1')!;
+
+  it.each(['met', 'postponed', 'notMet', 'noShow', 'declined'] as const)('%s — 내 참석 답만 남고 갈피가 정해진 말로 답한다', async (key) => {
+    const { db, service, id } = await attendance();
+    const result = await service.answer('u1', id, key, NOW);
+    expect(result.messages.map((m) => [m.from, m.text])).toEqual([['me', MEETING_COPY.attendanceLabels[key]], ['galpi', MEETING_COPY.ack[key]]]);
+    expect(mine(db)).toMatchObject({ attendance: key, answeredAt: NOW });
+    expect(db.appointmentSides.find((s) => s.userId === 'u2')!.attendance).toBeNull();
+  });
+
+  it('보여 줄 때 버튼 다섯과 답 기한이 따라간다', async () => {
+    const { conversation, id } = await attendance();
+    const { messages } = await conversation.history('u1', {});
+    expect(messages.find((m) => m.id === id)).toMatchObject({ quickReply: { type: 'meeting_attendance', until: UNTIL.toISOString(), answeredKey: null, appointmentId: expect.any(String) } });
+  });
+
+  it('만났어요 + 예시 장소면 장소 후기 자리가 생긴다 — 직접 적은 장소면 없다', async () => {
+    const withVenue = await attendance();
+    await withVenue.service.answer('u1', withVenue.id, 'met', NOW);
+    expect(withVenue.db.verifiedVenueVisits).toEqual([expect.objectContaining({ reviewerId: 'u1', appointmentId: withVenue.appt.id, venueId: 'onion-seongsu', visitedAt: MEET, tags: [] })]);
+    const typed = await attendance(null);
+    await typed.service.answer('u1', typed.id, 'met', NOW);
+    expect(typed.db.verifiedVenueVisits).toEqual([]);
+  });
+
+  it('한 번만 답하고, 기한이 지난 답은 기록하지 않는다', async () => {
+    const { db, service, id } = await attendance();
+    await service.answer('u1', id, 'met', NOW);
+    await expect(service.answer('u1', id, 'noShow', NOW)).rejects.toMatchObject({ status: HttpStatus.CONFLICT });
+    expect(mine(db).attendance).toBe('met');
+    const late = await attendance();
+    await expect(late.service.answer('u1', late.id, 'met', new Date(UNTIL.getTime() + 1))).rejects.toMatchObject({ response: { code: ErrorCode.QUICK_REPLY_INVALID } });
+    expect(mine(late.db).attendance).toBeNull();
+    expect(late.db.galpiMessages.find((m) => m.id === late.id)!.answeredKey).toBeNull();
+  });
+
+  it('오래 지나 답해도 이어지는 만남 이야기는 갈피가 연 대화다 — 하루 턴으로 세지 않는다 (설계 4-11·11장, 새 눈 리뷰 1)', async () => {
+    const { db, service, id } = await attendance();
+    const late = new Date(NOW.getTime() + 8 * 3_600_000);
+    await service.answer('u1', id, 'met', late);
+    const state = db.galpiStates.find((s) => s.userId === 'u1')!;
+    expect(openThread(state, new Date(late.getTime() + 10 * 60_000))).toBe('galpi');
+  });
+
+  it('대화가 끝난 뒤에도 답을 받는다', async () => {
+    const { db, service, id } = await attendance('onion-seongsu', { endedAt: MEET, endReason: 'polite', endedBy: 'u2' });
+    await service.answer('u1', id, 'noShow', NOW);
+    expect(mine(db).attendance).toBe('noShow');
   });
 });

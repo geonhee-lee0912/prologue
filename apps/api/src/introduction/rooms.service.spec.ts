@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { PERSON_CHAT_COPY, POLITE_END_NOTE, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
+import { PERSON_CHAT_COPY, POLICY, POLITE_END_NOTE, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from '../galpi/access.service';
@@ -100,6 +100,35 @@ describe('대화방 목록과 메시지', () => {
     await send('her-id', '둘', at(1), 'a2');
     const first = (await service.messages('her-id', intro.id, undefined)).messages[0];
     expect((await service.messages('her-id', intro.id, first.id)).messages.map((m) => m.text)).toEqual(['둘']);
+  });
+});
+
+describe('대화방 응답의 약속 (약속과 만남 설계 7장)', () => {
+  it('약속 목록이 따라오고, 내 참석 답만 보인다 — 상대 참석 답은 어디에도 없다', async () => {
+    const { db, service, intro } = await setup();
+    const appt = await db.appointment.create({
+      data: { introductionId: intro.id, proposerId: 'him-id', clientId: 'p1', when: at(30), place: '어니언 성수', address: '서울 성동구', venueId: 'onion-seongsu', status: 'confirmed' },
+    });
+    await db.appointmentSide.create({ data: { appointmentId: appt.id, userId: 'her-id', attendance: 'met' } });
+    await db.appointmentSide.create({ data: { appointmentId: appt.id, userId: 'him-id', attendance: 'noShow' } });
+    await db.personMessage.create({ data: { introductionId: intro.id, senderId: 'him-id', body: '약속 제안', clientId: 'p1', createdAt: at(1), kind: 'proposal', appointmentId: appt.id } });
+
+    const { rooms } = await service.list('her-id', at(2));
+    const got = await service.messages('her-id', intro.id, undefined);
+    const expected = { id: appt.id, from: 'them', when: at(30).toISOString(), place: '어니언 성수', address: '서울 성동구', venueId: 'onion-seongsu', status: 'confirmed', myAttendance: 'met' };
+    expect(rooms[0].appointments).toEqual([expected]);
+    expect(got.appointments).toEqual([expected]);
+    expect(got.messages[0]).toMatchObject({ from: 'them', kind: 'proposal', appointmentId: appt.id });
+    expect(JSON.stringify([rooms, got])).not.toContain('noShow');
+    expect((await service.messages('him-id', intro.id, undefined)).appointments[0]).toMatchObject({ from: 'me', myAttendance: 'noShow' });
+  });
+
+  it('글 메시지에는 종류·약속 번호가 없다', async () => {
+    const { service, intro, send } = await setup();
+    await send('her-id', '안녕하세요', at(1));
+    const [message] = (await service.messages('her-id', intro.id, undefined)).messages;
+    expect(message).not.toHaveProperty('kind');
+    expect(message).not.toHaveProperty('appointmentId');
   });
 });
 
@@ -296,5 +325,181 @@ describe('신고', () => {
     db.addUser({ id: 'other-id', displayName: '다른', gender: 'female', targetGender: 'male', birthYear: 1996 });
     await expect(service.report('other-id', intro.id, { reportType: 'other' }, at(1))).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
     expect(db.reports).toHaveLength(1);
+  });
+});
+
+describe('약속 — 보내기·고치기·수락·거절·취소 (약속과 만남 설계 6장)', () => {
+  const venue = { place: '어니언 성수', address: '서울 성동구 아차산로9길 8', venueId: 'onion-seongsu' };
+  async function withAppointments() {
+    const base = await setup();
+    const propose = (userId: string, now: Date, input: Partial<{ clientId: string; when: string; place: string; address: string; venueId: string; replyTo: string; editOf: string }> = {}) =>
+      base.service.propose(userId, base.intro.id, { clientId: `p-${now.getTime()}-${userId}`, when: at(30).toISOString(), ...venue, ...input }, now);
+    return { ...base, propose };
+  }
+  const apptOf = (db: FakePrisma, id: string) => db.appointments.find((a) => a.id === id)!;
+
+  it('제안하면 카드 한 장이 남고 상대에게 푸시 한 번 — 카드 글은 날짜·장소 요약', async () => {
+    const { db, push, propose } = await withAppointments();
+    const result = await propose('her-id', at(1));
+    expect(result.messages).toHaveLength(1);
+    expect(result.messages[0]).toMatchObject({ from: 'me', kind: 'proposal', appointmentId: result.appointments[0].id });
+    expect(result.messages[0].text).toMatch(/^약속 제안 · 12월 23일 .+ · 어니언 성수$/);
+    expect(result.appointments).toEqual([{ id: expect.any(String), from: 'me', when: at(30).toISOString(), ...venue, status: 'pending' }]);
+    expect(push.sent).toHaveLength(1);
+    expect(db.appointments[0]).toMatchObject({ proposerId: 'her-id', status: 'pending' });
+  });
+
+  it('장소·주소의 연락처는 가리고, 길이·장소 번호·지난 시각은 거절한다', async () => {
+    const { db, propose } = await withAppointments();
+    const sent = await propose('her-id', at(1), { place: '카페 010-1234-5678', venueId: undefined, address: undefined });
+    expect(sent.appointments[0].place).not.toContain('5678');
+    expect(sent.messages[0].text).not.toContain('5678');
+    const bad = { response: { code: 'VALIDATION_ERROR' } };
+    await expect(propose('her-id', at(2), { place: '가'.repeat(61) })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(2), { place: '   ' })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(2), { address: '가'.repeat(121) })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(2), { venueId: 'made-up' })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(2), { when: at(1).toISOString() })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(2), { when: 'not-a-date' })).rejects.toMatchObject(bad);
+    expect(db.appointments).toHaveLength(1);
+  });
+
+  it('예시 장소 번호는 그 장소의 이름·주소와 함께일 때만 — 다른 곳에 번호를 붙이면 거절한다 (리뷰 12-21)', async () => {
+    const { db, propose } = await withAppointments();
+    const bad = { response: { code: 'VALIDATION_ERROR' } };
+    await expect(propose('her-id', at(1), { place: '집 앞' })).rejects.toMatchObject(bad);
+    await expect(propose('her-id', at(1), { address: '서울 마포구 어딘가 1' })).rejects.toMatchObject(bad);
+    expect(db.appointments).toEqual([]);
+    const sent = await propose('her-id', at(2), { address: undefined });
+    expect(sent.appointments[0]).toMatchObject(venue);
+  });
+
+  it('같은 보낼 번호로 다시 보내면 카드 한 장·같은 응답, 다른 대화방의 번호면 거절', async () => {
+    const { db, push, propose, service } = await withAppointments();
+    const a = await propose('her-id', at(1), { clientId: 'same' });
+    const b = await propose('her-id', at(1.1), { clientId: 'same' });
+    expect(b).toEqual(a);
+    expect(db.appointments).toHaveLength(1);
+    expect(db.personMessages).toHaveLength(1);
+    expect(push.sent).toHaveLength(1);
+    db.addUser({ id: 'third-id', displayName: '서준', gender: 'male' });
+    const other = await db.introduction.create({ data: { userAId: 'her-id', userBId: 'third-id', sentAt: at(-10), expiresAt: at(62), status: 'connected', connectedAt: T0 } });
+    for (const userId of ['her-id', 'third-id']) await db.introductionSide.create({ data: { introductionId: other.id, userId, answer: 'accept', answeredAt: at(-1) } });
+    await expect(service.propose('her-id', other.id, { clientId: 'same', when: at(30).toISOString(), place: '카페' }, at(2))).rejects.toMatchObject({ response: { code: 'VALIDATION_ERROR' } });
+  });
+
+  it('내 답 기다리는 카드만 고칠 수 있고, 고치면 이전 카드는 이전 제안이 된다', async () => {
+    const { db, propose } = await withAppointments();
+    const first = (await propose('her-id', at(1))).appointments[0];
+    const edited = await propose('her-id', at(2), { editOf: first.id, when: at(31).toISOString() });
+    expect(apptOf(db, first.id).status).toBe('replaced');
+    expect(edited.appointments.map((a) => a.status)).toEqual(['replaced', 'pending']);
+    await expect(propose('him-id', at(3), { editOf: edited.appointments[1].id, when: at(32).toISOString() })).rejects.toMatchObject({ response: { code: 'APPOINTMENT_CHANGED' } });
+  });
+
+  it('상대 카드를 수락하면 확정 안내가 남고 두 사람 몫의 참석 자리가 생긴다 — 내 카드는 수락할 수 없다', async () => {
+    const { db, push, service, intro, propose } = await withAppointments();
+    const card = (await propose('her-id', at(1))).appointments[0];
+    await expect(service.acceptAppointment('her-id', intro.id, card.id, at(2))).rejects.toMatchObject({ response: { code: 'APPOINTMENT_CHANGED' } });
+    const result = await service.acceptAppointment('him-id', intro.id, card.id, at(2));
+    expect(result.messages).toEqual([expect.objectContaining({ from: 'me', kind: 'notice', text: '어니언 성수 약속이 확정됐어요', appointmentId: card.id })]);
+    expect(result.appointments[0]).toMatchObject({ status: 'confirmed', from: 'them' });
+    expect(db.appointmentSides.map((s) => s.userId).sort()).toEqual(['her-id', 'him-id']);
+    expect(push.sent.map((p) => p.to)).toEqual(['tok-him-id', 'tok-her-id']);
+    const seen = await service.messages('her-id', intro.id, undefined);
+    expect(seen.messages[1]).toMatchObject({ from: 'them', kind: 'notice' });
+  });
+
+  it('같은 카드를 두 번 수락하면 한 번만 정해지고, 수락 뒤의 고치기는 이미 바뀐 약속', async () => {
+    const { db, service, intro, propose } = await withAppointments();
+    const card = (await propose('her-id', at(1))).appointments[0];
+    await service.acceptAppointment('him-id', intro.id, card.id, at(2));
+    await expect(service.acceptAppointment('him-id', intro.id, card.id, at(2))).rejects.toMatchObject({ response: { code: 'APPOINTMENT_CHANGED' } });
+    await expect(propose('her-id', at(2), { editOf: card.id, when: at(31).toISOString() })).rejects.toMatchObject({ response: { code: 'APPOINTMENT_CHANGED' } });
+    expect(db.personMessages.filter((m) => m.kind === 'notice')).toHaveLength(1);
+    expect(db.appointmentSides).toHaveLength(2);
+  });
+
+  it('확정 약속의 변경 제안을 수락하면 원래 약속은 이전 제안이 되고 바뀐 점을 알린다', async () => {
+    const { db, service, intro, propose } = await withAppointments();
+    const card = (await propose('her-id', at(1))).appointments[0];
+    await service.acceptAppointment('him-id', intro.id, card.id, at(2));
+    const change = (await propose('him-id', at(3), { replyTo: card.id, when: new Date(at(30).getTime() + 30 * 60_000).toISOString() })).appointments[1];
+    expect(change).toMatchObject({ revisionOf: card.id, replyTo: card.id, status: 'pending' });
+    expect(apptOf(db, card.id).status).toBe('confirmed');
+    const result = await service.acceptAppointment('her-id', intro.id, change.id, at(4));
+    expect(apptOf(db, card.id).status).toBe('replaced');
+    expect(result.messages[0].text).toBe('약속 시간이 오후 3시에서 3시 30분으로 변경됐어요');
+  });
+
+  it('받은 카드를 거절하면 거절 문장이 글로 남아 첫인사로 센다 — 카드만 오간 대화는 성립 전', async () => {
+    const { db, service, intro, propose } = await withAppointments();
+    const card = (await propose('her-id', at(1))).appointments[0];
+    expect(introOf(db, intro.id).firstMessageAt).toBeNull();
+    const result = await service.declineAppointment('him-id', intro.id, card.id, { clientId: 'd1' }, at(2));
+    expect(result.messages).toEqual([expect.objectContaining({ from: 'me', text: '조금 더 이야기하고 싶어요', clientId: 'd1' })]);
+    expect(result.messages[0]).not.toHaveProperty('kind');
+    expect(apptOf(db, card.id).status).toBe('declined');
+    expect(introOf(db, intro.id)).toMatchObject({ firstMessageAt: at(2), firstMessageBy: 'him-id' });
+    const again = await service.declineAppointment('him-id', intro.id, card.id, { clientId: 'd1' }, at(2.1));
+    expect(again.messages).toEqual(result.messages);
+  });
+
+  it('확정 약속은 둘 중 누구나 취소하고, 그 변경 제안도 함께 취소된다', async () => {
+    const { db, push, service, intro, propose } = await withAppointments();
+    const card = (await propose('her-id', at(1))).appointments[0];
+    await service.acceptAppointment('him-id', intro.id, card.id, at(2));
+    const change = (await propose('him-id', at(3), { replyTo: card.id, when: at(33).toISOString() })).appointments[1];
+    push.sent.length = 0;
+    const result = await service.cancelAppointment('her-id', intro.id, card.id, at(4));
+    expect([apptOf(db, card.id).status, apptOf(db, change.id).status]).toEqual(['cancelled', 'cancelled']);
+    expect(result.messages[0]).toMatchObject({ kind: 'notice', text: '어니언 성수 약속이 취소됐어요' });
+    expect(push.sent).toHaveLength(1);
+    await expect(service.cancelAppointment('her-id', intro.id, card.id, at(5))).rejects.toMatchObject({ response: { code: 'APPOINTMENT_CHANGED' } });
+  });
+
+  it('끝난 대화방에서는 약속을 보내거나 답할 수 없다', async () => {
+    const { service, intro, propose } = await withAppointments();
+    const card = (await propose('her-id', at(1))).appointments[0];
+    await service.end('her-id', intro.id, at(2));
+    await expect(propose('her-id', at(3))).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+    await expect(service.acceptAppointment('him-id', intro.id, card.id, at(3))).rejects.toMatchObject({ response: { code: 'LETTER_CLOSED' } });
+  });
+
+  it('끝났어요 알리기 — 내 마지막 말 뒤에 상대의 안내만 있으면 여전히 알릴 수 있다', async () => {
+    const { service, intro, send, propose } = await withAppointments();
+    await send('him-id', '안녕하세요', at(1));
+    await send('her-id', '반가워요', at(2));
+    const card = (await propose('her-id', at(3))).appointments[0];
+    await service.acceptAppointment('him-id', intro.id, card.id, at(4));
+    const room = await service.faded('her-id', intro.id, new Date(at(4).getTime() + POLICY.conduct.fadeNoticeDays * DAY));
+    expect(room.ended?.kind).toBe('faded');
+  });
+});
+
+describe('끝나면 앞으로의 약속도 취소 (약속과 만남 설계 6장)', () => {
+  async function seeded(ctx: Awaited<ReturnType<typeof setup>>) {
+    const mk = (clientId: string, when: Date, status: string) =>
+      ctx.db.appointment.create({ data: { introductionId: ctx.intro.id, proposerId: 'her-id', clientId, when, place: '카페', status } });
+    return { past: await mk('a', at(1), 'confirmed'), future: await mk('b', at(80), 'confirmed'), open: await mk('c', at(90), 'pending'), declined: await mk('d', at(90), 'declined') };
+  }
+  const statuses = (db: FakePrisma) => db.appointments.map((a) => `${a.clientId}:${a.status}`);
+
+  it('정중히 끝내면 지난 약속만 남고 앞으로의 확정 약속·답 기다리는 제안은 취소된다 — 안내 줄은 없다', async () => {
+    const ctx = await setup();
+    await seeded(ctx);
+    await ctx.service.end('her-id', ctx.intro.id, at(5));
+    expect(statuses(ctx.db)).toEqual(['a:confirmed', 'b:cancelled', 'c:cancelled', 'd:declined']);
+    expect(ctx.db.personMessages.filter((m) => m.kind === 'notice')).toEqual([]);
+  });
+
+  it('끝났어요 알리기도 앞으로의 약속을 취소한다', async () => {
+    const ctx = await setup();
+    await ctx.send('her-id', '안녕하세요', at(1));
+    await ctx.send('him-id', '반가워요', at(2));
+    await ctx.send('her-id', '주말 어때요?', at(3));
+    await seeded(ctx);
+    await ctx.service.faded('her-id', ctx.intro.id, new Date(at(3).getTime() + 2 * DAY));
+    expect(statuses(ctx.db)).toEqual(['a:confirmed', 'b:cancelled', 'c:cancelled', 'd:declined']);
   });
 });

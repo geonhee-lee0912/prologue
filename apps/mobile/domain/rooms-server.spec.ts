@@ -1,10 +1,11 @@
-import type { PersonMessageDto, RoomDto } from '@prologue/shared';
+import type { AppointmentDto, PersonMessageDto, RoomDto } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
-import { addPendingMessage, appendServerMessages, connectionFromServer, failPendingMessage, mergeServerRooms, mergeServerRoom, withoutConnection, withRoomPhotoBase } from './rooms-server';
-import type { Connection } from './types';
+import { addPendingMessage, appendServerMessages, connectionFromServer, failPendingMessage, mergeServerRooms, mergeServerRoom, withoutConnection, withRoomPhotoBase, withServerAppointments, meetingAnswerFailure, withServerAttendance, withServerVisits } from './rooms-server';
+import { canReviewVenue, hasServerVisit } from './venue-reviews';
+import type { Connection, Meeting } from './types';
 
 const room = (over: Partial<RoomDto> = {}): RoomDto => ({
-  id: 'R1', name: '민준', photoUrl: 'https://api/letter-photos/t', connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null, ...over,
+  id: 'R1', name: '민준', photoUrl: 'https://api/letter-photos/t', connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null, appointments: [], ...over,
 });
 const msg = (id: string, from: 'me' | 'them', at: string, clientId?: string): PersonMessageDto => ({ id, from, text: `글 ${id}`, at, ...(clientId ? { clientId } : {}) });
 
@@ -112,5 +113,99 @@ describe('나가기', () => {
   it('그 대화만 이 기기에서 지운다', () => {
     const state = mergeServerRooms({ connections: [] }, [room(), room({ id: 'R2' })]);
     expect(withoutConnection(state, 'R1').connections.map(c => c.id)).toEqual(['R2']);
+  });
+});
+
+describe('서버 약속 → 앱 약속 카드·만남 (약속과 만남 설계 7장)', () => {
+  const when = '2026-12-24T09:30:00.000Z';
+  const card = (id: string, from: 'me' | 'them', appointmentId: string, at: string): PersonMessageDto => ({ id, from, text: '약속 제안', at, kind: 'proposal', appointmentId });
+  const appt = (over: Partial<AppointmentDto> & { id: string }): AppointmentDto => ({ from: 'them', when, place: '어니언 성수', status: 'pending', ...over });
+  const withRoom = (messages: PersonMessageDto[]) => {
+    const rooms = mergeServerRooms({ connections: [] }, [room()]);
+    return { ...appendServerMessages(rooms, 'R1', messages), meetings: [] as Meeting[] };
+  };
+
+  it('상대 제안은 답을 기다리는 카드로, 안내는 시스템 줄로 보인다', () => {
+    const state = withRoom([card('m1', 'them', 'A1', '2026-12-22T01:00:00.000Z'), { id: 'n1', from: 'them', text: '어니언 성수 약속이 확정됐어요', at: '2026-12-22T02:00:00.000Z', kind: 'notice', appointmentId: 'A1' }]);
+    const next = withServerAppointments(state, 'R1', [appt({ id: 'A1', venueId: 'onion-seongsu' })]);
+    const [proposal, notice] = next.connections[0].messages;
+    expect(proposal).toMatchObject({ from: 'them', appointmentId: 'A1', meetingProposal: { when, place: '어니언 성수', venueId: 'onion-seongsu' } });
+    expect(proposal.meetingProposal).not.toHaveProperty('status');
+    expect(notice).toMatchObject({ from: 'system', text: '어니언 성수 약속이 확정됐어요' });
+    expect(notice).not.toHaveProperty('appointmentId');
+    expect(next.meetings).toEqual([]);
+  });
+
+  it('확정 약속은 만남 하나가 되고 내 참석 답만 따라온다 — 변경 제안의 답 대상은 메시지 번호로 바뀐다', () => {
+    const state = withRoom([card('m1', 'me', 'A1', '2026-12-22T01:00:00.000Z'), card('m2', 'them', 'A2', '2026-12-22T03:00:00.000Z')]);
+    const next = withServerAppointments(state, 'R1', [
+      appt({ id: 'A1', from: 'me', status: 'confirmed', myAttendance: 'met', venueId: 'onion-seongsu' }),
+      appt({ id: 'A2', replyTo: 'A1', revisionOf: 'A1', when: '2026-12-25T09:30:00.000Z' }),
+    ]);
+    expect(next.connections[0].messages[0].meetingProposal).toMatchObject({ status: 'confirmed' });
+    expect(next.connections[0].messages[1].meetingProposal).toMatchObject({ replyTo: 'm1', revisionOf: 'm1' });
+    expect(next.meetings).toEqual([{ proposalId: 'm1', reviewAppointmentId: 'A1', connectionId: 'R1', date: when, place: '어니언 성수', venueId: 'onion-seongsu', feedbackGiven: false, attendance: 'met' }]);
+  });
+
+  it('다시 받으면 상태가 바뀐 카드가 고쳐지고, 취소된 약속의 만남은 사라진다 — 이 기기에 남긴 후기 표시는 남긴다', () => {
+    const state = withRoom([card('m1', 'them', 'A1', '2026-12-22T01:00:00.000Z')]);
+    const confirmed = withServerAppointments(state, 'R1', [appt({ id: 'A1', status: 'confirmed' })]);
+    const reviewed = { ...confirmed, meetings: confirmed.meetings.map(m => ({ ...m, feedbackGiven: true })) };
+    expect(withServerAppointments(reviewed, 'R1', [appt({ id: 'A1', status: 'confirmed' })]).meetings[0].feedbackGiven).toBe(true);
+    const cancelled = withServerAppointments(reviewed, 'R1', [appt({ id: 'A1', status: 'cancelled' })]);
+    expect(cancelled.connections[0].messages[0].meetingProposal?.status).toBe('cancelled');
+    expect(cancelled.meetings).toEqual([]);
+  });
+
+  it('다른 대화방의 만남은 건드리지 않는다', () => {
+    const other: Meeting = { connectionId: 'R9', date: when, feedbackGiven: false };
+    const state = { ...withRoom([]), meetings: [other] };
+    expect(withServerAppointments(state, 'R1', []).meetings).toEqual([other]);
+  });
+});
+
+describe('약속 카드 답이 실패했을 때 (약속과 만남 설계 9장, 새 눈 리뷰 3)', () => {
+  const now = new Date('2026-12-22T00:00:00.000Z');
+  const card = (status?: 'confirmed' | 'replaced'): import('./types').PersonMessage => ({ id: 'm1', from: 'them', text: '약속 제안', at: now.toISOString(),
+    meetingProposal: { when: '2026-12-24T09:30:00.000Z', place: '카페', ...(status ? { status } : {}) } });
+  it('성공이면 안내가 없다', () => expect(meetingAnswerFailure('ok', card(), now)).toBeNull());
+  it('다시 받아 본 카드가 이미 정해졌으면 바뀐 약속이라고 알린다', () => expect(meetingAnswerFailure('failed', card('replaced'), now)).toBe('이미 바뀐 약속이에요.'));
+  it('카드가 그대로면 다시 눌러 달라고 한다', () => expect(meetingAnswerFailure('failed', card(), now)).toBe('보내지 못했어요. 다시 눌러 주세요.'));
+  it('로그인이 풀렸으면 그렇게 알린다', () => expect(meetingAnswerFailure('login', card(), now)).toBe('로그인이 풀렸어요. 다시 로그인해 주세요.'));
+});
+
+describe('갈피에게 답한 참석을 내 만남에 바로 남긴다 — 끝난 대화방의 만남도 (새 눈 리뷰 4)', () => {
+  const meeting = (over: Partial<Meeting> = {}): Meeting => ({ connectionId: 'R1', date: '2026-12-20T09:00:00.000Z', feedbackGiven: false, reviewAppointmentId: 'A1', venueId: 'onion-seongsu', ...over });
+  it('같은 약속 번호의 만남에만 답을 남긴다', () => {
+    expect(withServerAttendance([meeting(), meeting({ reviewAppointmentId: 'A2' })], 'A1', 'met').map(m => m.attendance)).toEqual(['met', undefined]);
+  });
+  it('모르는 약속이면 그대로 둔다', () => {
+    const meetings = [meeting()];
+    expect(withServerAttendance(meetings, 'A9', 'met')).toBe(meetings);
+  });
+});
+
+describe('서버의 내 장소 후기 자리 → 만남 (약속과 만남 리뷰 12-21)', () => {
+  const visit = { appointmentId: 'A1', venueId: 'onion-seongsu', visitedAt: '2026-12-20T10:00:00.000Z' };
+
+  it('목록에 없는 대화방(나감·차단)의 만남도 후기 줄이 열리는 만남이 된다 — 장소 이름·주소는 예시 장소에서', () => {
+    const [made] = withServerVisits([], [visit]);
+    expect(made).toEqual({ reviewAppointmentId: 'A1', connectionId: '', date: visit.visitedAt, place: '어니언 성수', address: '서울 성동구 아차산로9길 8', venueId: 'onion-seongsu', attendance: 'met', feedbackGiven: false });
+    expect(hasServerVisit(made) && canReviewVenue(made, new Date('2026-12-21T00:00:00Z'))).toBe(true);
+  });
+
+  it('이미 있는 만남은 그대로 두고, 모르는 장소 번호는 넣지 않는다', () => {
+    const known: Meeting = { connectionId: 'R1', date: visit.visitedAt, feedbackGiven: true, reviewAppointmentId: 'A1', venueId: 'onion-seongsu', place: '어니언 성수', attendance: 'met' };
+    const meetings = [known];
+    expect(withServerVisits(meetings, [visit, { ...visit, appointmentId: 'A2', venueId: 'gone' }])).toBe(meetings);
+  });
+
+  it('그 대화방이 다시 보이면 같은 약속의 만남 하나로 합쳐진다', () => {
+    const fromVisit = withServerVisits([], [visit]);
+    const rooms = mergeServerRooms({ connections: [] }, [room()]);
+    const state = { ...appendServerMessages(rooms, 'R1', [{ id: 'm1', from: 'them', text: '약속 제안', at: '2026-12-19T01:00:00.000Z', kind: 'proposal', appointmentId: 'A1' }]), meetings: fromVisit };
+    const next = withServerAppointments(state, 'R1', [{ id: 'A1', from: 'them', when: visit.visitedAt, place: '어니언 성수', venueId: 'onion-seongsu', status: 'confirmed', myAttendance: 'met' }]);
+    expect(next.meetings).toHaveLength(1);
+    expect(next.meetings[0]).toMatchObject({ reviewAppointmentId: 'A1', connectionId: 'R1', proposalId: 'm1', attendance: 'met' });
   });
 });

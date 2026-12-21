@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import { Text, TextInput } from '../../../components/AppText';
 import { Button, Header, Screen } from '../../../components/ui';
 import type { Meeting } from '../../../domain/types';
-import { canReviewVenue, reviewKey } from '../../../domain/venue-reviews';
+import { canReviewVenue, reviewKey, hasServerVisit } from '../../../domain/venue-reviews';
 import { api } from '../../../lib/api';
 import { authStorage } from '../../../lib/auth-storage';
 import { useAppStore } from '../../../state/app-store';
@@ -20,7 +20,7 @@ export default function VenueReviewScreen() {
   const back = () => router.canGoBack() ? router.back() : router.replace('/galpi/chat');
   const meeting = useAppStore(s => s.meetings.find(m => reviewKey(m) === id));
   const preview = useAppStore(s => s.venueReviewPreview);
-  const available = meeting && canReviewVenue(meeting, new Date()) && (meeting.reviewAppointmentId || (__DEV__ && preview));
+  const available = meeting && canReviewVenue(meeting, new Date()) && (hasServerVisit(meeting) || (__DEV__ && preview));
   return <Screen edges={['top', 'bottom']}>
     <Header title="장소 후기" onBack={back} />
     {available ? <VenueForm key={id} id={id} meeting={meeting} back={back} /> :

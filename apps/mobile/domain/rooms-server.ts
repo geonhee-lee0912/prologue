@@ -2,8 +2,10 @@
  * 서버 대화방 → 앱 대화 (사람과의 대화 설계 6·9장). 대화방 번호는 편지 번호다 — 상대의 내부 ID 는 오지 않는다.
  * 안 읽은 위치·축하 카드·"더 기다릴게요"는 이 기기의 것이라 서버 대화방으로 바꿔도 남긴다 (하드룰 6)
  */
-import type { PersonMessageDto, RoomDto } from '@prologue/shared';
-import type { AppState, Connection, PersonMessage } from './types';
+import { MEETING_PLACES, type AppointmentDto, type OwnVenueVisit, type PersonMessageDto, type RoomDto } from '@prologue/shared';
+import { canAnswerMeeting } from './actions';
+import { GALPI_FAILURE_TEXT, type GalpiFailure } from './galpi-sync';
+import type { AppState, Connection, Meeting, PersonMessage } from './types';
 
 type Rooms = Pick<AppState, 'connections'>;
 
@@ -37,8 +39,12 @@ export function mergeServerRoom(state: Rooms, room: RoomDto): Rooms {
   return { connections: before ? state.connections.map(c => (c.id === room.id ? next : c)) : [next, ...state.connections] };
 }
 
-const fromServer = (dto: PersonMessageDto): PersonMessage =>
-  ({ id: dto.id, from: dto.from, text: dto.text, at: dto.at, ...(dto.clientId ? { clientId: dto.clientId } : {}) });
+/** 약속 안내("확정됐어요" 등)는 누구의 말도 아닌 줄로, 약속 카드는 약속 번호와 함께 (약속과 만남 설계 7장) */
+const fromServer = (dto: PersonMessageDto): PersonMessage => ({
+  id: dto.id, from: dto.kind === 'notice' ? 'system' : dto.from, text: dto.text, at: dto.at,
+  ...(dto.clientId ? { clientId: dto.clientId } : {}),
+  ...(dto.kind === 'proposal' && dto.appointmentId ? { appointmentId: dto.appointmentId } : {}),
+});
 
 const isLocal = (m: PersonMessage) => m.sending || m.failed;
 
@@ -97,4 +103,90 @@ export function withRoomPhotoBase(room: RoomDto, base: string): RoomDto {
 /** 나가기 — 끝난 대화를 이 기기의 목록에서 지운다(서버 계정은 서버에 남긴 뒤) */
 export function withoutConnection(state: Rooms, roomId: string): Rooms {
   return { connections: state.connections.filter(c => c.id !== roomId) };
+}
+
+type RoomsWithMeetings = Pick<AppState, 'connections' | 'meetings'>;
+
+/**
+ * 서버가 준 약속 목록을 그 대화방에 씌운다 — 카드마다 지금 상태(답 기다림이면 상태 없음)와 답 대상(메시지 번호로),
+ * 그리고 확정 약속은 만남으로. 참석 답은 내 것만 온다. 이 기기에 남긴 후기 표시는 약속 번호로 이어 둔다
+ */
+export function withServerAppointments(state: RoomsWithMeetings, roomId: string, appointments: AppointmentDto[]): RoomsWithMeetings {
+  const room = state.connections.find(c => c.id === roomId);
+  if (!room) return state;
+  const byId = new Map(appointments.map(a => [a.id, a]));
+  const cardOf = new Map(room.messages.filter(m => m.appointmentId).map(m => [m.appointmentId!, m.id]));
+  const messages = room.messages.map(m => {
+    const appt = m.appointmentId ? byId.get(m.appointmentId) : undefined;
+    if (!appt) return m;
+    const replyTo = appt.replyTo ? cardOf.get(appt.replyTo) : undefined;
+    const revisionOf = appt.revisionOf ? cardOf.get(appt.revisionOf) : undefined;
+    return {
+      ...m,
+      meetingProposal: {
+        when: appt.when, place: appt.place,
+        ...(appt.address ? { address: appt.address } : {}),
+        ...(appt.venueId ? { venueId: appt.venueId } : {}),
+        ...(appt.status === 'pending' ? {} : { status: appt.status }),
+        ...(replyTo ? { replyTo } : {}),
+        ...(revisionOf ? { revisionOf } : {}),
+      },
+    };
+  });
+  // 후기 자리 목록에서 먼저 온 같은 약속의 만남(대화방 없음)도 이 대화방의 만남 하나로 합친다
+  const confirmed = new Set(appointments.filter(a => a.status === 'confirmed').map(a => a.id));
+  const ours = (m: Meeting) => m.connectionId === roomId || (!!m.reviewAppointmentId && confirmed.has(m.reviewAppointmentId));
+  const kept = state.meetings.filter(m => !ours(m));
+  const before = new Map(state.meetings.filter(m => ours(m) && m.reviewAppointmentId).map(m => [m.reviewAppointmentId!, m]));
+  const meetings: Meeting[] = appointments.filter(a => a.status === 'confirmed').map(a => {
+    const prior = before.get(a.id);
+    const proposalId = cardOf.get(a.id);
+    return {
+      ...prior,
+      ...(proposalId ? { proposalId } : {}),
+      reviewAppointmentId: a.id,
+      connectionId: roomId,
+      date: a.when,
+      place: a.place,
+      ...(a.address ? { address: a.address } : {}),
+      ...(a.venueId ? { venueId: a.venueId } : {}),
+      feedbackGiven: prior?.feedbackGiven ?? false,
+      ...(a.myAttendance ? { attendance: a.myAttendance } : {}),
+    };
+  });
+  return {
+    connections: state.connections.map(c => (c.id === roomId ? { ...c, messages } : c)),
+    meetings: [...kept, ...meetings],
+  };
+}
+
+/**
+ * 약속 카드에 답(수락·거절)이 실패했을 때 카드 아래 한 줄 (약속과 만남 설계 9장).
+ * 실패하면 대화방을 다시 받으니, 다시 받은 카드가 더는 답할 수 없으면 그 사이 약속이 바뀐 것이다
+ */
+export function meetingAnswerFailure(result: 'ok' | GalpiFailure, card: PersonMessage | undefined, now: Date): string | null {
+  if (result === 'ok') return null;
+  if (result === 'login') return GALPI_FAILURE_TEXT.login;
+  return canAnswerMeeting(card, now) ? '보내지 못했어요. 다시 눌러 주세요.' : '이미 바뀐 약속이에요.';
+}
+
+/** 갈피에게 답한 참석을 그 약속의 만남에 남긴다 — 목록에 없는 끝난 대화방의 만남도 장소 후기 줄이 열린다 */
+export function withServerAttendance(meetings: Meeting[], appointmentId: string, attendance: NonNullable<Meeting['attendance']>): Meeting[] {
+  if (!meetings.some(m => m.reviewAppointmentId === appointmentId)) return meetings;
+  return meetings.map(m => (m.reviewAppointmentId === appointmentId ? { ...m, attendance } : m));
+}
+
+/**
+ * 서버의 내 장소 후기 자리 — 대화방이 목록에서 사라져도(나감·차단) 그 만남의 장소 후기 줄이 열리게 만남으로 둔다.
+ * 이미 있는 만남은 그대로, 모르는 장소 번호는 넣지 않는다 (약속과 만남 리뷰 12-21)
+ */
+export function withServerVisits(meetings: Meeting[], visits: OwnVenueVisit[]): Meeting[] {
+  const known = new Set(meetings.flatMap(m => (m.reviewAppointmentId ? [m.reviewAppointmentId] : [])));
+  const added = visits.flatMap((visit): Meeting[] => {
+    const venue = MEETING_PLACES.find(p => p.venueId === visit.venueId);
+    if (known.has(visit.appointmentId) || !venue) return [];
+    return [{ reviewAppointmentId: visit.appointmentId, connectionId: '', date: visit.visitedAt, place: venue.place, address: venue.address,
+      venueId: venue.venueId, attendance: 'met', feedbackGiven: false }];
+  });
+  return added.length ? [...meetings, ...added] : meetings;
 }

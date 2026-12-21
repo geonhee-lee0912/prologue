@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import type { PersonMessageDto, RoomDto, RoomMessagesDto, RoomsDto } from '@prologue/shared';
+import type { AppointmentResultDto, PersonMessageDto, RoomDto, RoomMessagesDto, RoomsDto } from '@prologue/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { CurrentUserData } from '../auth/types/jwt-payload';
+import { RoomAppointmentDeclineDto, RoomAppointmentDto } from './dto/room-appointment.dto';
 import { RoomMessageDto } from './dto/room-message.dto';
 import { RoomReportDto } from './dto/room-report.dto';
 import { RoomsService } from './rooms.service';
@@ -34,6 +35,35 @@ export class RoomsController {
   @ApiOperation({ summary: '보내기 — 같은 보낼 번호면 처음 것을 돌려준다' })
   send(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: RoomMessageDto): Promise<PersonMessageDto> {
     return this.rooms.send(user.userId, id, { clientId: dto.clientId, text: dto.text });
+  }
+
+  @Post(':id/appointments')
+  @ApiOperation({ summary: '약속 보내기 — 새 제안·내 제안 고치기(editOf)·다른 날 제안(replyTo). 같은 보낼 번호면 처음 것' })
+  propose(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Body() dto: RoomAppointmentDto): Promise<AppointmentResultDto> {
+    return this.rooms.propose(user.userId, id, {
+      clientId: dto.clientId, when: dto.when, place: dto.place, address: dto.address, venueId: dto.venueId, replyTo: dto.replyTo, editOf: dto.editOf,
+    });
+  }
+
+  @Post(':id/appointments/:aid/accept')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '받은 약속 수락 — 그사이 바뀌었으면 409' })
+  accept(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Param('aid') aid: string): Promise<AppointmentResultDto> {
+    return this.rooms.acceptAppointment(user.userId, id, aid);
+  }
+
+  @Post(':id/appointments/:aid/decline')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '받은 약속에 "아직은" — 거절 문장이 글로 남는다' })
+  decline(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Param('aid') aid: string, @Body() dto: RoomAppointmentDeclineDto): Promise<AppointmentResultDto> {
+    return this.rooms.declineAppointment(user.userId, id, aid, { clientId: dto.clientId });
+  }
+
+  @Post(':id/appointments/:aid/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '확정된 앞으로의 약속 취소 — 둘 중 누구나' })
+  cancel(@CurrentUser() user: CurrentUserData, @Param('id') id: string, @Param('aid') aid: string): Promise<AppointmentResultDto> {
+    return this.rooms.cancelAppointment(user.userId, id, aid);
   }
 
   @Post(':id/end')

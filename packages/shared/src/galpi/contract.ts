@@ -5,6 +5,7 @@
  */
 
 import { GALPI_COPY } from './copy';
+import { ATTENDANCE_KEYS, MEETING_COPY } from '../introduction/appointments';
 
 /** 갈피 표정 9종 — 표정 시트(r3) 순서 (갈피 문서 3.6 ③) */
 export const GALPI_EXPRESSIONS = [
@@ -60,8 +61,8 @@ export function isPracticalFact(key: string): key is PracticalFact {
  * 갈피가 건네는 버튼 (스펙 5.2·5.3)
  * choice — 갈피가 만든 선택지 질문 (에이전트 설계 8장). membership_pitch — 구독 이야기 뒤 앱의 권유 카드 (에이전트 설계 12장)
  */
-/** meeting_area·intro_ready 는 서버 코드만 만든다 — LLM 답의 버튼으로는 받지 않는다 (소개 준비 연결 설계) */
-export type QuickReplyType = 'condition_permission' | 'practical' | 'speech_level' | 'choice' | 'membership_pitch' | 'meeting_area' | 'intro_ready';
+/** meeting_area·intro_ready·meeting_attendance 는 서버 코드만 만든다 — LLM 답의 버튼으로는 받지 않는다 (소개 준비 연결 설계, 약속과 만남 설계 5장) */
+export type QuickReplyType = 'condition_permission' | 'practical' | 'speech_level' | 'choice' | 'membership_pitch' | 'meeting_area' | 'intro_ready' | 'meeting_attendance';
 
 export interface QuickReplyOption {
   key: string;
@@ -73,6 +74,9 @@ export interface QuickReplySpec {
   fact?: ProfileFactKey;
   /** choice 의 고를 것 (key c1~c4). "직접 말할래요"는 quickReplyOptions 가 붙인다 */
   options?: QuickReplyOption[];
+  /** meeting_attendance 의 약속 번호와 답 받는 마지막 시각(ISO) */
+  appointmentId?: string;
+  until?: string;
 }
 
 const PRACTICAL_OPTIONS: Record<PracticalFact, QuickReplyOption[]> = {
@@ -124,6 +128,8 @@ export function quickReplyOptions(spec: QuickReplySpec): QuickReplyOption[] {
     case 'intro_ready':
       // 준비 끝 표시 — 답하는 버튼이 아니다
       return [];
+    case 'meeting_attendance':
+      return ATTENDANCE_KEYS.map((key) => ({ key, label: MEETING_COPY.attendanceLabels[key] }));
   }
 }
 
@@ -134,6 +140,10 @@ export interface GalpiQuickReplyDto {
   options: QuickReplyOption[];
   /** 이미 답했으면 고른 key */
   answeredKey: string | null;
+  /** meeting_attendance — 이 시각까지 답할 수 있다 */
+  until?: string;
+  /** meeting_attendance — 내 약속 번호. "만났어요" 뒤 장소 후기 줄을 찾는다 */
+  appointmentId?: string;
 }
 
 export interface GalpiMessageDto {

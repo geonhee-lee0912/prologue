@@ -3,12 +3,12 @@
  * 바뀌는 게 없으면 받은 state 를 그대로 돌려준다 (저장소가 불필요하게 다시 그리지 않도록).
  */
 import { POLICY } from '@prologue/shared/policy';
-import { scrubForStorage } from '@prologue/shared';
+import { MEETING_COPY, declineMeetingText as sharedDeclineText, meetingAcceptanceText as sharedAcceptanceText, scrubForStorage } from '@prologue/shared';
 import { firstMeetingMessages, replyToUser } from './galpi-script';
 import { isMeetingPending, selectHome } from './home';
 import { meetingFeedbackKey, suggestFeedbackCriterion } from './meeting-feedback';
 import { acceptLetter, applyExpiry, availableConnectionTickets, chooseCandidate, consentToShare, isLetterClosed, passLetter } from './letters';
-import { clockLabel, localDateKey } from './time';
+import { localDateKey } from './time';
 import { ticketRequiredForNextConnection } from './ticket-wallet';
 import type { AppState, Connection, GalpiMessage, Keepsake, Letter, Meeting, MeetingDetails, PersonMessage } from './types';
 
@@ -68,7 +68,7 @@ export type MeetingAnswer =
   | { kind: 'feedback'; text: string }
   | { kind: 'skipFeedback' };
 
-const attendanceLabels = { met: '만났어요', notMet: '만나지 못했어요', noShow: '상대가 나오지 않았어요', postponed: '약속을 미뤘어요', declined: '답하지 않을게요' } as const;
+const attendanceLabels = MEETING_COPY.attendanceLabels;
 const spokenAttendance = new Map<string, NonNullable<Meeting['attendance']>>([
   ...['만났어요', '네만났어요', '응만났어', '잘만났어요', '네'].map(text => [text, 'met'] as const),
   ...['만나지못했어요', '못만났어요', '안만났어요'].map(text => [text, 'notMet'] as const),
@@ -89,11 +89,11 @@ export function answerMeetingFollowup(state: AppState, key: string, answer: Meet
     updated = { ...meeting, attendance: answer.value };
     text = spokenText ?? attendanceLabels[answer.value];
     response = answer.value === 'met'
-      ? followupCard(ctx, meeting, 'reflection', '직접 만나 보니 어땠어요? 편했던 점이나 아쉬웠던 점을 저에게만 들려주세요.')
-      : answer.value === 'declined' ? galpiText(ctx, '알겠어요. 이 질문은 여기까지 할게요.')
+      ? followupCard(ctx, meeting, 'reflection', MEETING_COPY.ack.met)
+      : answer.value === 'declined' ? galpiText(ctx, MEETING_COPY.ack.declined)
       // 힘든 순간에는 구독을 권하지 않고 위로만 한다 (컨셉 v2 5.2)
-      : answer.value === 'noShow' ? followupCard(ctx, meeting, 'closed', '기다리느라 많이 속상했겠어요. 알려 줘서 고마워요. 다음 소개에 잘 참고할게요.')
-      : followupCard(ctx, meeting, 'closed', '알겠어요. 이번 만남 이야기는 여기까지 할게요.');
+      : answer.value === 'noShow' ? followupCard(ctx, meeting, 'closed', MEETING_COPY.ack.noShow)
+      : followupCard(ctx, meeting, 'closed', MEETING_COPY.ack.postponed);
   } else {
     if (meeting.attendance !== 'met') return state;
     if (answer.kind === 'skipFeedback') {
@@ -360,17 +360,7 @@ export function sendToPerson(state: AppState, connectionId: string, text: string
 }
 
 function meetingAcceptanceText(proposal: MeetingDetails, previous?: Meeting): string {
-  if (!previous) return proposal.place + ' 약속이 확정됐어요';
-
-  const before = new Date(previous.date);
-  const after = new Date(proposal.when);
-  const placeChanged = previous.place !== proposal.place || previous.address !== proposal.address;
-  if (placeChanged) return +before === +after ? '약속 장소가 변경됐어요' : '약속 일정과 장소가 변경됐어요';
-  if (localDateKey(before) !== localDateKey(after)) return '약속 일정이 변경됐어요';
-
-  const periodChanged = (before.getHours() < 12) !== (after.getHours() < 12);
-  const particle = after.getMinutes() === 0 ? '로' : '으로';
-  return `약속 시간이 ${clockLabel(before)}에서 ${clockLabel(after, periodChanged)}${particle} 변경됐어요`;
+  return sharedAcceptanceText(proposal, previous && { when: previous.date, place: previous.place ?? '', address: previous.address });
 }
 
 export function acceptMeeting(state: AppState, connectionId: string, messageId: string, ctx: Ctx): AppState {
@@ -395,7 +385,7 @@ export function acceptMeeting(state: AppState, connectionId: string, messageId: 
 
 /** 받은 제안에 '아직은' 이라고 답하는 말. 확정된 약속의 변경안이면 원래 약속을 지킨다는 뜻이 된다. */
 export function declineMeetingText(proposal: Pick<NonNullable<PersonMessage['meetingProposal']>, 'revisionOf'>): string {
-  return proposal.revisionOf ? '원래 약속대로 만나요' : '조금 더 이야기하고 싶어요';
+  return sharedDeclineText(!!proposal.revisionOf);
 }
 
 export function declineMeeting(state: AppState, connectionId: string, messageId: string, ctx: Ctx): AppState {

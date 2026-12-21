@@ -14,7 +14,7 @@ import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
 import { GalpiQuickReplies, GalpiSkip, GalpiWriting } from '../../components/GalpiQuickReplies';
 import { shownQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
-import { GALPI_SKIP_TEXT } from '@prologue/shared';
+import { ATTENDANCE_KEYS, GALPI_SKIP_TEXT, type AttendanceKey } from '@prologue/shared';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
 import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
@@ -28,6 +28,9 @@ import { GALPI_FAILURE_ACTION, GALPI_FAILURE_TEXT, GALPI_POLL_MS, latestServerId
 import { openGalpiRoom } from '../../lib/galpi-home';
 import { answerOnGalpiServer, galpiUsesServer, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../../lib/galpi-server';
 import { refreshServerLetters } from '../../lib/letters-sync';
+import { refreshServerRooms } from '../../lib/rooms-sync';
+import { refreshVenueVisits } from '../../lib/venue-visits';
+import { MeetingVenueReview } from '../../components/MeetingVenueReview';
 import { gathering } from '../../domain/launch';
 import { TYPE, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -35,6 +38,8 @@ import { useChatTheme } from '../../state/chat-theme';
 import type { ChatColors, NoticeColors } from '../../theme/chat-colors';
 import { chatPalettePreview } from '../../mock/chat-palette-preview';
 import { ChatStationery } from '../../mock/ChatStationery';
+
+const isAttendanceKey = (key: string): key is AttendanceKey => (ATTENDANCE_KEYS as readonly string[]).includes(key);
 
 export default function GalpiChatScreen() {
   const { preview, palette, message } = useLocalSearchParams<{ preview?: string; palette?: string; message?: string }>();
@@ -56,6 +61,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   const galpiMessages = useAppStore(s => s.galpiMessages);
   const letters = useAppStore(s => s.letters);
   const connections = useAppStore(s => s.connections);
+  const meetings = useAppStore(s => s.meetings);
   const ownStories = useAppStore(s => s.ownLetterStories);
   const [clock, setClock] = useState(Date.now);
   const delivered = useMemo(() => visibleGalpiMessages({ galpiMessages, letters, connections }, new Date(clock)),
@@ -199,6 +205,10 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   // 편지 카드가 새로 왔는데 그 편지를 아직 받지 않았으면 편지를 받는다. 닫힌 지 오래된 편지는 서버가 주지 않아 카드가 보이지 않는다
   const missingLetter = source === 'server' && galpiMessages.some(m => m.kind === 'letter' && !letters.some(l => l.id === m.letterId));
   useEffect(() => { if (missingLetter) void refreshServerLetters(); }, [missingLetter]);
+  // "만났어요"로 답한 만남이 이 기기에 없으면(나간·끊긴 대화방, 앱을 다시 켬) 내 후기 자리를 받는다 — 장소 후기 줄 (리뷰 12-21)
+  const missingVisit = source === 'server' && galpiMessages.some(m => m.kind === 'text' && m.quickReply?.type === 'meeting_attendance' && m.quickReply.answeredKey === 'met'
+    && !meetings.some(meeting => meeting.reviewAppointmentId === m.quickReply?.appointmentId));
+  useEffect(() => { if (missingVisit) void refreshVenueVisits(); }, [missingVisit]);
   // 쓰는 중인 동안 마지막으로 받은 말 뒤를 가져온다. 대화방을 떠나면 멈춘다. 가져오기가 실패하면 다음 차례에 다시 본다
   useEffect(() => {
     if (source !== 'server' || !writing) return;
@@ -268,6 +278,14 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       return;
     }
     addServerGalpi(result.messages);
+    // 참석 답은 그 약속의 만남에 바로 남긴다(끝난 대화방의 만남도) — 그래야 장소 후기 줄이 보인다. 목록도 다시 받는다
+    const asked = useAppStore.getState().galpiMessages.find(g => g.id === id);
+    if (asked?.kind === 'text' && asked.quickReply?.type === 'meeting_attendance' && asked.quickReply.appointmentId && isAttendanceKey(key)) {
+      useAppStore.getState().markServerAttendance(asked.quickReply.appointmentId, key);
+      void refreshServerRooms();
+      // 목록에 없는 대화방(나감·차단)의 만남도 장소 후기 줄이 보이게 — 내 후기 자리를 받는다 (리뷰 12-21)
+      if (key === 'met') void refreshVenueVisits();
+    }
     if (result.writing) setWriting(true);
     if (result.input) setGalpiInput(result.input);
     if (result.introReady) setIntroReady(true);
@@ -393,6 +411,11 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           {row}
           {buttons && shownQuickReply(messages, i) && <GalpiQuickReplies reply={shownQuickReply(messages, i)!} width={maxBubbleWidth}
             onAnswer={key => void answerAndScroll(m.id, key)} />}
+          {m.kind === 'text' && m.quickReply?.type === 'meeting_attendance' && m.quickReply.answeredKey === 'met' && (() => {
+            // "만났어요" 뒤 — 그 약속이 예시 장소면 장소 후기 줄 (약속과 만남 설계 5장)
+            const met = meetings.find(meeting => meeting.reviewAppointmentId === m.quickReply?.appointmentId);
+            return met ? <MeetingVenueReview meeting={met} /> : null;
+          })()}
           {answerFailure?.id === m.id && <View style={styles.answerFailure}>
             <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">{GALPI_FAILURE_TEXT[answerFailure.reason]}</Text>
             <FailureAction reason={answerFailure.reason} />

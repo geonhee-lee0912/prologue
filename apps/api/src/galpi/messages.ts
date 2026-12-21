@@ -49,7 +49,10 @@ function readChoiceOptions(value: unknown): QuickReplyOption[] | null {
 /** 저장된 버튼 { type, fact?, options? } 를 읽는다. 모양이 틀리면 null */
 export function readQuickReply(value: unknown): QuickReplySpec | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { type, fact, options } = value as Record<string, unknown>;
+  const { type, fact, options, appointmentId, until } = value as Record<string, unknown>;
+  if (type === 'meeting_attendance') {
+    return typeof appointmentId === 'string' && typeof until === 'string' && !Number.isNaN(Date.parse(until)) ? { type, appointmentId, until } : null;
+  }
   if (type === 'speech_level' || type === 'membership_pitch' || type === 'meeting_area' || type === 'intro_ready') return { type };
   if (type === 'choice') {
     const read = readChoiceOptions(options);
@@ -90,6 +93,8 @@ export function toMessageDto(m: GalpiMessage, ctx: MessageRenderContext): GalpiM
             ...(spec.fact ? { fact: spec.fact } : {}),
             options: quickReplyOptions(spec),
             answeredKey: m.answeredKey,
+            ...(spec.until ? { until: spec.until } : {}),
+            ...(spec.appointmentId ? { appointmentId: spec.appointmentId } : {}),
           },
         }
       : {}),
@@ -121,6 +126,7 @@ export interface GalpiLine {
 
 function toJson(spec: QuickReplySpec): Prisma.InputJsonObject {
   if (spec.type === 'choice') return { type: spec.type, options: (spec.options ?? []).map((o) => ({ key: o.key, label: o.label })) };
+  if (spec.type === 'meeting_attendance') return { type: spec.type, appointmentId: spec.appointmentId ?? '', until: spec.until ?? '' };
   return spec.fact ? { type: spec.type, fact: spec.fact } : { type: spec.type };
 }
 

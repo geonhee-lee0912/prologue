@@ -19,9 +19,9 @@ import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, typ
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { mergeServerLetter, mergeServerLetters } from '../domain/letters-server';
 import { withRestoredRoomReads } from '../domain/room-read';
-import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection } from '../domain/rooms-server';
+import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection, withServerAttendance, withServerAppointments, withServerVisits } from '../domain/rooms-server';
 import { correctedLetterTaste } from '../domain/letter-taste';
-import type { AppState, MeetingDetails } from '../domain/types';
+import type { AppState, Meeting, MeetingDetails } from '../domain/types';
 import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
 import type { SignupDocument } from '../domain/signup-documents';
 import { nextPreviewLetter, SCENARIOS, type ScenarioKey } from '../mock/scenarios';
@@ -30,7 +30,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
+import { type AppointmentDto, isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type OwnVenueVisit, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -182,6 +182,12 @@ export interface AppStore extends AppState, ShopSlice {
   showServerRoom: (value: RoomDto) => void;
   /** 서버 계정 — 받은 메시지를 붙인다 */
   showServerMessages: (roomId: string, messages: PersonMessageDto[], fetched?: boolean) => void;
+  /** 서버 계정 — 대화방의 약속 목록을 카드와 만남에 씌운다 (약속과 만남 설계 7장) */
+  showServerAppointments: (roomId: string, appointments: AppointmentDto[]) => void;
+  /** 갈피에게 답한 참석을 그 약속의 만남에 남긴다 */
+  markServerAttendance: (appointmentId: string, attendance: NonNullable<Meeting['attendance']>) => void;
+  /** 서버의 내 장소 후기 자리 — 목록에 없는 대화방의 만남도 후기 줄이 열린다 */
+  showServerVisits: (visits: OwnVenueVisit[]) => void;
   addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
   failPersonMessage: (roomId: string, clientId: string) => void;
   /** 끝난 대화에서 나가기 — 이 기기의 목록에서 지운다 */
@@ -632,9 +638,15 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   showServerLetter: value => set(s => mergeServerLetter(s, value)),
   showServerPause: paused => set(s => ({ settings: { ...s.settings, pauseLetters: paused } })),
   serverRooms: false,
-  showServerRooms: (value, reads = {}) => set(s => ({ connections: withRestoredRoomReads(mergeServerRooms(s, value.rooms).connections, reads), serverRooms: true })),
+  showServerRooms: (value, reads = {}) => set(s => {
+    const merged = { connections: withRestoredRoomReads(mergeServerRooms(s, value.rooms).connections, reads), meetings: s.meetings };
+    return { ...value.rooms.reduce((acc, room) => withServerAppointments(acc, room.id, room.appointments), merged), serverRooms: true };
+  }),
   showServerRoom: value => set(s => mergeServerRoom(s, value)),
   showServerMessages: (roomId, messages, fetched) => set(s => appendServerMessages(s, roomId, messages, fetched)),
+  showServerAppointments: (roomId, appointments) => set(s => withServerAppointments(s, roomId, appointments)),
+  markServerAttendance: (appointmentId, attendance) => set(s => ({ meetings: withServerAttendance(s.meetings, appointmentId, attendance) })),
+  showServerVisits: visits => set(s => ({ meetings: withServerVisits(s.meetings, visits) })),
   addPendingPersonMessage: (roomId, clientId, text) => set(s => addPendingMessage(s, roomId, clientId, text, new Date().toISOString())),
   failPersonMessage: (roomId, clientId) => set(s => failPendingMessage(s, roomId, clientId)),
   leaveConnection: connectionId => set(s => withoutConnection(s, connectionId)),

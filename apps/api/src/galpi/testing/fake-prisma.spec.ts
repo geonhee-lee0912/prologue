@@ -498,3 +498,31 @@ describe('FakePrisma — 사람 대화 표', () => {
     expect(db.reports).toHaveLength(1);
   });
 });
+
+describe('FakePrisma — 약속과 만남 표', () => {
+  it('약속은 (보낸 사람, 보낼 번호)로 하나만 남고 답 기다림으로 시작한다', async () => {
+    const db = new FakePrisma();
+    const data = { introductionId: 'i1', proposerId: 'a', clientId: 'c1', when: new Date(0), place: '카페' };
+    const appt = await db.appointment.create({ data });
+    expect(appt).toMatchObject({ status: 'pending', address: null, venueId: null, replyToId: null, revisionOfId: null, decidedAt: null });
+    await expect(db.appointment.create({ data })).rejects.toThrow(/Unique/);
+  });
+
+  it('참석 답은 비어 있을 때만 한 번 남는다', async () => {
+    const db = new FakePrisma();
+    await db.appointmentSide.create({ data: { appointmentId: 'p1', userId: 'a' } });
+    const first = await db.appointmentSide.updateMany({ where: { appointmentId: 'p1', userId: 'a', attendance: null }, data: { attendance: 'met' } });
+    const second = await db.appointmentSide.updateMany({ where: { appointmentId: 'p1', userId: 'a', attendance: null }, data: { attendance: 'noShow' } });
+    expect([first.count, second.count]).toEqual([1, 0]);
+    expect(db.appointmentSides[0]).toMatchObject({ askedAt: null, attendance: 'met' });
+  });
+
+  it('사람 메시지는 글로 시작하고, 장소 후기 자리는 (사람, 약속)으로 하나', async () => {
+    const db = new FakePrisma();
+    const m = await db.personMessage.create({ data: { introductionId: 'i1', senderId: 'a', body: '안녕', clientId: 'c1', createdAt: new Date(0) } });
+    expect(m).toMatchObject({ kind: 'text', appointmentId: null });
+    const visit = { reviewerId: 'a', appointmentId: 'p1', venueId: 'onion-seongsu', visitedAt: new Date(0) };
+    expect(await db.verifiedVenueVisit.create({ data: visit })).toMatchObject({ tags: [], useForRecommendations: false, note: null });
+    await expect(db.verifiedVenueVisit.create({ data: visit })).rejects.toThrow(/Unique/);
+  });
+});

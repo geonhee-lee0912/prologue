@@ -7,6 +7,7 @@ import { MeetingPlace } from '../../../components/MeetingPlace';
 import { meetingDate, meetingTime } from '../../../components/ProposalCard';
 import { Button, Empty, Header, Screen } from '../../../components/ui';
 import { confirmedMeeting } from '../../../domain/actions';
+import { cancelOn } from '../../../lib/rooms-sync';
 import { useAppStore } from '../../../state/app-store';
 import { TYPE } from '../../../theme/tokens';
 import { useTheme } from '../../../theme/use-theme';
@@ -18,13 +19,20 @@ export default function AppointmentDetails() {
   const connection = useAppStore(s => s.connections.find(c => c.id === id));
   const meetings = useAppStore(s => s.meetings);
   const cancelMeeting = useAppStore(s => s.cancelMeeting);
+  const serverRooms = useAppStore(s => s.serverRooms);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [failed, setFailed] = useState(false);
   const meeting = confirmedMeeting(meetings, connection, proposalId, new Date());
   const back = () => router.canGoBack() ? router.back() : router.replace({ pathname: '/chat/[id]', params: { id } });
   if (!connection || !meeting) return <Screen><Header title="약속 상세" onBack={back} /><Empty text="현재 확정된 약속이 없어요." /></Screen>;
   const pending = connection.messages.find(m => m.meetingProposal?.revisionOf === proposalId && !m.meetingProposal.status)?.meetingProposal;
   const date = new Date(meeting.date);
   const confirmCancellation = () => {
+    if (serverRooms) {
+      // 서버 대화방 — 서버가 취소하고 안내 줄을 남긴다 (약속과 만남 설계 7장)
+      void cancelOn(id, proposalId).then(result => (result === 'ok' ? back() : setFailed(true)));
+      return;
+    }
     cancelMeeting(id, proposalId);
     if (__DEV__ && Platform.OS === 'web' && window.name === 'prologue-device-frame' && id === 'preview-connection-1') {
       const { showMeetingToRecipient } = require('../../../mock/scenarios') as typeof import('../../../mock/scenarios');
@@ -61,6 +69,7 @@ export default function AppointmentDetails() {
       {confirmCancel ? <>
         <Text accessibilityRole="header" style={[TYPE.heading, { color: t.ink }]}>이 약속을 취소할까요?</Text>
         <Text style={[TYPE.supporting, { color: t.sub }]}>두 사람의 대화방에 취소한 내용이 남아요.</Text>
+        {failed && <Text style={[TYPE.caption, { color: t.danger }]} accessibilityLiveRegion="polite">취소하지 못했어요. 다시 눌러 주세요.</Text>}
         <Pressable accessibilityRole="button" onPress={confirmCancellation}
           style={[styles.destructive, { backgroundColor: t.danger }]}><Text style={[TYPE.primaryButton, { color: t.onInk }]}>네, 약속 취소</Text></Pressable>
         <Button label="약속 유지" variant="secondary" onPress={() => setConfirmCancel(false)} />

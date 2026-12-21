@@ -4,20 +4,29 @@
  * 실패하면 이유를 돌려주고, 로그인이 풀린 게 아니면 서버의 지금 대화방을 다시 받아 화면을 맞춘다.
  * 기다리는 사이 계정이 바뀌거나 로그아웃했으면 돌아온 것을 버린다 — 다른 사람의 대화가 새 계정 화면에 들어가지 않게
  */
-import type { PersonMessageDto, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput } from '@prologue/shared';
+import type {
+  AppointmentDto, AppointmentResultDto, DeclineAppointmentInput, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput,
+} from '@prologue/shared';
+import type { MeetingProposalTarget } from '../domain/actions';
+import type { MeetingDetails } from '../domain/types';
 import type { GalpiFailure } from '../domain/galpi-sync';
 import { useAppStore } from '../state/app-store';
 import { authStorage } from './auth-storage';
 import { galpiUsesServer } from './galpi-server';
 import {
-  endServerRoom, fadeServerRoom, fetchRoomMessages, fetchServerRooms, leaveServerRoom, reportServerRoom, sendServerRoomMessage, type RoomServerResult,
+  acceptServerAppointment, cancelServerAppointment, declineServerAppointment, endServerRoom, fadeServerRoom, fetchRoomMessages, fetchServerRooms,
+  leaveServerRoom, proposeServerAppointment, reportServerRoom, sendServerRoomMessage, type RoomServerResult,
 } from './rooms-server';
 import { loadRoomReads } from './room-reads';
 
 type SyncState = {
   serverRooms: boolean;
-  connections: { id: string; ended?: boolean; fetchedUpTo?: string; messages: { id: string; sending?: true; failed?: true }[] }[];
-  sendToPerson: (id: string, text: string) => boolean;
+  connections: { id: string; ended?: boolean; fetchedUpTo?: string; messages: { id: string; sending?: true; failed?: true; appointmentId?: string }[] }[];
+  sendToPerson: (id: string, text: string, proposal?: MeetingDetails, target?: MeetingProposalTarget) => boolean;
+  acceptMeeting: (id: string, messageId: string) => void;
+  declineMeeting: (id: string, messageId: string) => void;
+  cancelMeeting: (id: string, messageId: string) => void;
+  showServerAppointments: (roomId: string, appointments: AppointmentDto[]) => void;
   endConnection: (id: string) => void;
   reportFadedConversation: (id: string) => void;
   leaveConnection: (id: string) => void;
@@ -42,8 +51,17 @@ export type RoomSyncDeps = {
   faded: (roomId: string) => Promise<RoomServerResult<RoomDto>>;
   leave: (roomId: string) => Promise<RoomServerResult<void>>;
   report: (roomId: string, input: RoomReportInput) => Promise<RoomServerResult<void>>;
+  propose: (roomId: string, input: ProposeAppointmentInput) => Promise<RoomServerResult<AppointmentResultDto>>;
+  accept: (roomId: string, appointmentId: string) => Promise<RoomServerResult<AppointmentResultDto>>;
+  decline: (roomId: string, appointmentId: string, input: DeclineAppointmentInput) => Promise<RoomServerResult<AppointmentResultDto>>;
+  cancel: (roomId: string, appointmentId: string) => Promise<RoomServerResult<AppointmentResultDto>>;
   newClientId: () => string;
 };
+
+/** 보낼 번호 — 다시 보낼 때 같은 번호를 쓰려고 화면이 미리 받아 둘 수 있다 */
+export function newRoomClientId() {
+  return `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
 
 const live: RoomSyncDeps = {
   state: () => useAppStore.getState(),
@@ -57,7 +75,11 @@ const live: RoomSyncDeps = {
   faded: roomId => fadeServerRoom(roomId),
   leave: roomId => leaveServerRoom(roomId),
   report: (roomId, input) => reportServerRoom(roomId, input),
-  newClientId: () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
+  propose: (roomId, input) => proposeServerAppointment(roomId, input),
+  accept: (roomId, appointmentId) => acceptServerAppointment(roomId, appointmentId),
+  decline: (roomId, appointmentId, input) => declineServerAppointment(roomId, appointmentId, input),
+  cancel: (roomId, appointmentId) => cancelServerAppointment(roomId, appointmentId),
+  newClientId: newRoomClientId,
 };
 
 export type RoomSyncResult = 'ok' | GalpiFailure;
@@ -102,6 +124,8 @@ export async function refreshRoomMessages(roomId: string, deps: RoomSyncDeps = l
     return;
   }
   if (result.value.messages.length > 0) deps.state().showServerMessages(roomId, result.value.messages, true);
+  // 카드의 상태는 새 메시지 없이도 바뀔 수 있다(끝나 취소됨 등) — 받을 때마다 약속 목록을 씌운다. 약속은 지워지지 않아 빈 목록이면 씌울 것이 없다
+  if (result.value.appointments.length > 0) deps.state().showServerAppointments(roomId, result.value.appointments);
   if (result.value.ended && room && !room.ended) await refreshServerRooms(deps);
 }
 
@@ -168,4 +192,64 @@ export async function reportRoomOn(roomId: string, input: RoomReportInput, deps:
   const result = await deps.report(roomId, input);
   if (!(await sameAccount(account, deps))) return 'login';
   return result.kind === 'ok' ? 'ok' : result.reason;
+}
+
+/** 카드 메시지 번호 → 서버 약속 번호. 모르면 null */
+function appointmentOf(state: SyncState, roomId: string, messageId: string): string | null {
+  return state.connections.find(c => c.id === roomId)?.messages.find(m => m.id === messageId)?.appointmentId ?? null;
+}
+
+async function settleAppointment(roomId: string, run: () => Promise<RoomServerResult<AppointmentResultDto>>, deps: RoomSyncDeps): Promise<RoomSyncResult> {
+  const account = await accountNow(deps);
+  return settle(account, run(), deps, value => {
+    deps.state().showServerMessages(roomId, value.messages);
+    deps.state().showServerAppointments(roomId, value.appointments);
+  });
+}
+
+/**
+ * 약속 보내기 (약속과 만남 설계 7장) — target 이 메시지 번호면 그 카드에 다른 날 제안, editPendingId 면 내 제안 고치기.
+ * 서버 계정은 카드 메시지 번호를 약속 번호로 바꿔 보낸다. 예시 계정은 지금처럼 앱 안에서.
+ * clientId — 화면이 한 번 만들어 다시 보낼 때도 같은 것을 넘긴다(응답만 잃은 요청이 카드를 두 장 만들지 않는다)
+ */
+export async function proposeOn(roomId: string, text: string, details: MeetingDetails, target?: MeetingProposalTarget, deps: RoomSyncDeps = live,
+  clientId = deps.newClientId()): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) return state.sendToPerson(roomId, text, details, target) ? 'ok' : 'failed';
+  const targetId = typeof target === 'string' ? target : target?.editPendingId;
+  const appointmentId = targetId ? appointmentOf(state, roomId, targetId) : null;
+  if (targetId && !appointmentId) return 'failed';
+  const input: ProposeAppointmentInput = {
+    clientId, when: details.when, place: details.place,
+    ...(details.address ? { address: details.address } : {}),
+    ...(details.venueId ? { venueId: details.venueId } : {}),
+    ...(appointmentId && typeof target === 'string' ? { replyTo: appointmentId } : {}),
+    ...(appointmentId && typeof target === 'object' ? { editOf: appointmentId } : {}),
+  };
+  return settleAppointment(roomId, () => deps.propose(roomId, input), deps);
+}
+
+export async function acceptOn(roomId: string, messageId: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) { state.acceptMeeting(roomId, messageId); return 'ok'; }
+  const appointmentId = appointmentOf(state, roomId, messageId);
+  if (!appointmentId) return 'failed';
+  return settleAppointment(roomId, () => deps.accept(roomId, appointmentId), deps);
+}
+
+export async function declineOn(roomId: string, messageId: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) { state.declineMeeting(roomId, messageId); return 'ok'; }
+  const appointmentId = appointmentOf(state, roomId, messageId);
+  if (!appointmentId) return 'failed';
+  return settleAppointment(roomId, () => deps.decline(roomId, appointmentId, { clientId: deps.newClientId() }), deps);
+}
+
+/** 확정 약속 취소 — messageId 는 확정된 카드의 메시지 번호(만남의 proposalId) */
+export async function cancelOn(roomId: string, messageId: string, deps: RoomSyncDeps = live): Promise<RoomSyncResult> {
+  const state = deps.state();
+  if (!state.serverRooms) { state.cancelMeeting(roomId, messageId); return 'ok'; }
+  const appointmentId = appointmentOf(state, roomId, messageId);
+  if (!appointmentId) return 'failed';
+  return settleAppointment(roomId, () => deps.cancel(roomId, appointmentId), deps);
 }

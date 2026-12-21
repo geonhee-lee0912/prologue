@@ -1,9 +1,12 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { MeetingVenueReview } from '../../components/MeetingVenueReview';
 import { SettingsPage } from '../../components/SettingsList';
-import { canReviewVenue, reviewKey } from '../../domain/venue-reviews';
+import { canReviewVenue, hasServerVisit, reviewKey } from '../../domain/venue-reviews';
+import { refreshServerRooms } from '../../lib/rooms-sync';
+import { refreshVenueVisits } from '../../lib/venue-visits';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -11,7 +14,9 @@ export default function MyVenueReviews() {
   const router = useRouter();
   const meetings = useAppStore(s => s.meetings);
   const preview = useAppStore(s => s.venueReviewPreview);
-  const visits = meetings.filter(m => canReviewVenue(m, new Date()) && (m.reviewAppointmentId || (__DEV__ && preview)))
+  // 서버 계정은 만남 기록이 대화방에 실려 온다 — 열 때 받아 둔다. 목록에 없는 대화방(나감·차단)의 만남은 후기 자리로 (리뷰 12-21)
+  useFocusEffect(useCallback(() => { void refreshServerRooms(); void refreshVenueVisits(); }, []));
+  const visits = meetings.filter(m => canReviewVenue(m, new Date()) && (hasServerVisit(m) || (__DEV__ && preview)))
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
   return <SettingsPage title="내 장소 후기" back={() => router.canGoBack() ? router.back() : router.replace('/settings')}>
     <View style={styles.body}>

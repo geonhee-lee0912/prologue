@@ -10,6 +10,12 @@ import { VenueFeedbackService } from './venue-feedback.service';
 export class VenueFeedbackController {
   constructor(private readonly feedback: VenueFeedbackService) {}
 
+  @Get('me/venue-visits')
+  @Header('Cache-Control', 'private, no-store')
+  visits(@CurrentUser() user: CurrentUserData) {
+    return this.feedback.visits(user.userId);
+  }
+
   @Get('appointments/:appointmentId/venue-feedback')
   @Header('Cache-Control', 'private, no-store')
   own(@CurrentUser() user: CurrentUserData, @Param('appointmentId') appointmentId: string) {

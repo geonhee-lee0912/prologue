@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { VenueFeedbackContribution, VenueFeedbackInput } from '@prologue/shared';
 import { SCENARIOS, firstReplyPreview, showMeetingToRecipient } from '../mock/scenarios';
 import { acceptMeeting, sendToPerson } from './actions';
-import { canReviewVenue, previewVenueSummaries, recommendVenues, reviewKey, savePreviewVenueReview } from './venue-reviews';
+import { canReviewVenue, hasServerVisit, previewVenueSummaries, recommendVenues, reviewKey, savePreviewVenueReview } from './venue-reviews';
 
 const now = new Date('2026-11-29T02:00:00Z');
 const visit = { ...SCENARIOS.meetingAndLetter(now).meetings[0], attendance: 'met' as const };
@@ -74,5 +74,14 @@ describe('약속 장소 후기', () => {
       { venueId: 'near-a', tags: ['roomy', 'easy_access'] }, { venueId: 'near-b', tags: ['quiet'] }], ['quiet']);
     expect(picks.map(p => p.place.venueId)).toEqual(['near-b', 'near-a']);
     expect(picks[0].matched).toEqual(['quiet']);
+  });
+});
+
+describe('서버 약속의 장소 후기 자리 (약속과 만남 설계 5장)', () => {
+  const base = { connectionId: 'R1', date: '2026-12-20T09:00:00.000Z', feedbackGiven: false, place: '어니언 성수', attendance: 'met' as const };
+  it('서버가 이어 준 약속이고 예시 장소에서 만났을 때만 서버에 후기 자리가 있다', () => {
+    expect(hasServerVisit({ ...base, reviewAppointmentId: 'A1', venueId: 'onion-seongsu' })).toBe(true);
+    expect(hasServerVisit({ ...base, reviewAppointmentId: 'A1' })).toBe(false);
+    expect(hasServerVisit({ ...base, venueId: 'onion-seongsu', proposalId: 'm1' })).toBe(false);
   });
 });
