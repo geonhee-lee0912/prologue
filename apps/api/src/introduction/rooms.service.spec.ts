@@ -103,6 +103,35 @@ describe('대화방 목록과 메시지', () => {
   });
 });
 
+describe('대화방 응답의 약속 (약속과 만남 설계 7장)', () => {
+  it('약속 목록이 따라오고, 내 참석 답만 보인다 — 상대 참석 답은 어디에도 없다', async () => {
+    const { db, service, intro } = await setup();
+    const appt = await db.appointment.create({
+      data: { introductionId: intro.id, proposerId: 'him-id', clientId: 'p1', when: at(30), place: '어니언 성수', address: '서울 성동구', venueId: 'onion-seongsu', status: 'confirmed' },
+    });
+    await db.appointmentSide.create({ data: { appointmentId: appt.id, userId: 'her-id', attendance: 'met' } });
+    await db.appointmentSide.create({ data: { appointmentId: appt.id, userId: 'him-id', attendance: 'noShow' } });
+    await db.personMessage.create({ data: { introductionId: intro.id, senderId: 'him-id', body: '약속 제안', clientId: 'p1', createdAt: at(1), kind: 'proposal', appointmentId: appt.id } });
+
+    const { rooms } = await service.list('her-id', at(2));
+    const got = await service.messages('her-id', intro.id, undefined);
+    const expected = { id: appt.id, from: 'them', when: at(30).toISOString(), place: '어니언 성수', address: '서울 성동구', venueId: 'onion-seongsu', status: 'confirmed', myAttendance: 'met' };
+    expect(rooms[0].appointments).toEqual([expected]);
+    expect(got.appointments).toEqual([expected]);
+    expect(got.messages[0]).toMatchObject({ from: 'them', kind: 'proposal', appointmentId: appt.id });
+    expect(JSON.stringify([rooms, got])).not.toContain('noShow');
+    expect((await service.messages('him-id', intro.id, undefined)).appointments[0]).toMatchObject({ from: 'me', myAttendance: 'noShow' });
+  });
+
+  it('글 메시지에는 종류·약속 번호가 없다', async () => {
+    const { service, intro, send } = await setup();
+    await send('her-id', '안녕하세요', at(1));
+    const [message] = (await service.messages('her-id', intro.id, undefined)).messages;
+    expect(message).not.toHaveProperty('kind');
+    expect(message).not.toHaveProperty('appointmentId');
+  });
+});
+
 describe('보내기', () => {
   it('보내면 상대에게 이름·본문 없는 푸시가 간다', async () => {
     const { push, send, intro } = await setup();

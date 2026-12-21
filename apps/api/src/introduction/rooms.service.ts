@@ -2,6 +2,10 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Introduction, IntroductionSide, PersonMessage, Prisma } from '@prisma/client';
 import {
+  type AppointmentDto,
+  type AppointmentStatusDto,
+  ATTENDANCE_KEYS,
+  type AttendanceKey,
   ErrorCode,
   PERSON_CHAT_COPY,
   POLICY,
@@ -28,7 +32,7 @@ import { cutOff } from './letters.service';
 import { lapsedOutcome, outcomeOnEnd, outcomeOnSend, restoredConnectedAt } from './room-rules';
 
 type Tx = Prisma.TransactionClient;
-type Db = Pick<Tx, 'introduction' | 'introductionSide' | 'user' | 'block'>;
+type Db = Pick<Tx, 'introduction' | 'introductionSide' | 'user' | 'block' | 'appointment' | 'appointmentSide'>;
 
 const DAY_MS = 86_400_000;
 const PHOTO_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -78,7 +82,7 @@ export class RoomsService {
       orderBy: { createdAt: 'asc' },
     });
     const ended = intro.endedAt ? { at: intro.endedAt.toISOString(), kind: endKind(intro, userId) } : null;
-    return { messages: rows.map((m) => toMessageDto(m, userId)), ended, appointments: [] };
+    return { messages: rows.map((m) => toMessageDto(m, userId)), ended, appointments: await appointmentDtos(this.prisma, id, userId) };
   }
 
   async send(userId: string, id: string, input: SendPersonMessageInput, now = new Date()): Promise<PersonMessageDto> {
@@ -221,7 +225,7 @@ export class RoomsService {
       connectedAt: connectedAt.toISOString(),
       ended,
       lastMessage: last ? toMessageDto(last, userId) : null,
-      appointments: [],
+      appointments: await appointmentDtos(this.prisma, intro.id, userId),
     };
   }
 
@@ -243,5 +247,32 @@ function endKind(intro: Introduction, userId: string): RoomEndKindDto {
 
 function toMessageDto(message: PersonMessage, userId: string): PersonMessageDto {
   const mine = message.senderId === userId;
-  return { id: message.id, from: mine ? 'me' : 'them', text: message.body, at: message.createdAt.toISOString(), ...(mine ? { clientId: message.clientId } : {}) };
+  const kind = message.kind === 'proposal' || message.kind === 'notice' ? message.kind : null;
+  return {
+    id: message.id, from: mine ? 'me' : 'them', text: message.body, at: message.createdAt.toISOString(),
+    ...(mine ? { clientId: message.clientId } : {}),
+    ...(kind ? { kind } : {}),
+    ...(kind && message.appointmentId ? { appointmentId: message.appointmentId } : {}),
+  };
+}
+
+/** 대화방의 약속 전부 — 참석 답은 내 것만 읽는다 (하드룰 6) */
+export async function appointmentDtos(db: Db, introductionId: string, userId: string): Promise<AppointmentDto[]> {
+  const rows = await db.appointment.findMany({ where: { introductionId }, orderBy: { createdAt: 'asc' } });
+  const mine = rows.length ? await db.appointmentSide.findMany({ where: { userId, appointmentId: { in: rows.map((a) => a.id) } } }) : [];
+  return rows.map((a) => {
+    const attendance = mine.find((side) => side.appointmentId === a.id)?.attendance;
+    return {
+      id: a.id,
+      from: a.proposerId === userId ? 'me' : 'them',
+      when: a.when.toISOString(),
+      place: a.place,
+      ...(a.address ? { address: a.address } : {}),
+      ...(a.venueId ? { venueId: a.venueId } : {}),
+      status: a.status as AppointmentStatusDto,
+      ...(a.replyToId ? { replyTo: a.replyToId } : {}),
+      ...(a.revisionOfId ? { revisionOf: a.revisionOfId } : {}),
+      ...(attendance && (ATTENDANCE_KEYS as readonly string[]).includes(attendance) ? { myAttendance: attendance as AttendanceKey } : {}),
+    };
+  });
 }
