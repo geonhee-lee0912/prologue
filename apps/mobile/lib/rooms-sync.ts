@@ -102,6 +102,8 @@ export async function sendRoomMessage(roomId: string, text: string, retryClientI
     return 'ok';
   }
   deps.state().failPersonMessage(roomId, clientId);
+  // 상대가 끝냈거나 끊긴 대화라면 화면이 끝남으로 바뀌게 대화방을 다시 받는다
+  if (result.reason !== 'login') await refreshServerRooms(deps);
   return result.reason;
 }
 

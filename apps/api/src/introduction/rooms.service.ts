@@ -108,7 +108,10 @@ export class RoomsService {
     return toMessageDto(result.saved, userId);
   }
 
-  /** 정중히 끝내기 — 두 사람 모두에게 끝나고, 상대에게는 갈피가 전한다. 두 번 눌러도 한 번 */
+  /**
+   * 정중히 끝내기 — 두 사람 모두에게 끝나고, 상대에게는 갈피가 전한다. 두 번 눌러도 한 번.
+   * 이 대화를 신고한 사람이 끝내면 갈피의 말 없이 닫는다(앱 끝내기 화면과 같다) — 상대에게는 까닭 없이 끝남만
+   */
   async end(userId: string, id: string, now = new Date()): Promise<RoomDto> {
     const line = await this.prisma.$transaction(async (tx) => {
       const { intro, theirs } = await this.lockRoom(tx, userId, id);
@@ -116,7 +119,8 @@ export class RoomsService {
       const reported = (await tx.report.findFirst({ where: { reporterId: userId, introductionId: id } })) !== null;
       const lapsed = lapsedOutcome(intro, now);
       const outcome = lapsed ? { outcome: lapsed.outcome, outcomeAt: lapsed.at } : settle(outcomeOnEnd(intro, reported), now);
-      await tx.introduction.update({ where: { id }, data: { endedAt: now, endReason: 'polite', endedBy: userId, ...outcome } });
+      await tx.introduction.update({ where: { id }, data: { endedAt: now, endReason: reported ? 'review' : 'polite', endedBy: userId, ...outcome } });
+      if (reported) return null;
       const me = await tx.user.findUnique({ where: { id: userId }, select: { profile: { select: { displayName: true } } } });
       return appendGalpiLine(tx, theirs.userId, politeEndNoteFrom(me?.profile?.displayName ?? ''), now);
     });
@@ -229,6 +233,7 @@ function settle(outcome: 'endedEarly' | 'review' | null, now: Date) {
 function endKind(intro: Introduction, userId: string): RoomEndKindDto {
   if (intro.endReason === 'polite') return intro.endedBy === userId ? 'me' : 'them';
   if (intro.endReason === 'faded' && intro.endedBy === userId) return 'faded';
+  if (intro.endReason === 'review' && intro.endedBy === userId) return 'me';
   return 'closed';
 }
 

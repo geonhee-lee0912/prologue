@@ -17,6 +17,7 @@ export default function SafetyScreen() {
   const letters = useAppStore(s => s.letters);
   const receipts = useAppStore(s => s.reportReceipts);
   const blockRoom = useAppStore(s => s.blockIntroduction);
+  const serverRooms = useAppStore(s => s.serverRooms);
   const subject = findSafetySubject({ connections: rooms, letters }, { roomId, letterId }, new Date());
   const room = subject?.room;
   // 서버가 닫은 편지에는 상대 이름이 없다 — 차단한 직후에는 누른 때의 이름으로 "차단한 상대예요"를 보인다
@@ -27,11 +28,13 @@ export default function SafetyScreen() {
   const [blocking, setBlocking] = useState(false);
   const [blockFailure, setBlockFailure] = useState<Exclude<LetterSyncResult, 'ok'>>();
   const block = async () => {
-    if (room) { blockRoom({ roomId: room.id }); return; }
-    if (!letterId || blocking) return;
+    // 서버 대화방은 대화방 번호가 편지 번호라 편지 차단으로 서버에 남긴다 (사람과의 대화 설계 4장 10번)
+    if (room && !serverRooms) { blockRoom({ roomId: room.id }); return; }
+    const target = room ? room.letterId : letterId;
+    if (!target || blocking) return;
     setBlocking(true);
     setBlockFailure(undefined);
-    const result = await blockLetterOn(letterId);
+    const result = await blockLetterOn(target);
     setBlocking(false);
     if (result === 'ok') setBlockedName(name);
     else setBlockFailure(result);

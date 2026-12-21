@@ -79,7 +79,9 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, { send: async (id, input) => { calls.push(`server:send:${id}:${input.clientId}`); return { kind: 'failed', reason: 'failed' }; } });
     expect(await sendRoomMessage('R1', '안녕하세요', undefined, d)).toBe('failed');
     expect(await sendRoomMessage('R1', '안녕하세요', 'c1', d)).toBe('failed');
-    expect(calls).toEqual(['pending:R1:c1:안녕하세요', 'server:send:R1:c1', 'fail:R1:c1', 'pending:R1:c1:안녕하세요', 'server:send:R1:c1', 'fail:R1:c1']);
+    // 실패하면 대화방을 다시 받는다 — 상대가 끝낸 대화라면 화면이 끝남으로 바뀐다
+    expect(calls).toEqual(['pending:R1:c1:안녕하세요', 'server:send:R1:c1', 'fail:R1:c1', 'server:list', 'show:rooms:1',
+      'pending:R1:c1:안녕하세요', 'server:send:R1:c1', 'fail:R1:c1', 'server:list', 'show:rooms:1']);
   });
 
   it('빈 글은 보내지 않는다', async () => {

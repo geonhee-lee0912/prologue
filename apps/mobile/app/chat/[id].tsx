@@ -4,9 +4,10 @@
  * 읽음 표시·온라인 상태 없음(하드룰 6). 연락처 교환은 메뉴 안쪽, 권하지 않는다(하드룰 5).
  */
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { PERSON_CHAT_COPY } from '@prologue/shared';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { ChatDateChip, ChatRoomLayout, chatBubbleShape, chatSurfaces, useChatBubbleWidth } from '../../components/ChatRoomLayout';
 import { Photo } from '../../components/Photo';
@@ -18,6 +19,8 @@ import { meetingDate, meetingTime, ProposalCard } from '../../components/Proposa
 import { canAnswerMeeting, canEditSentMeeting, upcomingMeetings } from '../../domain/actions';
 import { Empty, Header, IconButton, Screen } from '../../components/ui';
 import { revealedProfile } from '../../domain/letters';
+import { ROOM_POLL_MS, shouldPollRoom } from '../../domain/room-poll';
+import { refreshRoomMessages, refreshServerRooms, sendRoomMessage } from '../../lib/rooms-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -63,6 +66,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const meetings = useAppStore(s => s.meetings);
   const markPersonRead = useAppStore((s) => s.markPersonRead);
   const markCelebrated = useAppStore((s) => s.markCelebrated);
+  const serverRooms = useAppStore(s => s.serverRooms);
   const [draft, setDraft] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -79,6 +83,19 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   useEffect(() => {
     if (connectionId && !celebrated) markCelebrated(connectionId);
   }, [connectionId, celebrated, markCelebrated]);
+
+  // 서버 대화방 — 들어올 때·앱이 앞으로 올 때 받고, 열어 둔 동안 몇 초마다 새 메시지를 받는다 (사람과의 대화 설계 2·9장)
+  const polling = shouldPollRoom(connection, serverRooms);
+  useFocusEffect(useCallback(() => {
+    if (!id) return;
+    void refreshServerRooms();
+    void refreshRoomMessages(id);
+    const foreground = AppState.addEventListener('change', status => {
+      if (status === 'active') { void refreshServerRooms(); void refreshRoomMessages(id); }
+    });
+    const timer = polling ? setInterval(() => { if (AppState.currentState === 'active') void refreshRoomMessages(id); }, ROOM_POLL_MS) : undefined;
+    return () => { foreground.remove(); if (timer) clearInterval(timer); };
+  }, [id, polling]));
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/friends'));
 
@@ -103,7 +120,8 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const photoUri = connection.ended ? null : profile?.photoUri ?? connection.photoUri;
   const send = () => {
     if (!draft.trim()) return;
-    sendToPerson(connection.id, draft);
+    if (serverRooms) void sendRoomMessage(connection.id, draft);
+    else sendToPerson(connection.id, draft);
     setDraft('');
   };
 
@@ -136,7 +154,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
         <Text style={[TYPE.action, { color: t.ink }]}>갈피</Text>
         <Text style={[TYPE.supporting, { color: t.sub }]}>{politeEndNoteFrom(connection.name)}</Text>
       </View>}
-      <Text style={[styles.ended, { color: t.sub }]}>연결이 끝났어요</Text>
+      <Text style={[styles.ended, { color: t.sub }]}>{connection.endKind === 'closed' ? PERSON_CHAT_COPY.closedNote : '연결이 끝났어요'}</Text>
     </View>
   ) : (
     <View style={[chatSurfaces.composer, styles.inputRow, { borderColor: t.line, backgroundColor: t.bg }]}>
@@ -169,7 +187,8 @@ function PersonChat({ colors }: { colors: ChatColors }) {
         style={StyleSheet.absoluteFill}
       />
       <View style={[styles.menu, { backgroundColor: t.bg, borderColor: t.line }]}>
-        {!connection.ended && <MenuItem label="약속 보내기" onPress={() => {
+        {/* 서버 대화방의 약속은 ③ 약속·만남에서 잇는다 */}
+        {!connection.ended && !serverRooms && <MenuItem label="약속 보내기" onPress={() => {
           setMenuOpen(false);
           router.push({ pathname: '/chat/meeting/[id]', params: { id: connection.id } });
         }} />}
@@ -254,8 +273,17 @@ function PersonChat({ colors }: { colors: ChatColors }) {
                     shape]}>
                     {message.text}
                   </Text>}
-                  {endsGroup && <Text style={[styles.timestamp, { color: t.sub }]}>{messageTime.format(new Date(message.at))}</Text>}
+                  {endsGroup && !message.sending && !message.failed && <Text style={[styles.timestamp, { color: t.sub }]}>{messageTime.format(new Date(message.at))}</Text>}
                 </View>
+                {message.sending && <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">보내는 중</Text>}
+                {message.failed && <View style={styles.retryLine}>
+                  <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">전송 실패</Text>
+                  {!connection.ended && <Pressable accessibilityRole="button" accessibilityLabel="다시 보내기" style={styles.retryButton}
+                    onPress={() => void sendRoomMessage(connection.id, message.text, message.clientId)}>
+                    <Ionicons name="refresh" size={15} color={t.ink} />
+                    <Text style={[TYPE.action, { color: t.ink }]}>다시 보내기</Text>
+                  </Pressable>}
+                </View>}
               </View>
             </View>
           </Fragment>
@@ -292,4 +320,6 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: SPACE.xs, padding: SPACE.s },
   input: { minHeight: 40, borderRadius: 20, paddingHorizontal: SPACE.m, paddingVertical: SPACE.s },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  retryLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
+  retryButton: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
 });

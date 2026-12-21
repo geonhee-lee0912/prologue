@@ -181,6 +181,16 @@ describe('정중히 끝내기', () => {
     expect(introOf(reported.db, reported.intro.id).outcome).toBe('review');
   });
 
+  it('이 대화를 신고한 사람이 끝내면 갈피의 말은 가지 않고, 상대에게는 까닭 없이 끝남만 보인다', async () => {
+    const { db, service, intro, push } = await setup();
+    await service.report('her-id', intro.id, { reportType: 'harassment' }, at(1));
+    const mine = await service.end('her-id', intro.id, at(2));
+    expect(mine.ended?.kind).toBe('me');
+    expect((await service.list('him-id', at(2))).rooms[0].ended?.kind).toBe('closed');
+    expect(db.galpiMessages.filter((m) => m.userId === 'him-id')).toEqual([]);
+    expect(push.sent).toEqual([]);
+  });
+
   it('기한이 지난 뒤 끝내면 기한 결과가 남는다', async () => {
     const { db, service, intro } = await setup();
     await service.end('her-id', intro.id, at(50));
