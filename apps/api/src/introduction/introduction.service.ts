@@ -9,6 +9,7 @@ import { profileLines } from '../galpi/prompt/reply-prompt';
 import { WikiService } from '../galpi/wiki/wiki.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
+import { lapsedOutcome } from './room-rules';
 import { ageAt, canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
 
 const HOUR_MS = 3_600_000;
@@ -57,6 +58,7 @@ export class IntroductionService {
   async runOnce(now = new Date()): Promise<number> {
     await this.closeExpired(now);
     await this.closeCutOff(now);
+    await this.judgeLapsed(now);
     await this.remind(now);
     if (this.config.get<string>('INTRODUCTIONS_OPEN') !== 'true') return 0;
     return this.match(now);
@@ -70,6 +72,23 @@ export class IntroductionService {
         if (count === 0) return;
         await clearClosedText(tx, intro.id);
         for (const userId of [intro.userAId, intro.userBId]) await appendGalpiLine(tx, userId, GALPI_COPY.letter.expired, now);
+      });
+    }
+  }
+
+  /**
+   * 첫인사·첫 답장 기한이 지난 대화의 결과를 남긴다 (사람과의 대화 설계 5장). 결과는 기한 시각으로 — 회차가 늦어도 같다.
+   * 갈피 줄·알림은 없다(무시의 결과는 ④). 보내기와 겹쳐도 결과가 비어 있을 때만 쓴다
+   */
+  async judgeLapsed(now: Date): Promise<void> {
+    const live = await this.prisma.introduction.findMany({ where: { status: 'connected', outcome: null } });
+    for (const intro of live) {
+      if (!lapsedOutcome(intro, now)) continue;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.introduction.updateMany({ where: { id: intro.id, status: 'connected' }, data: { status: 'connected' } });
+        const fresh = await tx.introduction.findUnique({ where: { id: intro.id } });
+        const lapsed = fresh && fresh.status === 'connected' ? lapsedOutcome(fresh, now) : null;
+        if (lapsed) await tx.introduction.updateMany({ where: { id: intro.id, outcome: null }, data: { outcome: lapsed.outcome, outcomeAt: lapsed.at } });
       });
     }
   }

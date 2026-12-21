@@ -357,3 +357,46 @@ describe('만료와 알림', () => {
     expect(remindersOf('b', GALPI_COPY.letter.reminder24) + remindersOf('b', GALPI_COPY.letter.reminder12)).toBe(0);
   });
 });
+
+describe('대화 기한 판정 (사람과의 대화 설계 5장)', () => {
+  async function connected(db: FakePrisma, connectedAt: Date, over: Record<string, unknown> = {}) {
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    return db.introduction.create({
+      data: { userAId: 'a', userBId: 'b', sentAt: connectedAt, expiresAt: new Date(connectedAt.getTime() + 72 * HOUR), status: 'connected', connectedAt, ...over },
+    });
+  }
+
+  it('아무도 인사하지 않고 48시간이면 기한 시각으로 남긴다 — 소개를 열지 않아도', async () => {
+    const db = new FakePrisma();
+    const start = kst(13, 10);
+    await connected(db, start);
+    const before = db.galpiMessages.length;
+    const { service, push } = make(db, { open: false });
+    await service.runOnce(new Date(start.getTime() + 50 * HOUR));
+    expect(db.introductions[0]).toMatchObject({ outcome: 'noGreeting', outcomeAt: new Date(start.getTime() + 48 * HOUR) });
+    expect(db.galpiMessages.length).toBe(before);
+    expect(push.sent).toEqual([]);
+  });
+
+  it('첫 메시지만 있고 48시간이면 답 없음', async () => {
+    const db = new FakePrisma();
+    const start = kst(13, 10);
+    const first = new Date(start.getTime() + 2 * HOUR);
+    await connected(db, start, { firstMessageAt: first, firstMessageBy: 'a' });
+    const { service } = make(db, { open: false });
+    await service.runOnce(new Date(first.getTime() + 47 * HOUR));
+    expect(db.introductions[0].outcome).toBeNull();
+    await service.runOnce(new Date(first.getTime() + 48 * HOUR));
+    expect(db.introductions[0]).toMatchObject({ outcome: 'noReply', outcomeAt: new Date(first.getTime() + 48 * HOUR) });
+  });
+
+  it('이미 정해진 결과는 그대로 둔다', async () => {
+    const db = new FakePrisma();
+    const start = kst(13, 10);
+    await connected(db, start, { outcome: 'established', outcomeAt: start });
+    const { service } = make(db, { open: false });
+    await service.runOnce(new Date(start.getTime() + 100 * HOUR));
+    expect(db.introductions[0]).toMatchObject({ outcome: 'established', outcomeAt: start });
+  });
+});
