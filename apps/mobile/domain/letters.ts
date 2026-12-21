@@ -50,6 +50,11 @@ export function isAwaitingMyAnswer(letter: Letter, now: Date): boolean {
   return AWAITING.includes(letter.status) && !isExpired(letter, now);
 }
 
+/** 상대의 답을 기다리는 편지인가 — 내가 공개를 허락했거나 수락했고, 아직 기한 안 (화면이 켜져 있는 동안 가끔 다시 받는다) */
+export function waitsForPartner(letter: Letter, now: Date): boolean {
+  return (letter.status === 'sharingRequested' || letter.status === 'acceptedWaiting') && !isLetterClosed(letter, now);
+}
+
 /** 닫힌 편지인가 — 넘김·만료는 닫히고, 답을 기다리는 편지는 기한이 지나면 조용히 닫힌다. 연결된 편지는 시간으로 닫히지 않는다 (앱 IA 5장) */
 export function isLetterClosed(letter: Letter, now: Date, connectionEnded = false): boolean {
   if (connectionEnded || letter.blockedByMe) return true;

@@ -13,12 +13,15 @@ import { IntroPostcard, LetterTasteLink } from '../../components/IntroPostcard';
 import { AcceptanceWaiting, TicketPicker } from '../../components/LetterAcceptance';
 import { Button, Empty, GalpiText, Header, IconButton, Screen } from '../../components/ui';
 import { connectsFree } from '../../domain/actions';
-import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile } from '../../domain/letters';
+import { availableConnectionTickets, expiryLabel, isLetterClosed, letterCardView, letterStampPhoto, revealedProfile, waitsForPartner } from '../../domain/letters';
 import { timeLeftLabel, untilLabel } from '../../domain/time';
 import { answerLetterOn, refreshServerLetters, shareLetterOn, withdrawLetterOn } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
+
+/** 상대의 답을 기다리는 동안 편지를 다시 받는 간격 */
+const PARTNER_CHECK_MS = 30_000;
 
 export default function LetterScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -79,6 +82,13 @@ export default function LetterScreen() {
     const foreground = AppState.addEventListener('change', status => { if (status === 'active' && focused.current) void refreshServerLetters(); });
     return () => foreground.remove();
   }, []);
+  // 상대의 공개 허락·수락을 기다리는 동안은 화면이 켜져 있으면 30초마다 다시 받는다 — 상대에게는 아무것도 보이지 않는다
+  const waiting = serverLetters && !!letter && waitsForPartner(letter, new Date());
+  useFocusEffect(useCallback(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => { if (AppState.currentState === 'active') void refreshServerLetters(); }, PARTNER_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [waiting]));
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/galpi/chat'));
 
