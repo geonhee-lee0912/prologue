@@ -162,6 +162,66 @@ describe('짝 찾기', () => {
     expect(llm.calls.map((c) => c.userId).sort()).toEqual(['a', 'c']);
   });
 
+  it('다시 판단할 때는 새로 온 후보를 먼저 보여 준다 — 맞는 사람이 다섯을 넘어도', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her({ readyAt: kst(9, 1) }));
+    for (let i = 1; i <= 6; i++) await ready(db, `old${i}`, him({ readyAt: kst(9, 2), birthYear: 1990 }));
+    const llm = new MockLlmProvider({ respond: () => '{"pick": null}' });
+    const { service } = make(db, { llm });
+    await service.runOnce(kst(10));
+    await ready(db, 'new', him({ readyAt: kst(10, 21, 30), birthYear: 1980 }));
+    llm.calls.length = 0;
+    await service.runOnce(kst(12));
+    const toA = llm.calls.find((c) => c.userId === 'a')!;
+    expect(toA.messages.map((m) => m.content).join('\n')).toContain('나이 46');
+  });
+
+  it('갈피에게 보내는 기록은 장마다 최근 것 — 한 장이 많아도 다른 장이 빠지지 않는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    await db.wikiClaim.create({ data: { userId: 'a', page: 'now', text: '퇴근하면 수영을 간다' } });
+    for (let i = 0; i < 45; i++) await db.wikiClaim.create({ data: { userId: 'a', page: 'met', text: `만난 뒤 이야기 ${i}` } });
+    const { service, llm } = make(db);
+    await service.runOnce(NOW);
+    const sent = llm.calls.flatMap((c) => c.messages.map((m) => m.content)).join('\n');
+    // '요즘의 나' 장의 문장이 뒤 장에 밀려 빠지지 않는다
+    expect(sent).toContain('퇴근하면 수영을 간다');
+    expect(sent).toContain('만난 뒤 이야기 44');
+    expect(sent).not.toContain('만난 뒤 이야기 0 ');
+  });
+
+  it('갈피가 판단하는 사이 차단하거나 소개를 쉬면 편지를 보내지 않는다', async () => {
+    for (const change of ['block', 'pause'] as const) {
+      const db = new FakePrisma();
+      await ready(db, 'a', her());
+      await ready(db, 'b', him());
+      const llm = new MockLlmProvider({
+        respond: (request) => {
+          if (change === 'block') void db.block.create({ data: { blockerId: 'b', blockedId: 'a' } });
+          else db.users.find((u) => u.id === 'b')!.introductionsPaused = true;
+          return galpiMockRespond(request);
+        },
+      });
+      const { service, push } = make(db, { llm });
+      expect(await service.runOnce(NOW), change).toBe(0);
+      expect(db.introductions, change).toHaveLength(0);
+      expect(push.sent, change).toHaveLength(0);
+    }
+  });
+
+  it('편지 보낸 시각은 분 단위로 맞춘다 — 매시 회차가 몇 ms 이르게 돌아도 알림이 한 시간 밀리지 않게', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const { service } = make(db);
+    await service.runOnce(new Date(NOW.getTime() + 5 * 60_000 + 37));
+    expect(db.introductions[0].sentAt).toEqual(new Date(NOW.getTime() + 5 * 60_000));
+    // 48시간 뒤 회차가 sentAt 보다 3ms 이르게 시작해도(:05:00.034) 24시간 알림이 간다
+    await service.runOnce(new Date(NOW.getTime() + 48 * HOUR + 5 * 60_000 + 34));
+    expect(db.galpiMessages.filter((m) => m.content === GALPI_COPY.letter.reminder24)).toHaveLength(2);
+  });
+
   it('알게 됨·준비 끝·본인인증·대표 사진·소개 쉬기 중 하나라도 아니면 받지 않는다', async () => {
     const cases: ReadyOptions[] = [
       { known: false },
@@ -172,6 +232,8 @@ describe('짝 찾기', () => {
       { introductionsPaused: true },
       { status: 'suspended' },
       { meetingAreas: [] },
+      // AI 동의(민감정보)를 거둔 사람은 서고를 갈피에게 보내지 않는다 — 기준으로도 후보로도
+      { consents: [{ consentType: 'sensitive_info', agreed: true, agreedAt: kst(9, 1) }, { consentType: 'sensitive_info', agreed: false, agreedAt: kst(9, 2) }] },
     ];
     for (const bad of cases) {
       const db = new FakePrisma();

@@ -15,7 +15,8 @@ const HOUR_MS = 3_600_000;
 /** 짝 판단에 넘기는 서고 장 — 다음에 꺼낼 것은 넘기지 않는다 */
 const MATCH_PAGES: WikiPageKey[] = ['now', 'people', 'relationship', 'met', 'attraction'];
 /** 한 사람의 서고 문장 수 상한 (최근 것부터) — 프롬프트 길이를 묶는다 */
-const MAX_CLAIMS = 40;
+/** 장마다 최근 몇 문장 — 다섯 장 × 8 = 40. 한 장이 많아도 다른 장이 밀려 빠지지 않는다 */
+const MAX_CLAIMS_PER_PAGE = 8;
 /** 만료 알림 (남은 시간) — 작은 것부터 본다 */
 const REMINDERS = [12, 24] as const;
 
@@ -91,7 +92,9 @@ export class IntroductionService {
     }
   }
 
-  async match(now: Date): Promise<number> {
+  async match(at: Date): Promise<number> {
+    // 분 단위로 맞춘다 — 보낸 시각이 기한·알림의 기준이라, 다음 회차가 몇 ms 이르게 돌아도 한 시간 밀리지 않게
+    const now = new Date(Math.floor(at.getTime() / 60_000) * 60_000);
     const members = await this.eligible(now);
     if (members.length < 2) return 0;
     const histories = await this.histories(members.map((m) => m.id), now);
@@ -106,8 +109,10 @@ export class IntroductionService {
       if (!fits.length) continue;
       const judged = lastJudged.get(self.id);
       if (judged && !fits.some((c) => c.readyAt > judged)) continue;
+      // 다시 판단하는 까닭은 새 후보 — 새로 온 사람을 앞에 두어야 다섯 명 안에 들어간다
+      const ordered = judged ? [...fits.filter((c) => c.readyAt > judged), ...fits.filter((c) => c.readyAt <= judged)] : fits;
       try {
-        const partnerId = await this.judgeAndSend(self, fits.slice(0, POLICY.introduction.llmCandidateLimit), now);
+        const partnerId = await this.judgeAndSend(self, ordered.slice(0, POLICY.introduction.llmCandidateLimit), now);
         if (partnerId) {
           taken.add(self.id);
           taken.add(partnerId);
@@ -131,7 +136,9 @@ export class IntroductionService {
         consents: { where: { consentType: 'sensitive_info' }, orderBy: { agreedAt: 'desc' }, take: 1, select: { consentType: true, agreed: true } },
       },
     });
-    const usable = users.filter((u) => u.auth?.identityVerified && u.meetingAreas.length > 0 && u.gender !== 'other' && u.targetGender !== 'other');
+    // AI 동의(민감정보 별도 동의)를 거둔 사람의 서고는 갈피에게 보내지 않는다 — 갈피 대화·먼저 말 걸기와 같은 기준 (CLAUDE.md 10.2b)
+    const consented = (u: (typeof users)[number]) => u.consents[0]?.agreed === true;
+    const usable = users.filter((u) => consented(u) && u.auth?.identityVerified && u.meetingAreas.length > 0 && u.gender !== 'other' && u.targetGender !== 'other');
     const ids = usable.map((u) => u.id);
     const [states, readyLines, photos] = await Promise.all([
       this.prisma.galpiState.findMany({ where: { userId: { in: ids }, knownAt: { not: null } } }),
@@ -206,6 +213,11 @@ export class IntroductionService {
     }
     const partner = candidates[people.findIndex((p) => p.alias === pick.alias) - 1];
     const lines = await this.prisma.$transaction(async (tx) => {
+      // 갈피가 판단하는 사이(몇 초) 차단하거나 소개를 쉬었으면 보내지 않는다
+      const still = await tx.user.findMany({ where: { id: { in: [self.id, partner.id] }, status: 'active', introductionsPaused: false } });
+      const blocked = (await tx.block.findFirst({ where: { blockerId: self.id, blockedId: partner.id } }))
+        ?? (await tx.block.findFirst({ where: { blockerId: partner.id, blockedId: self.id } }));
+      if (still.length !== 2 || blocked) return null;
       const [userAId, userBId] = [self.id, partner.id].sort();
       const intro = await tx.introduction.create({
         data: { userAId, userBId, sentAt: now, expiresAt: new Date(now.getTime() + POLICY.introduction.letterExpiryHours * HOUR_MS) },
@@ -221,6 +233,7 @@ export class IntroductionService {
       }
       return arrived;
     });
+    if (!lines) return null;
     await Promise.all(lines.map((line) => this.notifier.notify(line.userId, line, 'letter')));
     return partner.id;
   }
@@ -242,7 +255,7 @@ export class IntroductionService {
   private async matchPerson(p: Candidate, alias: string): Promise<MatchPerson> {
     const snapshot = await this.wiki.snapshot(p.id);
     const clean = (text: string) => pseudonymize(text, { name: p.displayName ?? undefined });
-    const claims = MATCH_PAGES.flatMap((page) => snapshot.pages[page].map((c) => ({ id: c.id, page, text: clean(c.text) }))).slice(-MAX_CLAIMS);
+    const claims = MATCH_PAGES.flatMap((page) => snapshot.pages[page].slice(-MAX_CLAIMS_PER_PAGE).map((c) => ({ id: c.id, page, text: clean(c.text) })));
     const practicalFacts = Object.fromEntries(
       Object.entries(snapshot.facts).filter(([key]) => (PROFILE_ITEMS as Record<string, { kind: string }>)[key]?.kind === 'practical' && key !== 'area'),
     );
