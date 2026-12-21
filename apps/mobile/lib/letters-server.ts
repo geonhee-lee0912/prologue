@@ -1,5 +1,5 @@
 /**
- * 편지 서버 연결 (소개 엔진과 편지 설계 6장) — 목록, 공개 허락, 내 이야기, 수락·넘기기, 소개 쉬기.
+ * 편지 서버 연결 (소개 엔진과 편지 설계 6장) — 목록, 공개 허락, 내 이야기, 수락·넘기기, 차단, 소개 쉬기.
  * 로그인 토큰이 없으면 서버를 부르지 않는다(미리보기·로그인 전은 앱 안의 예시 편지로 돈다).
  * 이 파일의 함수는 throw 하지 않는다 — 실패는 이유로 돌려준다
  */
@@ -18,6 +18,7 @@ type Deps = {
   share: (token: string, letterId: string) => Promise<LetterDto>;
   story: (token: string, letterId: string, storyId: string, change: LetterStoryChangeInput) => Promise<LetterDto>;
   answer: (token: string, letterId: string, input: LetterAnswerInput) => Promise<LetterDto>;
+  block: (token: string, letterId: string) => Promise<LetterDto>;
   pause: (token: string, paused: boolean) => Promise<{ paused: boolean }>;
 };
 
@@ -30,6 +31,7 @@ const live: Deps = {
   share: async (token, id) => withPhotoBase(await api.letterShare(token, id), API_BASE_URL),
   story: async (token, id, storyId, change) => withPhotoBase(await api.letterStory(token, id, storyId, change), API_BASE_URL),
   answer: async (token, id, input) => withPhotoBase(await api.letterAnswer(token, id, input), API_BASE_URL),
+  block: async (token, id) => withPhotoBase(await api.letterBlock(token, id), API_BASE_URL),
   pause: (token, paused) => api.lettersPause(token, paused),
 };
 
@@ -49,4 +51,5 @@ export const changeServerLetterStory = (letterId: string, storyId: string, chang
   call(deps, token => deps.story(token, letterId, storyId, change));
 export const answerServerLetter = (letterId: string, input: LetterAnswerInput, deps: Deps = live) =>
   call(deps, token => deps.answer(token, letterId, input));
+export const blockServerLetter = (letterId: string, deps: Deps = live) => call(deps, token => deps.block(token, letterId));
 export const pauseServerLetters = (paused: boolean, deps: Deps = live) => call(deps, token => deps.pause(token, paused));

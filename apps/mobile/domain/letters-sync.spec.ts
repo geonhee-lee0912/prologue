@@ -1,6 +1,6 @@
 import type { LetterDto, LettersDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { answerLetterOn, changeOwnStoryOn, refreshServerLetters, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
+import { answerLetterOn, blockLetterOn, changeOwnStoryOn, refreshServerLetters, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }));
@@ -21,6 +21,7 @@ function deps(serverLetters: boolean, overrides: Partial<LetterSyncDeps> = {}) {
       calls.push(`mock:answer:${id}:${answer}:${options?.reason ?? ''}:${options?.ticketId ?? ''}`),
     changeOwnLetterStory: (id: string, storyId: string | null) => calls.push(`mock:story:${id}:${storyId}`),
     setSetting: (key: string, value: boolean) => calls.push(`mock:setting:${key}:${value}`),
+    blockIntroduction: (target: { letterId?: string }) => calls.push('local:block:' + target.letterId),
     showServerLetters: (value: LettersDto) => calls.push('show:all:' + value.letters.length),
     showServerLetter: (value: LetterDto) => calls.push('show:one:' + value.id),
     showServerPause: (paused: boolean) => calls.push('show:pause:' + paused),
@@ -33,6 +34,7 @@ function deps(serverLetters: boolean, overrides: Partial<LetterSyncDeps> = {}) {
     share: async (id) => { calls.push('server:share:' + id); return { kind: 'ok', value: dto }; },
     story: async (id, storyId, change) => { calls.push(`server:story:${id}:${storyId}:${change.kind}`); return { kind: 'ok', value: dto }; },
     answer: async (id, input) => { calls.push(`server:answer:${id}:${input.answer}:${'reason' in input ? input.reason ?? '' : ''}`); return { kind: 'ok', value: dto }; },
+    block: async (id) => { calls.push('server:block:' + id); return { kind: 'ok', value: dto }; },
     pause: async (paused) => { calls.push('server:pause:' + paused); return { kind: 'ok', value: { paused } }; },
     newStoryId: () => 'n1',
     ...overrides,
@@ -132,5 +134,25 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, { currentAccount: async () => accounts.shift() ?? 'B' });
     expect(await setLetterPauseOn(true, d)).toBe('login');
     expect(calls).toEqual(['server:pause:true']);
+  });
+
+  it('편지 상대 차단은 서버에 남긴 뒤 이 기기에도 차단으로 둔다', async () => {
+    const { d, calls } = deps(true);
+    expect(await blockLetterOn('L1', d)).toBe('ok');
+    expect(calls).toEqual(['server:block:L1', 'local:block:L1', 'show:one:L1']);
+  });
+
+  it('차단을 서버에 남기지 못하면 이 기기에서도 차단하지 않고 이유를 돌려준다', async () => {
+    const { d, calls } = deps(true, { block: async () => ({ kind: 'failed', reason: 'failed' }) });
+    expect(await blockLetterOn('L1', d)).toBe('failed');
+    expect(calls).toEqual(['server:list', 'show:all:1']);
+  });
+});
+
+describe('예시 계정의 차단', () => {
+  it('앱 안에서만 차단한다', async () => {
+    const { d, calls } = deps(false);
+    expect(await blockLetterOn('L1', d)).toBe('ok');
+    expect(calls).toEqual(['local:block:L1']);
   });
 });

@@ -112,6 +112,13 @@ describe('서버 편지 합치기', () => {
     expect(merged.letters.map((l) => [l.id, l.status, !!l.openedByMe])).toEqual([['L0', 'open', false], ['L1', 'passed', true]]);
     expect(merged.ownLetterStories?.L1).toEqual([]);
   });
+
+  it('이 기기에서 차단한 편지는 서버 편지로 바꿔도 차단으로 남는다 — 다시 받아도 상대가 열리지 않게', () => {
+    const blocked = { ...letterFromServer(base), blockedByMe: true };
+    const open = { ...base, mySharing: true, partnerSharing: true };
+    expect(mergeServerLetters(state([blocked]), [open]).letters[0].blockedByMe).toBe(true);
+    expect(mergeServerLetter(state([blocked]), open).letters[0].blockedByMe).toBe(true);
+  });
 });
 
 describe('편지 사진 주소', () => {

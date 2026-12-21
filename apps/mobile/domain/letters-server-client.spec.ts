@@ -2,7 +2,7 @@ import { ErrorCode, type LetterDto, type LettersDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { fromServer } from '../lib/galpi-server';
-import { answerServerLetter, changeServerLetterStory, fetchServerLetters, pauseServerLetters, shareServerLetter } from '../lib/letters-server';
+import { answerServerLetter, blockServerLetter, changeServerLetterStory, fetchServerLetters, pauseServerLetters, shareServerLetter } from '../lib/letters-server';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 
@@ -19,6 +19,7 @@ function deps(token: string | null = 'token') {
     share: vi.fn(async () => letter),
     story: vi.fn(async () => letter),
     answer: vi.fn(async () => letter),
+    block: vi.fn(async () => letter),
     pause: vi.fn(async (_t: string, paused: boolean) => ({ paused })),
   };
 }
@@ -40,6 +41,12 @@ describe('편지 서버 연결', () => {
     await answerServerLetter('L1', { answer: 'pass', reason: '이유' }, d);
     expect(d.answer).toHaveBeenCalledWith('token', 'L1', { answer: 'pass', reason: '이유' });
     expect(await pauseServerLetters(true, d)).toEqual({ kind: 'ok', value: { paused: true } });
+  });
+
+  it('편지 상대 차단은 편지 번호로 보낸다 — 상대의 내부 ID 는 앱에 없다', async () => {
+    const d = deps();
+    expect(await blockServerLetter('L1', d)).toEqual({ kind: 'ok', value: letter });
+    expect(d.block).toHaveBeenCalledWith('token', 'L1');
   });
 
   it('실패는 던지지 않고 이유로 돌려준다', async () => {

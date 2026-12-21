@@ -181,6 +181,13 @@ export const api = {
       body: JSON.stringify(input),
     });
   },
+  /** 편지 상대 차단 — 편지 번호로. 편지는 양쪽 모두 닫힌다 */
+  letterBlock(accessToken: string, letterId: string) {
+    return request<LetterDto>(`/letters/${encodeURIComponent(letterId)}/block`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  },
   /** 소개 쉬기 켜기·끄기 */
   lettersPause(accessToken: string, paused: boolean) {
     return request<{ paused: boolean }>('/letters/pause', {

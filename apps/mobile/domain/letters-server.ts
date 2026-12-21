@@ -57,11 +57,15 @@ export function ownStoriesFromServer(dto: LetterDto): OwnLetterStory[] {
   return dto.myStories.map(s => ({ id: s.id, text: s.text, state: s.state, ...(s.previous ? { previous: s.previous } : {}) }));
 }
 
-/** 서버가 준 편지로 바꾼다. 서버에 없는 편지는 남기지 않는다(편지함 금지). 열어 본 표시는 앱의 것이라 남긴다 */
+/** 앱의 것이라 서버 편지로 바꿔도 남기는 표시 — 열어 봄, 이 기기에서 한 차단(차단한 편지는 다시 받아도 열리지 않는다) */
+function keptMarks(before: Letter | undefined): Pick<Letter, 'openedByMe' | 'blockedByMe'> {
+  return { ...(before?.openedByMe ? { openedByMe: true } : {}), ...(before?.blockedByMe ? { blockedByMe: true } : {}) };
+}
+
+/** 서버가 준 편지로 바꾼다. 서버에 없는 편지는 남기지 않는다(편지함 금지). 앱의 표시는 남긴다 */
 export function mergeServerLetters(state: Pick<AppState, 'letters' | 'ownLetterStories'>, dtos: LetterDto[]): Pick<AppState, 'letters' | 'ownLetterStories'> {
-  const opened = new Set(state.letters.filter(l => l.openedByMe).map(l => l.id));
   return {
-    letters: dtos.map(dto => ({ ...letterFromServer(dto), ...(opened.has(dto.id) ? { openedByMe: true } : {}) })),
+    letters: dtos.map(dto => ({ ...letterFromServer(dto), ...keptMarks(state.letters.find(l => l.id === dto.id)) })),
     ownLetterStories: Object.fromEntries(dtos.map(dto => [dto.id, ownStoriesFromServer(dto)])),
   };
 }
@@ -69,7 +73,7 @@ export function mergeServerLetters(state: Pick<AppState, 'letters' | 'ownLetterS
 /** 편지 하나만 바꾼다 — 답한 뒤 서버가 돌려준 편지 */
 export function mergeServerLetter(state: Pick<AppState, 'letters' | 'ownLetterStories'>, dto: LetterDto): Pick<AppState, 'letters' | 'ownLetterStories'> {
   const exists = state.letters.some(l => l.id === dto.id);
-  const next = { ...letterFromServer(dto), ...(state.letters.find(l => l.id === dto.id)?.openedByMe ? { openedByMe: true } : {}) };
+  const next = { ...letterFromServer(dto), ...keptMarks(state.letters.find(l => l.id === dto.id)) };
   return {
     letters: exists ? state.letters.map(l => (l.id === dto.id ? next : l)) : [next, ...state.letters],
     ownLetterStories: { ...state.ownLetterStories, [dto.id]: ownStoriesFromServer(dto) },

@@ -11,7 +11,7 @@ import type { OwnStoryChange } from '../domain/own-letter-stories';
 import { useAppStore } from '../state/app-store';
 import { authStorage } from './auth-storage';
 import { galpiUsesServer } from './galpi-server';
-import { answerServerLetter, changeServerLetterStory, fetchServerLetters, pauseServerLetters, shareServerLetter, type LetterServerResult } from './letters-server';
+import { answerServerLetter, blockServerLetter, changeServerLetterStory, fetchServerLetters, pauseServerLetters, shareServerLetter, type LetterServerResult } from './letters-server';
 
 type SyncState = {
   serverLetters: boolean;
@@ -20,6 +20,7 @@ type SyncState = {
   answerLetter: (id: string, answer: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }) => void;
   changeOwnLetterStory: (id: string, storyId: string | null, change: OwnStoryChange) => void;
   setSetting: (key: 'pauseLetters', value: boolean) => void;
+  blockIntroduction: (target: { letterId?: string; roomId?: string }) => void;
   showServerLetters: (value: LettersDto) => void;
   showServerLetter: (value: LetterDto) => void;
   showServerPause: (paused: boolean) => void;
@@ -34,6 +35,7 @@ export type LetterSyncDeps = {
   share: (id: string) => Promise<LetterServerResult<LetterDto>>;
   story: (id: string, storyId: string, change: LetterStoryChangeInput) => Promise<LetterServerResult<LetterDto>>;
   answer: (id: string, input: LetterAnswerInput) => Promise<LetterServerResult<LetterDto>>;
+  block: (id: string) => Promise<LetterServerResult<LetterDto>>;
   pause: (paused: boolean) => Promise<LetterServerResult<{ paused: boolean }>>;
   newStoryId: () => string;
 };
@@ -46,6 +48,7 @@ const live: LetterSyncDeps = {
   share: id => shareServerLetter(id),
   story: (id, storyId, change) => changeServerLetterStory(id, storyId, change),
   answer: (id, input) => answerServerLetter(id, input),
+  block: id => blockServerLetter(id),
   pause: paused => pauseServerLetters(paused),
   newStoryId: () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
 };
@@ -68,11 +71,13 @@ export async function refreshServerLetters(deps: LetterSyncDeps = live): Promise
   deps.state().showServerLetters(result.value);
 }
 
-async function settle(account: string | null, call: Promise<LetterServerResult<LetterDto>>, deps: LetterSyncDeps): Promise<LetterSyncResult> {
+async function settle(account: string | null, call: Promise<LetterServerResult<LetterDto>>, deps: LetterSyncDeps,
+  beforeShow?: () => void): Promise<LetterSyncResult> {
   const result = await call;
   if (!account || await accountNow(deps) !== account) return 'login';
   if (result.kind === 'ok') {
     latestLetters += 1;
+    beforeShow?.();
     deps.state().showServerLetter(result.value);
     return 'ok';
   }
@@ -109,6 +114,17 @@ export async function changeOwnStoryOn(id: string, storyId: string | null, chang
   if (!state.serverLetters) { state.changeOwnLetterStory(id, storyId, change); return 'ok'; }
   const account = await accountNow(deps);
   return settle(account, deps.story(id, storyId ?? deps.newStoryId(), change), deps);
+}
+
+/**
+ * 편지 상대 차단 — 서버 계정이면 서버에 남긴 뒤(편지는 양쪽 모두 닫힌다) 이 기기에도 차단으로 둔다.
+ * 서버에 남기지 못하면 이 기기에서도 차단하지 않는다 — 차단된 줄 알지만 상대 쪽 편지는 열려 있는 일이 없게
+ */
+export async function blockLetterOn(id: string, deps: LetterSyncDeps = live): Promise<LetterSyncResult> {
+  const state = deps.state();
+  if (!state.serverLetters) { state.blockIntroduction({ letterId: id }); return 'ok'; }
+  const account = await accountNow(deps);
+  return settle(account, deps.block(id), deps, () => deps.state().blockIntroduction({ letterId: id }));
 }
 
 /** 소개 쉬기 — 서버 계정이면 서버에 저장한다. 편지를 받기 전에도 설정할 수 있어 로그인으로 가른다 */
