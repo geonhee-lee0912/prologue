@@ -319,8 +319,10 @@ export async function cutOff(db: Pick<Tx, 'user' | 'block'>, intro: Pick<Introdu
 
 function statusOf(intro: Introduction, mine: IntroductionSide, now: Date, cut: boolean): LetterStatusDto {
   if (intro.status === 'passed') return mine.answer === 'pass' ? 'passed' : 'partnerPassed';
-  // 끊긴 연결과 대화가 끝난 연결은 닫힌 편지 — 상대 프로필·사진이 사라진다 (편지는 관계를 따라간다)
-  if (cut || intro.endedAt) return 'expired';
+  // 끊긴 연결과 대화가 끝난 연결은 닫힌 편지 — 상대 프로필·사진이 사라진다 (편지는 관계를 따라간다).
+  // 대화가 끝난 것은 따로 알린다 — 나가서 대화방이 없어져도 앱이 "기한이 지나"가 아니라 "닫힌 편지"로 보이게
+  if (cut) return 'expired';
+  if (intro.endedAt) return 'ended';
   if (intro.status === 'connected') return 'connected';
   if (intro.status === 'expired' || intro.expiresAt <= now) return 'expired';
   return 'open';

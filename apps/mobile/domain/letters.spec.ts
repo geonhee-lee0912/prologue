@@ -219,6 +219,12 @@ describe('대화방의 편지 카드', () => {
     expect(letterCardView(l, later, true)).toEqual(line('닫힌 편지'));
     expect(isLetterClosed(l, later, true)).toBe(true);
   });
+
+  it('대화가 끝난 편지는 나가서 연결이 사라져도 "닫힌 편지" — 기한이 지났다고 하지 않는다', () => {
+    const l: Letter = { ...one(), status: 'expired', chatEnded: true };
+    expect(letterCardView(l, sentAt, false)).toEqual(line('닫힌 편지'));
+    expect(isLetterClosed(l, sentAt)).toBe(true);
+  });
 });
 
 describe('대화방 위에 고정하는 편지', () => {

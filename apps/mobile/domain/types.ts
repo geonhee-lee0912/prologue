@@ -82,6 +82,8 @@ export type LetterStatus =
 export interface Letter {
   id: string;
   blockedByMe?: boolean;
+  /** 서버 계정 — 이 편지로 연결한 대화가 끝났다(나가서 대화방이 없어도 "닫힌 편지") */
+  chatEnded?: true;
   /** 1~2명 */
   candidates: StoryCandidate[];
   chosenCandidateId: string | null;

@@ -83,6 +83,11 @@ describe('서버 편지 → 앱 편지', () => {
     expect(expired.profiles).toEqual({});
   });
 
+  it('대화가 끝난 연결의 편지는 닫힌 편지 — 기한이 지났다고 하지 않는다 (나간 뒤에도, 리뷰 12-21)', () => {
+    const ended = letterFromServer({ ...base, status: 'ended', why: null, myStories: [], myAnswer: 'accept' });
+    expect(ended).toMatchObject({ status: 'expired', chatEnded: true, profiles: {} });
+  });
+
   it('내 이야기는 앱의 내 이야기로 — 되돌리기 할 앞 모습도', () => {
     expect(ownStoriesFromServer({ ...base, myStories: [{ id: 's1', text: '고친 글', state: 'approved', previous: { text: '처음 글', state: 'suggested' } }] })).toEqual([
       { id: 's1', text: '고친 글', state: 'approved', previous: { text: '처음 글', state: 'suggested' } },

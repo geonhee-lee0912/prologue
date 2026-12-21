@@ -195,7 +195,7 @@ describe('차단·탈퇴·정지', () => {
     await service.answer('him-id', intro.id, { answer: 'accept' }, NOW);
     db.introductions[0].endedAt = NOW;
     db.introductions[0].endReason = 'polite';
-    for (const user of ['her-id', 'him-id']) expect((await service.list(user, NOW)).letters[0]).toMatchObject({ status: 'expired', partner: null });
+    for (const user of ['her-id', 'him-id']) expect((await service.list(user, NOW)).letters[0]).toMatchObject({ status: 'ended', partner: null });
     await expect(service.photo(token, NOW)).rejects.toMatchObject({ response: { code: 'LETTER_NOT_FOUND' } });
   });
 });
