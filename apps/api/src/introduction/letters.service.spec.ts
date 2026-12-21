@@ -119,6 +119,16 @@ describe('편지 읽기', () => {
     expect((await service.photo(token(second), NOW)).bytes.toString()).toBe('SECOND');
   });
 
+  it('대표 사진이 첫 장이다 — 대표를 바꿔도 순서 칸은 그대로라도', async () => {
+    const { db, service, intro } = await setup();
+    for (const p of db.photos) p.isMain = p.storageKey === 'him-id/second.jpg';
+    await service.share('her-id', intro.id, NOW);
+    const [first, second] = (await service.share('him-id', intro.id, NOW).then(() => service.list('her-id', NOW))).letters[0].partner!.photoUrls;
+    const token = (url: string) => url.replace('letter-photos/', '');
+    expect((await service.photo(token(first), NOW)).bytes.toString()).toBe('SECOND');
+    expect((await service.photo(token(second), NOW)).bytes.toString()).toBe('MAIN');
+  });
+
   it('편지가 닫히면 사진 표로도 사진을 받을 수 없다', async () => {
     const { service, intro } = await setup();
     await service.share('her-id', intro.id, NOW);

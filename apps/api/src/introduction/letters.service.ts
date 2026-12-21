@@ -93,8 +93,10 @@ export class LettersService {
     return this.config.get<string>('SUPABASE_JWT_SECRET') ?? '';
   }
 
-  private visiblePhotos(userId: string) {
-    return this.prisma.photo.findMany({ where: { userId, deletedAt: null, reviewStatus: { not: 'rejected' } }, orderBy: { sortOrder: 'asc' } });
+  /** 대표 사진이 첫 장, 나머지는 순서대로 — 대표를 바꿔도 순서 칸은 그대로라서 따로 앞에 둔다 */
+  private async visiblePhotos(userId: string) {
+    const photos = await this.prisma.photo.findMany({ where: { userId, deletedAt: null, reviewStatus: { not: 'rejected' } }, orderBy: { sortOrder: 'asc' } });
+    return [...photos.filter((p) => p.isMain), ...photos.filter((p) => !p.isMain)];
   }
 
   async list(userId: string, now = new Date()): Promise<LettersDto> {
