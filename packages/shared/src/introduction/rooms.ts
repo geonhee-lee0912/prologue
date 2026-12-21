@@ -1,0 +1,58 @@
+/**
+ * 사람 대화방 계약 — 사람과의 대화 (docs/superpowers/specs/2026-12-21-사람과의-대화-design.md 6장)
+ * 대화방 번호는 편지 번호다. 상대의 내부 ID·읽음·접속 상태·신고 내용·결과 이름은 어디에도 없다 (하드룰 6, AGENTS.md 10.2)
+ */
+
+/** me·them: 정중히 끝냄(누가) · faded: 내가 "끝났어요"를 알림 · closed: 그 밖(까닭은 알리지 않는다) */
+export type RoomEndKindDto = 'me' | 'them' | 'faded' | 'closed';
+
+export interface PersonMessageDto {
+  id: string;
+  from: 'me' | 'them';
+  text: string;
+  at: string;
+}
+
+export interface RoomDto {
+  /** 편지 번호 */
+  id: string;
+  name: string;
+  /** 끝나지 않은 대화만 */
+  photoUrl: string | null;
+  connectedAt: string;
+  ended: { at: string; kind: RoomEndKindDto } | null;
+  lastMessage: PersonMessageDto | null;
+}
+
+export interface RoomsDto {
+  rooms: RoomDto[];
+}
+
+export interface RoomMessagesDto {
+  messages: PersonMessageDto[];
+}
+
+export interface SendPersonMessageInput {
+  /** 앱이 만든 보낼 번호 — 다시 보내도 한 통만 남는다 */
+  clientId: string;
+  text: string;
+}
+
+export interface RoomReportInput {
+  reportType: string;
+  description?: string;
+}
+
+/** 정중히 끝냄을 상대에게 전하는 갈피의 말 (앱 conversation-end 에서 옮김) */
+export const POLITE_END_NOTE = '이번 대화는 여기서 마무리하고 싶다는 말을 갈피에게 전해 왔어요. 누구의 잘못도 아니에요. 다음 소개는 갈피가 이어서 찾을게요.';
+export const politeEndNoteFrom = (name: string) => `${name} 님이 ${POLITE_END_NOTE}`;
+
+/** 초안 — 운영자 확인 전 */
+export const PERSON_CHAT_COPY = {
+  /** 잠금 화면에 데이트 앱이라는 티가 나지 않게 — 이름·본문 없음 */
+  pushTitle: '프롤로그',
+  pushBody: '새 메시지가 왔어요',
+  /** "끝났어요" 알림을 받은 쪽·그 밖에 끝난 대화 — 까닭 없이 */
+  closedNote: '대화가 끝났어요',
+  leaveConfirm: '이 대화를 내 목록에서 지울까요? 다시 열 수 없어요.',
+} as const;
