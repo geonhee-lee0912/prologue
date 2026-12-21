@@ -1,4 +1,4 @@
-import { MockLlmProvider } from '@prologue/shared';
+import { type LlmProvider, MockLlmProvider } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
 import { judgeMatch, parseMatch, type MatchPerson } from './match-llm';
 import { buildMatchMessages, MATCH_SYSTEM_PROMPT } from './match-prompt';
@@ -90,12 +90,12 @@ describe('judgeMatch', () => {
     expect(await judgeMatch(fixed, 'u1', self, cands)).not.toBe('none');
     expect(fixed.calls).toHaveLength(2);
     const stuck = new MockLlmProvider({ responses: [bad, bad] });
-    expect(await judgeMatch(stuck, 'u1', self, cands)).toBe('none');
+    expect(await judgeMatch(stuck, 'u1', self, cands)).toBe('failed');
   });
 
   it('점수 숫자를 쓰면 보내지 않는다', async () => {
     const bad = answer({ forCandidate: side({ why: '잘 맞을 확률 87% 예요.' }) });
-    expect(await judgeMatch(new MockLlmProvider({ responses: [bad, bad] }), 'u1', self, cands)).toBe('none');
+    expect(await judgeMatch(new MockLlmProvider({ responses: [bad, bad] }), 'u1', self, cands)).toBe('failed');
   });
 
   it('별칭이 글에 새면 다시 쓴다', async () => {
@@ -116,12 +116,17 @@ describe('judgeMatch', () => {
   it('이유 글에 민감정보가 있으면 다시 쓴다', async () => {
     const bad = answer({ forSelf: side({ why: '두 분 다 매주 교회에 다녀요.' }) });
     const llm = new MockLlmProvider({ responses: [bad, bad] });
-    expect(await judgeMatch(llm, 'u1', self, cands)).toBe('none');
+    expect(await judgeMatch(llm, 'u1', self, cands)).toBe('failed');
     expect(llm.calls).toHaveLength(2);
   });
 
-  it('형식이 끝내 어긋나면 보내지 않는다', async () => {
-    expect(await judgeMatch(new MockLlmProvider({ responses: ['x', 'y'] }), 'u1', self, cands)).toBe('none');
+  it('형식이 끝내 어긋나면 보내지 않는다 — 고르지 않음(none)이 아니라 실패(failed)', async () => {
+    expect(await judgeMatch(new MockLlmProvider({ responses: ['x', 'y'] }), 'u1', self, cands)).toBe('failed');
+  });
+
+  it('부르기가 실패하면 실패(failed) — 고르지 않음과 섞지 않는다', async () => {
+    const down = { complete: async () => { throw new Error('down'); } } as unknown as LlmProvider;
+    expect(await judgeMatch(down, 'u1', self, cands)).toBe('failed');
   });
 });
 

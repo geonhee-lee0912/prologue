@@ -234,6 +234,8 @@ export class IntroductionService {
   private async judgeAndSend(self: Candidate, candidates: Candidate[], now: Date): Promise<string | null> {
     const people = await Promise.all([self, ...candidates].map((p, i) => this.matchPerson(p, i === 0 ? '기준' : `후보${i}`)));
     const pick = await judgeMatch(this.llm, self.id, people[0], people.slice(1));
+    // 실패는 판단이 아니다 — 남기지 않아야 다음 회차에 다시 묻는다
+    if (pick === 'failed') return null;
     if (pick === 'none') {
       await this.prisma.matchJudgement.create({ data: { userId: self.id, judgedAt: now, result: 'none' } });
       return null;

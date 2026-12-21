@@ -114,9 +114,10 @@ function toSide(raw: RawSide, groundIds: Map<string, string>, owner: MatchPerson
 
 /**
  * 갈피에게 묻는다. 형식이 어긋나거나 금지 표현·점수·별칭·민감정보가 글에 있으면 한 번 다시 쓰게 하고, 그래도 아니면 보내지 않는다.
+ * 'none' = 갈피가 고르지 않음(오늘 다시 묻지 않는다), 'failed' = 부르기·답이 끝내 실패(다음 회차에 다시 묻는다).
  * 실패 로그에는 userId 와 원인 종류만 남긴다 (CLAUDE.md 10.3)
  */
-export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPerson, candidates: MatchPerson[]): Promise<MatchPick | 'none'> {
+export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPerson, candidates: MatchPerson[]): Promise<MatchPick | 'none' | 'failed'> {
   const aliases = candidates.map((c) => c.alias);
   const groundIds = new Map<string, string>();
   for (const person of [self, ...candidates]) person.claims.forEach((c, i) => groundIds.set(`${person.alias}-${i + 1}`, c.id));
@@ -128,7 +129,7 @@ export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPe
       raw = (await llm.complete({ purpose: 'match', userId, messages, responseFormat: 'json', maxOutputTokens: 1500 })).content;
     } catch (error) {
       log.warn(`match llm failed user=${userId} code=${error instanceof LlmError ? (error.code ?? error.status ?? 'unknown') : 'unknown'}`);
-      return 'none';
+      return 'failed';
     }
     const parsed = parseMatch(raw, aliases);
     if (parsed === 'none') return 'none';
@@ -140,5 +141,5 @@ export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPe
     log.warn(`match answer rejected user=${userId} attempt=${attempt + 1} reason=${parsed === null ? 'format' : 'content'}`);
     messages.push({ role: 'assistant', content: raw }, { role: 'system', content: `방금 답에 어긋난 것(${why})이 있었다. 지킬 것을 지켜 JSON 으로 다시 답한다.` });
   }
-  return 'none';
+  return 'failed';
 }

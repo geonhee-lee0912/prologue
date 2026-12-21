@@ -108,6 +108,17 @@ describe('짝 찾기', () => {
     expect(db.matchJudgements.map((j) => j.result)).toEqual(['none', 'none']);
   });
 
+  it('갈피 부르기가 실패하면 판단 기록을 남기지 않고, 다음 회차에 다시 판단한다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const { service: broken } = make(db, { llm: new MockLlmProvider({ responses: ['x', 'y', 'x', 'y'] }) });
+    expect(await broken.runOnce(NOW)).toBe(0);
+    expect(db.matchJudgements).toHaveLength(0);
+    const { service } = make(db);
+    expect(await service.runOnce(new Date(NOW.getTime() + HOUR))).toBe(1);
+  });
+
   it('같은 회차에서 한 사람은 한 쌍에만 들어간다', async () => {
     const db = new FakePrisma();
     await ready(db, 'a', her({ readyAt: kst(9, 5) }));
