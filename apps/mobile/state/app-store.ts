@@ -19,7 +19,7 @@ import { activeFeedbackCriteria, setFeedbackCriterion, useFeedbackCriterion, typ
 import { updateOwnStory, type OwnStoryChange } from '../domain/own-letter-stories';
 import { mergeServerLetter, mergeServerLetters } from '../domain/letters-server';
 import { withRestoredRoomReads } from '../domain/room-read';
-import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection, withServerAttendance, withServerAppointments } from '../domain/rooms-server';
+import { addPendingMessage, appendServerMessages, failPendingMessage, mergeServerRoom, mergeServerRooms, withoutConnection, withServerAttendance, withServerAppointments, withServerVisits } from '../domain/rooms-server';
 import { correctedLetterTaste } from '../domain/letter-taste';
 import type { AppState, Meeting, MeetingDetails } from '../domain/types';
 import { activityLine, introductionFacts, isBasicProfileComplete, letterDetails, religionOptions, type SignupProfile } from '../domain/signup-profile';
@@ -30,7 +30,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { type AppointmentDto, isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
+import { type AppointmentDto, isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type OwnVenueVisit, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -186,6 +186,8 @@ export interface AppStore extends AppState, ShopSlice {
   showServerAppointments: (roomId: string, appointments: AppointmentDto[]) => void;
   /** 갈피에게 답한 참석을 그 약속의 만남에 남긴다 */
   markServerAttendance: (appointmentId: string, attendance: NonNullable<Meeting['attendance']>) => void;
+  /** 서버의 내 장소 후기 자리 — 목록에 없는 대화방의 만남도 후기 줄이 열린다 */
+  showServerVisits: (visits: OwnVenueVisit[]) => void;
   addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
   failPersonMessage: (roomId: string, clientId: string) => void;
   /** 끝난 대화에서 나가기 — 이 기기의 목록에서 지운다 */
@@ -644,6 +646,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   showServerMessages: (roomId, messages, fetched) => set(s => appendServerMessages(s, roomId, messages, fetched)),
   showServerAppointments: (roomId, appointments) => set(s => withServerAppointments(s, roomId, appointments)),
   markServerAttendance: (appointmentId, attendance) => set(s => ({ meetings: withServerAttendance(s.meetings, appointmentId, attendance) })),
+  showServerVisits: visits => set(s => ({ meetings: withServerVisits(s.meetings, visits) })),
   addPendingPersonMessage: (roomId, clientId, text) => set(s => addPendingMessage(s, roomId, clientId, text, new Date().toISOString())),
   failPersonMessage: (roomId, clientId) => set(s => failPendingMessage(s, roomId, clientId)),
   leaveConnection: connectionId => set(s => withoutConnection(s, connectionId)),

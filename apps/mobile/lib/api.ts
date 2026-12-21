@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, OwnVenueVisitsDto, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
@@ -73,6 +73,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  /** 내 장소 후기 자리 — 예시 장소에서 만났다고 답한 약속 (약속과 만남 리뷰 12-21) */
+  myVenueVisits(token: string) {
+    return request<OwnVenueVisitsDto>('/me/venue-visits', { headers: { Authorization: 'Bearer ' + token } });
+  },
   myVenueFeedback(token: string, appointmentId: string, signal?: AbortSignal) {
     return request<VenueFeedbackInput | null>('/appointments/' + encodeURIComponent(appointmentId) + '/venue-feedback',
       { headers: { Authorization: 'Bearer ' + token }, signal });

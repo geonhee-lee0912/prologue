@@ -25,6 +25,17 @@ export interface VenueFeedbackInput {
   note?: string;
 }
 
+/** 내 장소 후기 자리 — 예시 장소에서 만났다고 답한 약속. 상대는 담지 않는다 (약속과 만남 설계 5장) */
+export interface OwnVenueVisit {
+  appointmentId: string;
+  venueId: string;
+  visitedAt: string;
+}
+
+export interface OwnVenueVisitsDto {
+  visits: OwnVenueVisit[];
+}
+
 /** 집계 내부 전용. 회원 키·방문 정보는 추천 응답에 넣지 않는다. */
 export interface VenueFeedbackContribution extends Pick<VenueFeedbackInput, 'tags' | 'useForRecommendations'> {
   reviewerKey: string;

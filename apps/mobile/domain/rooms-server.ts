@@ -2,7 +2,7 @@
  * 서버 대화방 → 앱 대화 (사람과의 대화 설계 6·9장). 대화방 번호는 편지 번호다 — 상대의 내부 ID 는 오지 않는다.
  * 안 읽은 위치·축하 카드·"더 기다릴게요"는 이 기기의 것이라 서버 대화방으로 바꿔도 남긴다 (하드룰 6)
  */
-import type { AppointmentDto, PersonMessageDto, RoomDto } from '@prologue/shared';
+import { MEETING_PLACES, type AppointmentDto, type OwnVenueVisit, type PersonMessageDto, type RoomDto } from '@prologue/shared';
 import { canAnswerMeeting } from './actions';
 import { GALPI_FAILURE_TEXT, type GalpiFailure } from './galpi-sync';
 import type { AppState, Connection, Meeting, PersonMessage } from './types';
@@ -133,8 +133,11 @@ export function withServerAppointments(state: RoomsWithMeetings, roomId: string,
       },
     };
   });
-  const kept = state.meetings.filter(m => m.connectionId !== roomId);
-  const before = new Map(state.meetings.filter(m => m.connectionId === roomId && m.reviewAppointmentId).map(m => [m.reviewAppointmentId!, m]));
+  // 후기 자리 목록에서 먼저 온 같은 약속의 만남(대화방 없음)도 이 대화방의 만남 하나로 합친다
+  const confirmed = new Set(appointments.filter(a => a.status === 'confirmed').map(a => a.id));
+  const ours = (m: Meeting) => m.connectionId === roomId || (!!m.reviewAppointmentId && confirmed.has(m.reviewAppointmentId));
+  const kept = state.meetings.filter(m => !ours(m));
+  const before = new Map(state.meetings.filter(m => ours(m) && m.reviewAppointmentId).map(m => [m.reviewAppointmentId!, m]));
   const meetings: Meeting[] = appointments.filter(a => a.status === 'confirmed').map(a => {
     const prior = before.get(a.id);
     const proposalId = cardOf.get(a.id);
@@ -171,4 +174,19 @@ export function meetingAnswerFailure(result: 'ok' | GalpiFailure, card: PersonMe
 export function withServerAttendance(meetings: Meeting[], appointmentId: string, attendance: NonNullable<Meeting['attendance']>): Meeting[] {
   if (!meetings.some(m => m.reviewAppointmentId === appointmentId)) return meetings;
   return meetings.map(m => (m.reviewAppointmentId === appointmentId ? { ...m, attendance } : m));
+}
+
+/**
+ * 서버의 내 장소 후기 자리 — 대화방이 목록에서 사라져도(나감·차단) 그 만남의 장소 후기 줄이 열리게 만남으로 둔다.
+ * 이미 있는 만남은 그대로, 모르는 장소 번호는 넣지 않는다 (약속과 만남 리뷰 12-21)
+ */
+export function withServerVisits(meetings: Meeting[], visits: OwnVenueVisit[]): Meeting[] {
+  const known = new Set(meetings.flatMap(m => (m.reviewAppointmentId ? [m.reviewAppointmentId] : [])));
+  const added = visits.flatMap((visit): Meeting[] => {
+    const venue = MEETING_PLACES.find(p => p.venueId === visit.venueId);
+    if (known.has(visit.appointmentId) || !venue) return [];
+    return [{ reviewAppointmentId: visit.appointmentId, connectionId: '', date: visit.visitedAt, place: venue.place, address: venue.address,
+      venueId: venue.venueId, attendance: 'met', feedbackGiven: false }];
+  });
+  return added.length ? [...meetings, ...added] : meetings;
 }

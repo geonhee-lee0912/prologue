@@ -4,13 +4,23 @@ import type { PrismaService } from '../prisma/prisma.service';
 import { VenueFeedbackService } from './venue-feedback.service';
 
 function setup() {
-  const visit = { findFirst: vi.fn(), updateMany: vi.fn() };
+  const visit = { findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() };
   const prisma = { verifiedVenueVisit: visit, $queryRaw: vi.fn() };
   return { service: new VenueFeedbackService(prisma as unknown as PrismaService), prisma, visit };
 }
 const entry = { tags: ['quiet'], useForRecommendations: true };
 
 describe('인증된 방문의 장소 후기', () => {
+  it('내 후기 자리 목록 — 본인의 검증된 과거 방문의 약속·장소·날짜만, 상대는 담지 않는다 (약속과 만남 리뷰 12-21)', async () => {
+    const { service, visit } = setup();
+    visit.findMany.mockResolvedValue([{ appointmentId: 'appointment', venueId: 'onion-seongsu', visitedAt: new Date('2026-12-20T10:00:00Z') }]);
+    await expect(service.visits('self')).resolves.toEqual({ visits: [{ appointmentId: 'appointment', venueId: 'onion-seongsu', visitedAt: '2026-12-20T10:00:00.000Z' }] });
+    expect(visit.findMany).toHaveBeenCalledWith({
+      where: { reviewerId: 'self', visitedAt: { lte: expect.any(Date) }, reviewer: { status: 'active', auth: { identityVerified: true } } },
+      select: { appointmentId: true, venueId: true, visitedAt: true }, orderBy: { visitedAt: 'desc' }, take: 50,
+    });
+  });
+
   it('본인의 검증된 과거 방문 행만 읽고, 다른 사람 또는 확인 전 약속은 동일하게 숨긴다', async () => {
     const { service, visit } = setup();
     const where = {

@@ -11,7 +11,7 @@ import { galpiFailure } from './galpi-server';
 
 export type RoomServerResult<T> = { kind: 'ok'; value: T } | { kind: 'failed'; reason: GalpiFailure };
 
-async function call<T>(run: (token: string) => Promise<T>): Promise<RoomServerResult<T>> {
+export async function call<T>(run: (token: string) => Promise<T>): Promise<RoomServerResult<T>> {
   try {
     const token = await authStorage.getAccessToken();
     if (!token) return { kind: 'failed', reason: 'login' };

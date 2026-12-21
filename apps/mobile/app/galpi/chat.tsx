@@ -29,6 +29,7 @@ import { openGalpiRoom } from '../../lib/galpi-home';
 import { answerOnGalpiServer, galpiUsesServer, pollGalpi, sendToGalpiServer, skipOnGalpiServer } from '../../lib/galpi-server';
 import { refreshServerLetters } from '../../lib/letters-sync';
 import { refreshServerRooms } from '../../lib/rooms-sync';
+import { refreshVenueVisits } from '../../lib/venue-visits';
 import { MeetingVenueReview } from '../../components/MeetingVenueReview';
 import { gathering } from '../../domain/launch';
 import { TYPE, SPACE } from '../../theme/tokens';
@@ -204,6 +205,10 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   // 편지 카드가 새로 왔는데 그 편지를 아직 받지 않았으면 편지를 받는다. 닫힌 지 오래된 편지는 서버가 주지 않아 카드가 보이지 않는다
   const missingLetter = source === 'server' && galpiMessages.some(m => m.kind === 'letter' && !letters.some(l => l.id === m.letterId));
   useEffect(() => { if (missingLetter) void refreshServerLetters(); }, [missingLetter]);
+  // "만났어요"로 답한 만남이 이 기기에 없으면(나간·끊긴 대화방, 앱을 다시 켬) 내 후기 자리를 받는다 — 장소 후기 줄 (리뷰 12-21)
+  const missingVisit = source === 'server' && galpiMessages.some(m => m.kind === 'text' && m.quickReply?.type === 'meeting_attendance' && m.quickReply.answeredKey === 'met'
+    && !meetings.some(meeting => meeting.reviewAppointmentId === m.quickReply?.appointmentId));
+  useEffect(() => { if (missingVisit) void refreshVenueVisits(); }, [missingVisit]);
   // 쓰는 중인 동안 마지막으로 받은 말 뒤를 가져온다. 대화방을 떠나면 멈춘다. 가져오기가 실패하면 다음 차례에 다시 본다
   useEffect(() => {
     if (source !== 'server' || !writing) return;
@@ -278,6 +283,8 @@ function GalpiChat({ colors, noticeColors, ruling }: {
     if (asked?.kind === 'text' && asked.quickReply?.type === 'meeting_attendance' && asked.quickReply.appointmentId && isAttendanceKey(key)) {
       useAppStore.getState().markServerAttendance(asked.quickReply.appointmentId, key);
       void refreshServerRooms();
+      // 목록에 없는 대화방(나감·차단)의 만남도 장소 후기 줄이 보이게 — 내 후기 자리를 받는다 (리뷰 12-21)
+      if (key === 'met') void refreshVenueVisits();
     }
     if (result.writing) setWriting(true);
     if (result.input) setGalpiInput(result.input);

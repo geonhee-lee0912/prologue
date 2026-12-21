@@ -1,6 +1,7 @@
 import type { AppointmentDto, PersonMessageDto, RoomDto } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
-import { addPendingMessage, appendServerMessages, connectionFromServer, failPendingMessage, mergeServerRooms, mergeServerRoom, withoutConnection, withRoomPhotoBase, withServerAppointments, meetingAnswerFailure, withServerAttendance } from './rooms-server';
+import { addPendingMessage, appendServerMessages, connectionFromServer, failPendingMessage, mergeServerRooms, mergeServerRoom, withoutConnection, withRoomPhotoBase, withServerAppointments, meetingAnswerFailure, withServerAttendance, withServerVisits } from './rooms-server';
+import { canReviewVenue, hasServerVisit } from './venue-reviews';
 import type { Connection, Meeting } from './types';
 
 const room = (over: Partial<RoomDto> = {}): RoomDto => ({
@@ -181,5 +182,30 @@ describe('갈피에게 답한 참석을 내 만남에 바로 남긴다 — 끝�
   it('모르는 약속이면 그대로 둔다', () => {
     const meetings = [meeting()];
     expect(withServerAttendance(meetings, 'A9', 'met')).toBe(meetings);
+  });
+});
+
+describe('서버의 내 장소 후기 자리 → 만남 (약속과 만남 리뷰 12-21)', () => {
+  const visit = { appointmentId: 'A1', venueId: 'onion-seongsu', visitedAt: '2026-12-20T10:00:00.000Z' };
+
+  it('목록에 없는 대화방(나감·차단)의 만남도 후기 줄이 열리는 만남이 된다 — 장소 이름·주소는 예시 장소에서', () => {
+    const [made] = withServerVisits([], [visit]);
+    expect(made).toEqual({ reviewAppointmentId: 'A1', connectionId: '', date: visit.visitedAt, place: '어니언 성수', address: '서울 성동구 아차산로9길 8', venueId: 'onion-seongsu', attendance: 'met', feedbackGiven: false });
+    expect(hasServerVisit(made) && canReviewVenue(made, new Date('2026-12-21T00:00:00Z'))).toBe(true);
+  });
+
+  it('이미 있는 만남은 그대로 두고, 모르는 장소 번호는 넣지 않는다', () => {
+    const known: Meeting = { connectionId: 'R1', date: visit.visitedAt, feedbackGiven: true, reviewAppointmentId: 'A1', venueId: 'onion-seongsu', place: '어니언 성수', attendance: 'met' };
+    const meetings = [known];
+    expect(withServerVisits(meetings, [visit, { ...visit, appointmentId: 'A2', venueId: 'gone' }])).toBe(meetings);
+  });
+
+  it('그 대화방이 다시 보이면 같은 약속의 만남 하나로 합쳐진다', () => {
+    const fromVisit = withServerVisits([], [visit]);
+    const rooms = mergeServerRooms({ connections: [] }, [room()]);
+    const state = { ...appendServerMessages(rooms, 'R1', [{ id: 'm1', from: 'them', text: '약속 제안', at: '2026-12-19T01:00:00.000Z', kind: 'proposal', appointmentId: 'A1' }]), meetings: fromVisit };
+    const next = withServerAppointments(state, 'R1', [{ id: 'A1', from: 'them', when: visit.visitedAt, place: '어니언 성수', venueId: 'onion-seongsu', status: 'confirmed', myAttendance: 'met' }]);
+    expect(next.meetings).toHaveLength(1);
+    expect(next.meetings[0]).toMatchObject({ reviewAppointmentId: 'A1', connectionId: 'R1', proposalId: 'm1', attendance: 'met' });
   });
 });

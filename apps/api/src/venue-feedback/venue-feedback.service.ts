@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { isVenueFeedbackInput, isVenueFeedbackTag, normalizeVenueFeedbackNote, venueSummaryFromCounts } from '@prologue/shared';
-import type { VenueFeedbackInput, VenueFeedbackTag } from '@prologue/shared';
+import type { OwnVenueVisitsDto, VenueFeedbackInput, VenueFeedbackTag } from '@prologue/shared';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -21,6 +21,15 @@ export class VenueFeedbackService {
     } catch {
       throw new ServiceUnavailableException('장소 후기를 지금 불러올 수 없어요.');
     }
+  }
+
+  /** 내 후기 자리 — 대화방이 목록에서 사라져도(나감·차단) 후기를 남길 수 있게 (약속과 만남 리뷰 12-21) */
+  async visits(reviewerId: string): Promise<OwnVenueVisitsDto> {
+    const rows = await this.query(this.prisma.verifiedVenueVisit.findMany({
+      where: { reviewerId, visitedAt: { lte: new Date() }, reviewer: { status: 'active', auth: { identityVerified: true } } },
+      select: { appointmentId: true, venueId: true, visitedAt: true }, orderBy: { visitedAt: 'desc' }, take: 50,
+    }));
+    return { visits: rows.map((r) => ({ appointmentId: r.appointmentId, venueId: r.venueId, visitedAt: r.visitedAt.toISOString() })) };
   }
 
   async own(reviewerId: string, appointmentId: string): Promise<VenueFeedbackInput | null> {
