@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { GALPI_COPY, type LlmCompletionRequest, MockLlmProvider, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
+import { GALPI_COPY, type LlmCompletionRequest, MEETING_COPY, MockLlmProvider, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { galpiMockRespond } from '../galpi/mock-responder';
@@ -449,5 +449,85 @@ describe('대화 기한 판정 (사람과의 대화 설계 5장)', () => {
     const { service } = make(db, { open: false });
     await service.runOnce(new Date(start.getTime() + 100 * HOUR));
     expect(db.introductions[0]).toMatchObject({ outcome: 'established', outcomeAt: start });
+  });
+});
+
+describe('만난 다음 날 참석 묻기 (약속과 만남 설계 5장)', () => {
+  const MEET = kst(19, 10);
+  async function meeting(over: { when?: Date; status?: string; intro?: Record<string, unknown> } = {}) {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const intro = await db.introduction.create({
+      data: { userAId: 'a', userBId: 'b', sentAt: kst(9, 5), expiresAt: kst(9, 8), status: 'connected', connectedAt: kst(9, 5), outcome: 'established', outcomeAt: kst(10, 5), ...over.intro },
+    });
+    const appt = await db.appointment.create({
+      data: { introductionId: intro.id, proposerId: 'a', clientId: 'p1', when: over.when ?? MEET, place: '어니언 성수', venueId: 'onion-seongsu', status: over.status ?? 'confirmed' },
+    });
+    for (const userId of ['a', 'b']) await db.appointmentSide.create({ data: { appointmentId: appt.id, userId } });
+    const made = make(db, { open: false });
+    return { db, intro, appt, ...made };
+  }
+  const asks = (db: FakePrisma, userId: string) => db.galpiMessages.filter((m) => m.userId === userId && (m.quickReply as { type?: string } | null)?.type === 'meeting_attendance');
+
+  it('다음 날 10시 회차에 두 사람 각자에게 한 번 묻는다 — 상대 이름 없이, 답 기한과 함께', async () => {
+    const { db, appt, service, push } = await meeting();
+    await service.runOnce(kst(10, 11));
+    for (const userId of ['a', 'b']) {
+      const [line] = asks(db, userId);
+      expect(line).toMatchObject({ content: MEETING_COPY.askYesterday, quickReply: { type: 'meeting_attendance', appointmentId: appt.id, until: kst(0, 13).toISOString() } });
+      expect(line.content).not.toMatch(/실명/);
+    }
+    expect(db.appointmentSides.every((s) => +s.askedAt === +kst(10, 11))).toBe(true);
+    expect(db.galpiStates.find((s) => s.userId === 'a')).toMatchObject({ threadOpener: 'galpi', threadAt: kst(10, 11) });
+    expect(push.sent.map((p) => p.to).sort()).toEqual(['tok-a', 'tok-b']);
+    await service.askAttendance(kst(11, 11));
+    await service.askAttendance(kst(10, 12));
+    expect(asks(db, 'a')).toHaveLength(1);
+  });
+
+  it('경계 — 한국 9시 59분·사흘째는 묻지 않고, 이틀째에는 그저께로 묻는다', async () => {
+    const early = await meeting();
+    await early.service.askAttendance(kst(9, 11, 59));
+    expect(asks(early.db, 'a')).toEqual([]);
+    const late = await meeting();
+    await late.service.askAttendance(kst(10, 13));
+    expect(asks(late.db, 'a')).toEqual([]);
+    const second = await meeting();
+    await second.service.askAttendance(kst(10, 12));
+    expect(asks(second.db, 'a')[0].content).toBe(MEETING_COPY.askDayBefore);
+  });
+
+  it('약속 뒤에 끝난 대화는 묻고, 약속 전에 끝났거나 취소된 약속은 묻지 않는다', async () => {
+    const after = await meeting({ intro: { endedAt: kst(22, 10), endReason: 'polite', endedBy: 'b' } });
+    await after.service.askAttendance(kst(10, 11));
+    expect(asks(after.db, 'a')).toHaveLength(1);
+    const before = await meeting({ intro: { endedAt: kst(18, 10), endReason: 'polite', endedBy: 'b' } });
+    await before.service.askAttendance(kst(10, 11));
+    expect(asks(before.db, 'a')).toEqual([]);
+    const cancelled = await meeting({ status: 'cancelled' });
+    await cancelled.service.askAttendance(kst(10, 11));
+    expect(asks(cancelled.db, 'a')).toEqual([]);
+  });
+
+  it('상대가 차단해 끊긴 뒤에도 본인에게는 묻고, 정지된 본인에게는 묻지 않는다', async () => {
+    const { db, service } = await meeting();
+    await db.block.create({ data: { blockerId: 'b', blockedId: 'a' } });
+    await service.runOnce(kst(10, 11));
+    expect(asks(db, 'a')).toHaveLength(1);
+    const paused = await meeting();
+    paused.db.users.find((u) => u.id === 'b')!.status = 'suspended';
+    await paused.service.askAttendance(kst(10, 11));
+    expect([asks(paused.db, 'a').length, asks(paused.db, 'b').length]).toEqual([1, 0]);
+  });
+
+  it('한 회차에 한 사람에게 한 통 — 물을 약속이 둘이면 다음 회차에 나머지', async () => {
+    const { db, intro, service } = await meeting();
+    const second = await db.appointment.create({ data: { introductionId: intro.id, proposerId: 'b', clientId: 'p2', when: kst(21, 10), place: '카페', status: 'confirmed' } });
+    for (const userId of ['a', 'b']) await db.appointmentSide.create({ data: { appointmentId: second.id, userId } });
+    await service.askAttendance(kst(10, 11));
+    expect(asks(db, 'a')).toHaveLength(1);
+    await service.askAttendance(kst(11, 11));
+    expect(asks(db, 'a').map((m) => (m.quickReply as { appointmentId: string }).appointmentId)).toEqual([db.appointments[0].id, second.id]);
   });
 });

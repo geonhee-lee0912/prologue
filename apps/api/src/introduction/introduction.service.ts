@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { GalpiMessage, Introduction, Prisma } from '@prisma/client';
-import { decodeChoice, GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, PROFILE_ITEMS, type ProfileItemKey, pseudonymize, redactContacts, type WikiPageKey } from '@prologue/shared';
+import { attendanceAnswerUntil, attendanceAskDay, decodeChoice, GALPI_COPY, LLM_PROVIDER, type LlmProvider, MEETING_COPY, POLICY, PROFILE_ITEMS, type ProfileItemKey, pseudonymize, redactContacts, type WikiPageKey } from '@prologue/shared';
 import { describeError } from '../common/describe-error';
 import { orderedAt, saveGalpiLine } from '../galpi/messages';
 import { GalpiNotifier } from '../galpi/notifier';
@@ -68,6 +68,7 @@ export class IntroductionService {
     await this.closeCutOff(now);
     await this.judgeLapsed(now);
     await this.remind(now);
+    await this.askAttendance(now);
     if (this.config.get<string>('INTRODUCTIONS_OPEN') !== 'true') return 0;
     return this.match(now);
   }
@@ -134,6 +135,44 @@ export class IntroductionService {
           });
         }
       });
+    }
+  }
+
+  /**
+   * 만난 다음 날 참석 묻기 — 약속 시각이 지나고 한국 날짜로 1~2일째, 한국 시각 10시 이후 회차에 두 사람 각자에게 한 번.
+   * 상대 이름은 넣지 않는다. 대화가 약속 뒤에 끝났으면 묻는다. 한 회차에 한 사람에게 한 통 (약속과 만남 설계 5장)
+   */
+  async askAttendance(now: Date): Promise<void> {
+    const due = await this.prisma.appointment.findMany({
+      where: { status: 'confirmed', when: { lt: now, gte: new Date(now.getTime() - 3 * 24 * HOUR_MS) } },
+      orderBy: { when: 'asc' },
+    });
+    const asked = new Set<string>();
+    for (const appt of due) {
+      const day = attendanceAskDay(appt.when, now);
+      if (!day) continue;
+      const intro = await this.prisma.introduction.findUnique({ where: { id: appt.introductionId } });
+      const endedAt = intro?.endedAt ?? (intro && intro.status !== 'connected' ? intro.closedAt : null);
+      if (!intro || (endedAt && endedAt <= appt.when)) continue;
+      const sides = await this.prisma.appointmentSide.findMany({ where: { appointmentId: appt.id, askedAt: null } });
+      for (const side of sides) {
+        if (asked.has(side.userId)) continue;
+        const user = await this.prisma.user.findUnique({ where: { id: side.userId }, select: { status: true } });
+        if (user?.status !== 'active') continue;
+        const line = await this.prisma.$transaction(async (tx) => {
+          const { count } = await tx.appointmentSide.updateMany({ where: { appointmentId: appt.id, userId: side.userId, askedAt: null }, data: { askedAt: now } });
+          if (count === 0) return null;
+          // 갈피가 연 대화로 둔다 — 하루 먼저 말 걸기 자리는 쓰지 않는다
+          await tx.galpiState.updateMany({ where: { userId: side.userId }, data: { threadOpener: 'galpi', threadAt: now } });
+          return saveGalpiLine(tx, side.userId, {
+            content: day === 1 ? MEETING_COPY.askYesterday : MEETING_COPY.askDayBefore,
+            quickReply: { type: 'meeting_attendance', appointmentId: appt.id, until: attendanceAnswerUntil(appt.when).toISOString() },
+          }, await orderedAt(tx, side.userId, now));
+        });
+        if (!line) continue;
+        asked.add(side.userId);
+        await this.notifier.notify(side.userId, line, 'meeting-ask');
+      }
     }
   }
 

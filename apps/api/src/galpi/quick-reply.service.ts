@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { ErrorCode, GALPI_COPY, type GalpiTurnResultDto, POLICY, type QuickReplySpec, quickReplyOptions } from '@prologue/shared';
+import { type AttendanceKey, ErrorCode, GALPI_COPY, type GalpiTurnResultDto, MEETING_COPY, POLICY, type QuickReplySpec, quickReplyOptions } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { writeGalpiFact } from '../profile/fact-rules';
@@ -8,7 +8,7 @@ import { ConversationService } from './conversation.service';
 import { KnownService } from './known.service';
 import { advanceLastUserMessageAt, type GalpiLine, loadRenderContext, orderedAt, readQuickReply, saveGalpiLine, toMessageDto } from './messages';
 
-type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact' | 'user'>;
+type AnswerTx = Pick<PrismaService, 'galpiState' | 'profileFact' | 'user' | 'appointment' | 'appointmentSide' | 'verifiedVenueVisit'>;
 
 const DAY_MS = 86_400_000;
 
@@ -35,6 +35,10 @@ export class QuickReplyService {
     const option = spec ? quickReplyOptions(spec).find((o) => o.key === key) : undefined;
     if (!spec || !option) {
       throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이 버튼에는 답할 수 없어요.', HttpStatus.BAD_REQUEST);
+    }
+    // 참석 답은 이틀째가 끝날 때까지만 (약속과 만남 설계 5장) — 지난 답은 차지하지 않고 기록하지 않는다
+    if (spec.until && now > new Date(spec.until)) {
+      throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '답할 수 있는 때가 지났어요.', HttpStatus.BAD_REQUEST);
     }
     if (spec.type === 'choice') return this.answerChoice(userId, messageId, key, option.label, now);
     if (spec.type === 'membership_pitch') return this.answerPitch(userId, messageId, key, now);
@@ -107,6 +111,17 @@ export class QuickReplyService {
 
 /** 답을 반영하고 갈피의 고정 대사를 고른다 */
 async function applyAnswer(tx: AnswerTx, userId: string, spec: QuickReplySpec, key: string, now: Date): Promise<string | GalpiLine> {
+  if (spec.type === 'meeting_attendance' && spec.appointmentId) {
+    // 내 참석 답만 남긴다 — 상대에게는 가지 않는다(하드룰 6). 대화가 끝난 뒤에도 받는다
+    const attendance = key as AttendanceKey;
+    await tx.appointmentSide.updateMany({ where: { appointmentId: spec.appointmentId, userId, attendance: null }, data: { attendance, answeredAt: now } });
+    const appointment = await tx.appointment.findUnique({ where: { id: spec.appointmentId } });
+    // 예시 장소에서 만났으면 장소 후기를 남길 자리가 생긴다 — 직접 적은 장소는 후기를 받지 않는다
+    if (attendance === 'met' && appointment?.venueId) {
+      await tx.verifiedVenueVisit.create({ data: { reviewerId: userId, appointmentId: appointment.id, venueId: appointment.venueId, visitedAt: appointment.when } });
+    }
+    return MEETING_COPY.ack[attendance];
+  }
   if (spec.type === 'meeting_area') {
     // 지역은 앱이 소개 기준으로 먼저 저장한다 — 비어 있으면 거절하고(차지도 되돌아간다) 앱이 다시 저장하게 한다
     const user = await tx.user.findUnique({ where: { id: userId }, select: { meetingAreas: true } });
