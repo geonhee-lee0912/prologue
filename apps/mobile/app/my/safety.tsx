@@ -6,7 +6,7 @@ import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/Setti
 import { Button } from '../../components/ui';
 import { findSafetySubject } from '../../domain/connection-safety';
 import { GALPI_FAILURE_TEXT } from '../../domain/galpi-sync';
-import { blockLetterOn, type LetterSyncResult } from '../../lib/letters-sync';
+import { blockLetterOn, blockServerRoomLetterOn, type LetterSyncResult } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
@@ -34,7 +34,7 @@ export default function SafetyScreen() {
     if (!target || blocking) return;
     setBlocking(true);
     setBlockFailure(undefined);
-    const result = await blockLetterOn(target);
+    const result = room ? await blockServerRoomLetterOn(target) : await blockLetterOn(target);
     setBlocking(false);
     if (result === 'ok') setBlockedName(name);
     else setBlockFailure(result);
