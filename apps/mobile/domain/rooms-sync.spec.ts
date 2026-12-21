@@ -2,7 +2,7 @@ import type { PersonMessageDto, RoomDto, RoomsDto } from '@prologue/shared';
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
 import {
-  endRoomOn, leaveRoomOn, refreshRoomMessages, refreshServerRooms, reportFadedRoomOn, reportRoomOn, sendRoomMessage, type RoomSyncDeps,
+  endRoomOn, leaveRoomOn, refreshRoomMessages, refreshServerRooms, openServerRoom, reportFadedRoomOn, reportRoomOn, sendRoomMessage, type RoomSyncDeps,
 } from '../lib/rooms-sync';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
@@ -60,6 +60,16 @@ describe('예시 계정 — 지금 동작 그대로', () => {
 });
 
 describe('서버 계정', () => {
+  it('대화방에 들어올 때 목록을 받은 뒤 메시지를 받는다 — 목록 전에 연 지난 대화도 기록을 받는다 (Codex 12-21)', async () => {
+    const { d, calls } = deps(false);
+    const state = d.state() as unknown as { serverRooms: boolean; showServerRooms: (v: RoomsDto) => void };
+    d.usesServer = async () => true;
+    const show = state.showServerRooms;
+    state.showServerRooms = (v: RoomsDto) => { show(v); state.serverRooms = true; };
+    await openServerRoom('R1', d);
+    expect(calls).toEqual(['server:list', 'show:rooms:1', 'server:messages:R1:', 'show:messages:R1:s1:fetched']);
+  });
+
   it('대화방 목록을 받아 놓는다', async () => {
     const { d, calls } = deps(true);
     await refreshServerRooms(d);

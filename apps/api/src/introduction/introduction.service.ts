@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { GalpiMessage, Prisma } from '@prisma/client';
+import type { GalpiMessage, Introduction, Prisma } from '@prisma/client';
 import { decodeChoice, GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, PROFILE_ITEMS, type ProfileItemKey, pseudonymize, redactContacts, type WikiPageKey } from '@prologue/shared';
 import { describeError } from '../common/describe-error';
 import { orderedAt, saveGalpiLine } from '../galpi/messages';
@@ -9,7 +9,7 @@ import { profileLines } from '../galpi/prompt/reply-prompt';
 import { WikiService } from '../galpi/wiki/wiki.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
-import { lapsedOutcome } from './room-rules';
+import { lapsedOutcome, restoredConnectedAt } from './room-rules';
 import { ageAt, canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
 
 const HOUR_MS = 3_600_000;
@@ -34,6 +34,13 @@ export async function clearClosedText(tx: Pick<Tx, 'introductionSide'>, introduc
 }
 
 /** 갈피 말 한 줄을 대화 맨 끝에 놓는다 */
+/** 판정 전에 서로 수락한 시각을 채운다 — 이 기능 전에 연결된 편지 (room-rules restoredConnectedAt) */
+async function withConnectedAt(db: Pick<Tx, 'introductionSide'>, intro: Introduction): Promise<Introduction> {
+  if (intro.connectedAt) return intro;
+  const sides = await db.introductionSide.findMany({ where: { introductionId: intro.id } });
+  return { ...intro, connectedAt: restoredConnectedAt(intro, sides) };
+}
+
 export async function appendGalpiLine(tx: Pick<Tx, 'galpiMessage'>, userId: string, content: string, now: Date): Promise<GalpiMessage> {
   return saveGalpiLine(tx, userId, { content }, await orderedAt(tx, userId, now));
 }
@@ -83,11 +90,11 @@ export class IntroductionService {
   async judgeLapsed(now: Date): Promise<void> {
     const live = await this.prisma.introduction.findMany({ where: { status: 'connected', outcome: null } });
     for (const intro of live) {
-      if (!lapsedOutcome(intro, now)) continue;
+      if (!lapsedOutcome(await withConnectedAt(this.prisma, intro), now)) continue;
       await this.prisma.$transaction(async (tx) => {
         await tx.introduction.updateMany({ where: { id: intro.id, status: 'connected' }, data: { status: 'connected' } });
         const fresh = await tx.introduction.findUnique({ where: { id: intro.id } });
-        const lapsed = fresh && fresh.status === 'connected' ? lapsedOutcome(fresh, now) : null;
+        const lapsed = fresh && fresh.status === 'connected' ? lapsedOutcome(await withConnectedAt(tx, fresh), now) : null;
         if (lapsed) await tx.introduction.updateMany({ where: { id: intro.id, outcome: null }, data: { outcome: lapsed.outcome, outcomeAt: lapsed.at } });
       });
     }
@@ -114,7 +121,16 @@ export class IntroductionService {
           where: { id: intro.id, status: { in: ['open', 'connected'] } },
           data: { status: 'expired', closedAt: now, closedReason: 'cutoff' },
         });
-        if (count > 0) await clearClosedText(tx, intro.id);
+        if (count === 0) return;
+        await clearClosedText(tx, intro.id);
+        // 결과가 나기 전에 끊긴 대화 — 기한이 이미 지났으면 그 결과, 아니면 따로 검토 (사람과의 대화 설계 5장, Codex 12-21)
+        if (intro.status === 'connected' && !intro.outcome) {
+          const lapsed = lapsedOutcome(await withConnectedAt(tx, intro), now);
+          await tx.introduction.updateMany({
+            where: { id: intro.id, outcome: null },
+            data: lapsed ? { outcome: lapsed.outcome, outcomeAt: lapsed.at } : { outcome: 'review', outcomeAt: now },
+          });
+        }
       });
     }
   }

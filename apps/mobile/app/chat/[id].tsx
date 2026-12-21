@@ -20,7 +20,7 @@ import { canAnswerMeeting, canEditSentMeeting, upcomingMeetings } from '../../do
 import { Empty, Header, IconButton, Screen } from '../../components/ui';
 import { revealedProfile } from '../../domain/letters';
 import { ROOM_POLL_MS, shouldPollRoom } from '../../domain/room-poll';
-import { refreshRoomMessages, refreshServerRooms, sendRoomMessage } from '../../lib/rooms-sync';
+import { openServerRoom, refreshRoomMessages, sendRoomMessage } from '../../lib/rooms-sync';
 import { useAppStore } from '../../state/app-store';
 import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
@@ -88,10 +88,9 @@ function PersonChat({ colors }: { colors: ChatColors }) {
   const polling = shouldPollRoom(connection, serverRooms);
   useFocusEffect(useCallback(() => {
     if (!id) return;
-    void refreshServerRooms();
-    void refreshRoomMessages(id);
+    void openServerRoom(id);
     const foreground = AppState.addEventListener('change', status => {
-      if (status === 'active') { void refreshServerRooms(); void refreshRoomMessages(id); }
+      if (status === 'active') void openServerRoom(id);
     });
     const timer = polling ? setInterval(() => { if (AppState.currentState === 'active') void refreshRoomMessages(id); }, ROOM_POLL_MS) : undefined;
     return () => { foreground.remove(); if (timer) clearInterval(timer); };
