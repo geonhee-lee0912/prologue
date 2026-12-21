@@ -8,7 +8,7 @@ import {
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }));
 
-const room: RoomDto = { id: 'R1', name: '민준', photoUrl: null, connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null };
+const room: RoomDto = { id: 'R1', name: '민준', photoUrl: null, connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null, appointments: [] };
 const sent: PersonMessageDto = { id: 's1', from: 'me', text: '안녕하세요', at: '2026-12-22T01:00:00.000Z', clientId: 'c1' };
 
 function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messages: Record<string, { id: string }[]> = {}, fetchedUpTo?: string) {
@@ -34,7 +34,7 @@ function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messa
     currentAccount: async () => 'A',
     loadReads: async () => ({}),
     list: async () => { calls.push('server:list'); return { kind: 'ok', value: { rooms: [room] } }; },
-    messages: async (id, after) => { calls.push(`server:messages:${id}:${after ?? ''}`); return { kind: 'ok', value: { messages: [sent], ended: null } }; },
+    messages: async (id, after) => { calls.push(`server:messages:${id}:${after ?? ''}`); return { kind: 'ok', value: { messages: [sent], ended: null, appointments: [] } }; },
     send: async (id, input) => { calls.push(`server:send:${id}:${input.clientId}:${input.text}`); return { kind: 'ok', value: sent }; },
     end: async id => { calls.push('server:end:' + id); return { kind: 'ok', value: room }; },
     faded: async id => { calls.push('server:faded:' + id); return { kind: 'ok', value: room }; },
@@ -92,13 +92,13 @@ describe('서버 계정', () => {
   });
 
   it('열어 둔 대화방을 받다가 상대가 끝낸 것을 알면 대화방을 다시 받는다 (운영자 12-21)', async () => {
-    const { d, calls } = deps(true, { messages: async () => ({ kind: 'ok', value: { messages: [], ended: { at: '2026-12-22T02:00:00.000Z', kind: 'them' } } }) });
+    const { d, calls } = deps(true, { messages: async () => ({ kind: 'ok', value: { messages: [], ended: { at: '2026-12-22T02:00:00.000Z', kind: 'them' }, appointments: [] } }) });
     await refreshRoomMessages('R1', d);
     expect(calls).toEqual(['server:list', 'show:rooms:1']);
   });
 
   it('이미 끝난 것으로 아는 대화방은 다시 받지 않는다', async () => {
-    const { d, calls } = deps(true, { messages: async () => ({ kind: 'ok', value: { messages: [], ended: { at: '2026-12-22T02:00:00.000Z', kind: 'them' } } }) });
+    const { d, calls } = deps(true, { messages: async () => ({ kind: 'ok', value: { messages: [], ended: { at: '2026-12-22T02:00:00.000Z', kind: 'them' }, appointments: [] } }) });
     (d.state().connections[0] as { ended?: boolean }).ended = true;
     await refreshRoomMessages('R1', d);
     expect(calls).toEqual([]);
@@ -166,7 +166,7 @@ describe('서버 계정', () => {
     const { d, calls } = deps(true, {
       currentAccount: async () => account,
       list: async () => { account = 'B'; return { kind: 'ok', value: { rooms: [room] } }; },
-      messages: async () => { account = 'C'; return { kind: 'ok', value: { messages: [sent], ended: null } }; },
+      messages: async () => { account = 'C'; return { kind: 'ok', value: { messages: [sent], ended: null, appointments: [] } }; },
       end: async () => { account = 'D'; return { kind: 'ok', value: room }; },
     });
     await refreshServerRooms(d);

@@ -78,7 +78,7 @@ export class RoomsService {
       orderBy: { createdAt: 'asc' },
     });
     const ended = intro.endedAt ? { at: intro.endedAt.toISOString(), kind: endKind(intro, userId) } : null;
-    return { messages: rows.map((m) => toMessageDto(m, userId)), ended };
+    return { messages: rows.map((m) => toMessageDto(m, userId)), ended, appointments: [] };
   }
 
   async send(userId: string, id: string, input: SendPersonMessageInput, now = new Date()): Promise<PersonMessageDto> {
@@ -221,6 +221,7 @@ export class RoomsService {
       connectedAt: connectedAt.toISOString(),
       ended,
       lastMessage: last ? toMessageDto(last, userId) : null,
+      appointments: [],
     };
   }
 

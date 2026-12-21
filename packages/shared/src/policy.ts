@@ -237,6 +237,14 @@ export const POLICY = {
     messageMaxChars: 1000,
   } as const,
 
+  /** 약속과 만남 (약속과 만남 설계 6장) */
+  meeting: {
+    placeMaxChars: 60,
+    addressMaxChars: 120,
+    /** 다음 날 참석 질문은 한국 시각 이 시각 뒤 회차에 — 알림이 새벽에 가지 않게 */
+    askFromKstHour: 10,
+  } as const,
+
   /** 연락처 교환 — 하드룰 5 */
   contactExchange: {
     requireMutualConsent: true,

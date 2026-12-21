@@ -4,7 +4,7 @@ import { addPendingMessage, appendServerMessages, connectionFromServer, failPend
 import type { Connection } from './types';
 
 const room = (over: Partial<RoomDto> = {}): RoomDto => ({
-  id: 'R1', name: '민준', photoUrl: 'https://api/letter-photos/t', connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null, ...over,
+  id: 'R1', name: '민준', photoUrl: 'https://api/letter-photos/t', connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null, appointments: [], ...over,
 });
 const msg = (id: string, from: 'me' | 'them', at: string, clientId?: string): PersonMessageDto => ({ id, from, text: `글 ${id}`, at, ...(clientId ? { clientId } : {}) });
 
