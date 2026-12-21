@@ -128,14 +128,14 @@ describe('로컬 mock 응답', () => {
 });
 
 describe('galpiMockRespond — 짝 판단 (소개 엔진과 편지)', () => {
-  it('후보가 있으면 첫 후보를 고르고, 각자의 보이는 장 첫 문장을 이야기로 제안한다', () => {
+  it('후보가 있으면 첫 후보를 고르고, 각자의 보이는 장 첫 기록 번호를 이야기로 제안한다', () => {
     const self = { alias: '기준', age: 30, area: '서울', practical: [], religion: null, claims: [{ id: 's1', page: 'now' as const, text: '요즘 아침마다 빵을 굽는다' }] };
     const cand = { alias: '후보1', age: 32, area: '서울', practical: [], religion: null, claims: [{ id: 'c1', page: 'relationship' as const, text: '천천히 알아가는 관계를 바란다' }] };
     const raw = galpiMockRespond({ purpose: 'match', messages: buildMatchMessages(self, [cand]) });
     const parsed = JSON.parse(raw);
     expect(parsed.pick).toBe('후보1');
-    expect(parsed.forSelf.stories).toEqual(['요즘 아침마다 빵을 굽는다']);
-    expect(parsed.forCandidate.stories).toEqual(['천천히 알아가는 관계를 바란다']);
+    expect(parsed.forSelf.stories).toEqual(['기준-1']);
+    expect(parsed.forCandidate.stories).toEqual(['후보1-1']);
   });
 
   it('후보가 없으면 고르지 않는다', () => {

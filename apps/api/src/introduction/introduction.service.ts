@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { GalpiMessage, Prisma } from '@prisma/client';
-import { decodeChoice, GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, PROFILE_ITEMS, type ProfileItemKey, pseudonymize, type WikiPageKey } from '@prologue/shared';
+import { decodeChoice, GALPI_COPY, LLM_PROVIDER, type LlmProvider, POLICY, PROFILE_ITEMS, type ProfileItemKey, pseudonymize, redactContacts, type WikiPageKey } from '@prologue/shared';
 import { describeError } from '../common/describe-error';
 import { orderedAt, saveGalpiLine } from '../galpi/messages';
 import { GalpiNotifier } from '../galpi/notifier';
@@ -255,7 +255,9 @@ export class IntroductionService {
   private async matchPerson(p: Candidate, alias: string): Promise<MatchPerson> {
     const snapshot = await this.wiki.snapshot(p.id);
     const clean = (text: string) => pseudonymize(text, { name: p.displayName ?? undefined });
-    const claims = MATCH_PAGES.flatMap((page) => snapshot.pages[page].slice(-MAX_CLAIMS_PER_PAGE).map((c) => ({ id: c.id, page, text: clean(c.text) })));
+    // story 는 본인에게 이야기로 제안할 원문(연락처만 지움) — 갈피에게는 가명 문장(text)만 간다
+    const claims = MATCH_PAGES.flatMap((page) =>
+      snapshot.pages[page].slice(-MAX_CLAIMS_PER_PAGE).map((c) => ({ id: c.id, page, text: clean(c.text), story: redactContacts(c.text) })));
     const practicalFacts = Object.fromEntries(
       Object.entries(snapshot.facts).filter(([key]) => (PROFILE_ITEMS as Record<string, { kind: string }>)[key]?.kind === 'practical' && key !== 'area'),
     );

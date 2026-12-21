@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { findForbidden, LETTER_STORY_MAX, LlmError, type LlmMessage, type LlmProvider, scrubForStorage, type WikiPageKey } from '@prologue/shared';
+import { findForbidden, isVisibleWikiPage, LETTER_STORY_MAX, LlmError, type LlmMessage, type LlmProvider, scrubForStorage, type WikiPageKey } from '@prologue/shared';
 import { truncateCodePoints } from '../galpi/text';
 import { buildMatchMessages } from './match-prompt';
 
@@ -9,7 +9,8 @@ export interface MatchPerson {
   alias: string;
   age: number;
   area: string;
-  claims: { id: string; page: WikiPageKey; text: string }[];
+  /** text 는 갈피에게 보내는 가명 문장, story 는 본인에게 이야기로 제안할 원문(연락처 지움) — 갈피에게 보내지 않는다 */
+  claims: { id: string; page: WikiPageKey; text: string; story?: string }[];
   /** '흡연: 안 피워요' 같은 줄 — 조건 정보(학교·소득·주거·회사)는 넣지 않는다 (하드룰 8) */
   practical: string[];
   /** 민감정보 별도 동의가 있을 때만 (CLAUDE.md 10.2b) */
@@ -70,11 +71,13 @@ export function parseMatch(raw: string, aliases: string[]): { alias: string; for
 }
 
 const SCORE = /\d+\s*(점|%|퍼센트)/;
-const ALIAS = /기준|후보\s*\d/;
+/** 별칭이 새는 꼴 — 기록 번호(기준-1·후보2-3)나 후보N. 보통 말 "기준"은 아니다 */
+const ALIAS = /(기준|후보\s*\d+)\s*-\s*\d|후보\s*\d/;
 
 /** 보여 줄 글이 지켜야 할 것 — 어긋나면 그 이유, 괜찮으면 null */
 function problem(side: RawSide): string | null {
-  const texts = [side.why, side.offPreference ?? '', ...side.stories];
+  // 이야기는 기록 번호라 여기서 보지 않는다 — 서버가 그 사람의 문장으로 채운다
+  const texts = [side.why, side.offPreference ?? ''];
   const forbidden = texts.flatMap((t) => findForbidden(t));
   if (forbidden.length) return `쓰지 않는 말(${[...new Set(forbidden)].join(', ')})`;
   if (texts.some((t) => SCORE.test(t))) return '점수·확률 숫자';
@@ -83,12 +86,29 @@ function problem(side: RawSide): string | null {
   return null;
 }
 
-function toSide(raw: RawSide, groundIds: Map<string, string>): SideText {
+/**
+ * 이야기 제안 — 받는 사람 "자신"의 보이는 장 기록 번호만 받아 그 원문으로 채운다. 남의 기록·AI 만 보는 장·지어낸 글·민감정보가 든 문장은 버린다
+ * (소개 엔진과 편지 설계 8.5 — 지시문이 아니라 서버가 지킨다)
+ */
+function storiesOf(refs: string[], owner: MatchPerson): string[] {
+  const texts = refs.flatMap((ref) => {
+    const match = /^(.+)-(\d+)$/.exec(ref.trim());
+    if (!match || match[1] !== owner.alias) return [];
+    const claim = owner.claims[Number(match[2]) - 1];
+    if (!claim || !isVisibleWikiPage(claim.page)) return [];
+    const text = (claim.story ?? claim.text).trim();
+    const scrubbed = scrubForStorage(text);
+    return text && scrubbed.text === text && scrubbed.categories.length === 0 ? [text] : [];
+  });
+  return [...new Set(texts)].slice(0, 2).map((t) => truncateCodePoints(t, LETTER_STORY_MAX));
+}
+
+function toSide(raw: RawSide, groundIds: Map<string, string>, owner: MatchPerson): SideText {
   return {
     why: raw.why,
     offPreference: raw.offPreference,
     groundClaimIds: [...new Set(raw.grounds.flatMap((g) => groundIds.get(g.trim()) ?? []))],
-    stories: raw.stories.slice(0, 2).map((s) => truncateCodePoints(s, LETTER_STORY_MAX)),
+    stories: storiesOf(raw.stories, owner),
   };
 }
 
@@ -114,7 +134,8 @@ export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPe
     if (parsed === 'none') return 'none';
     const why = parsed === null ? 'JSON 형식' : (problem(parsed.forSelf) ?? problem(parsed.forCandidate));
     if (parsed !== null && why === null) {
-      return { alias: parsed.alias, forSelf: toSide(parsed.forSelf, groundIds), forCandidate: toSide(parsed.forCandidate, groundIds) };
+      const picked = candidates.find((c) => c.alias === parsed.alias)!;
+      return { alias: parsed.alias, forSelf: toSide(parsed.forSelf, groundIds, self), forCandidate: toSide(parsed.forCandidate, groundIds, picked) };
     }
     log.warn(`match answer rejected user=${userId} attempt=${attempt + 1} reason=${parsed === null ? 'format' : 'content'}`);
     messages.push({ role: 'assistant', content: raw }, { role: 'system', content: `방금 답에 어긋난 것(${why})이 있었다. 지킬 것을 지켜 JSON 으로 다시 답한다.` });
