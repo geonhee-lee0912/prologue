@@ -17,8 +17,10 @@ export function connectionFromServer(room: RoomDto, before: Connection | undefin
     ended: room.ended !== null,
     ...(room.ended ? { endedAt: room.ended.at, endKind: room.ended.kind } : {}),
     ...(before?.fadeCheckDismissedFor ? { fadeCheckDismissedFor: before.fadeCheckDismissedFor } : {}),
+    ...(before?.fetchedUpTo ? { fetchedUpTo: before.fetchedUpTo } : {}),
     celebrated: before?.celebrated ?? false,
-    messages: before?.messages ?? [],
+    // 목록이 준 마지막 메시지도 넣는다 — 대화방을 열기 전에도 목록에 최근 말·안 읽은 표시가 보인다 (설계 6장)
+    messages: room.lastMessage ? mergeMessages(before?.messages ?? [], [room.lastMessage]) : before?.messages ?? [],
     lastReadAt: before?.lastReadAt ?? null,
   };
 }
@@ -45,16 +47,27 @@ function updateRoom(state: Rooms, roomId: string, change: (messages: PersonMessa
   return { connections: state.connections.map(c => (c.id === roomId ? { ...c, messages: change(c.messages) } : c)) };
 }
 
-/** 받은 메시지를 번호로 겹치지 않게 붙인다. 같은 보낼 번호의 보내는 중·실패 말풍선은 서버 메시지로 바뀐다 */
-export function appendServerMessages(state: Rooms, roomId: string, dtos: PersonMessageDto[]): Rooms {
-  return updateRoom(state, roomId, messages => {
-    const delivered = new Set(dtos.map(d => d.clientId).filter(Boolean));
-    const confirmed = messages.filter(m => !isLocal(m));
-    const known = new Set(confirmed.map(m => m.id));
-    const added = dtos.filter(d => !known.has(d.id)).map(fromServer);
-    const local = messages.filter(m => isLocal(m) && !delivered.has(m.clientId));
-    return [...confirmed, ...added, ...local];
-  });
+/**
+ * 받은 메시지를 번호로 겹치지 않게 시각 순서로 넣는다. 같은 보낼 번호의 보내는 중·실패 말풍선은 서버 메시지로 바뀐다.
+ * fetched — 몇 초마다 받기로 받은 것이면 받은 자리를 옮긴다. 보내기 응답은 옮기지 않는다: 내 말이 먼저 붙어도
+ * 그보다 앞서 서버에 남은 상대 말을 다음 받기에서 놓치지 않게 (최종 리뷰 #1)
+ */
+export function appendServerMessages(state: Rooms, roomId: string, dtos: PersonMessageDto[], fetched = false): Rooms {
+  if (!state.connections.some(c => c.id === roomId)) return state;
+  const last = dtos.at(-1)?.id;
+  return { connections: state.connections.map(c => (c.id !== roomId ? c : {
+    ...c, messages: mergeMessages(c.messages, dtos), ...(fetched && last ? { fetchedUpTo: last } : {}),
+  })) };
+}
+
+function mergeMessages(messages: PersonMessage[], dtos: PersonMessageDto[]): PersonMessage[] {
+  const delivered = new Set(dtos.map(d => d.clientId).filter(Boolean));
+  const confirmed = messages.filter(m => !isLocal(m));
+  const known = new Set(confirmed.map(m => m.id));
+  const added = dtos.filter(d => !known.has(d.id)).map(fromServer);
+  const local = messages.filter(m => isLocal(m) && !delivered.has(m.clientId));
+  const ordered = [...confirmed, ...added].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return [...ordered, ...local];
 }
 
 /** 보내는 중 말풍선 — 실패한 것을 다시 보내면 같은 자리에서 보내는 중이 된다 */

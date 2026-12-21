@@ -81,7 +81,8 @@ export class LettersService {
     if (!ticket) throw notFound();
     const intro = await this.prisma.introduction.findUnique({ where: { id: ticket.letterId } });
     if (!intro) throw notFound();
-    const live = intro.status === 'connected' || (intro.status === 'open' && intro.expiresAt > now);
+    // 대화가 끝난 연결(endedAt)의 편지는 닫혔다 — 사진도 사라진다 (사람과의 대화 설계 4.8)
+    const live = (intro.status === 'connected' && !intro.endedAt) || (intro.status === 'open' && intro.expiresAt > now);
     const sides = await this.prisma.introductionSide.findMany({ where: { introductionId: intro.id } });
     if (!live || sides.length !== 2 || sides.some((side) => !side.sharedAt) || (await cutOff(this.prisma, intro))) throw notFound();
     const photos = await this.visiblePhotos(ticket.owner === 'a' ? intro.userAId : intro.userBId);
@@ -318,7 +319,8 @@ export async function cutOff(db: Pick<Tx, 'user' | 'block'>, intro: Pick<Introdu
 
 function statusOf(intro: Introduction, mine: IntroductionSide, now: Date, cut: boolean): LetterStatusDto {
   if (intro.status === 'passed') return mine.answer === 'pass' ? 'passed' : 'partnerPassed';
-  if (cut) return 'expired';
+  // 끊긴 연결과 대화가 끝난 연결은 닫힌 편지 — 상대 프로필·사진이 사라진다 (편지는 관계를 따라간다)
+  if (cut || intro.endedAt) return 'expired';
   if (intro.status === 'connected') return 'connected';
   if (intro.status === 'expired' || intro.expiresAt <= now) return 'expired';
   return 'open';

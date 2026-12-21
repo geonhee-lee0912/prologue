@@ -174,6 +174,8 @@ export interface Connection {
   /** "서로 수락" 카드를 한 번 보여줬는지 */
   celebrated: boolean;
   messages: PersonMessage[];
+  /** 서버 대화방: 몇 초마다 받기로 마지막에 받은 메시지 — 다음 받기는 이 뒤부터. 보내기 응답은 옮기지 않는다 */
+  fetchedUpTo?: string;
   /** 안 읽은 수는 나에게만 (하드룰 6) */
   lastReadAt: string | null;
 }

@@ -31,6 +31,14 @@ describe('서버 대화방 → 앱 대화', () => {
     expect(connectionFromServer(room(), before)).toMatchObject({ celebrated: true, lastReadAt: before.lastReadAt, fadeCheckDismissedFor: 'm1', messages: before.messages });
   });
 
+  it('목록의 마지막 메시지를 대화에 넣는다 — 대화 목록에 최근 말과 안 읽은 표시가 보이게 (최종 리뷰 #2)', () => {
+    let state = mergeServerRooms({ connections: [] }, [room({ lastMessage: msg('z', 'them', '2026-12-22T03:00:00.000Z') })]);
+    expect(state.connections[0].messages.map(m => m.id)).toEqual(['z']);
+    expect(state.connections[0].fetchedUpTo).toBeUndefined();
+    state = mergeServerRoom(state, room({ lastMessage: msg('z', 'them', '2026-12-22T03:00:00.000Z') }));
+    expect(state.connections[0].messages.map(m => m.id)).toEqual(['z']);
+  });
+
   it('서버에 없는 대화방은 남기지 않는다', () => {
     const old = connectionFromServer(room({ id: 'GONE' }), undefined);
     const next = mergeServerRooms({ connections: [old] }, [room()]);
@@ -77,6 +85,21 @@ describe('메시지 받기·보내기', () => {
     expect(state.connections[0].messages).toHaveLength(1);
     expect(state.connections[0].messages[0]).toMatchObject({ sending: true });
     expect(state.connections[0].messages[0]).not.toHaveProperty('failed');
+  });
+
+  it('받은 메시지는 시각 순서로 선다 — 내가 보낸 뒤 받은, 그보다 먼저 온 상대 메시지는 앞에 선다', () => {
+    let state = appendServerMessages(base(), 'R1', [msg('s1', 'me', '2026-12-22T01:00:00.000Z', 'c1')]);
+    state = appendServerMessages(state, 'R1', [msg('x', 'them', '2026-12-22T00:59:00.000Z'), msg('s1', 'me', '2026-12-22T01:00:00.000Z', 'c1')], true);
+    expect(state.connections[0].messages.map(m => m.id)).toEqual(['x', 's1']);
+  });
+
+  it('받기로 받은 것만 받은 자리를 옮긴다 — 보내기 응답은 옮기지 않는다', () => {
+    let state = appendServerMessages(base(), 'R1', [msg('x', 'them', '2026-12-22T00:59:00.000Z')], true);
+    expect(state.connections[0].fetchedUpTo).toBe('x');
+    state = appendServerMessages(state, 'R1', [msg('s1', 'me', '2026-12-22T01:00:00.000Z', 'c1')]);
+    expect(state.connections[0].fetchedUpTo).toBe('x');
+    state = mergeServerRooms(state, [room()]);
+    expect(state.connections[0].fetchedUpTo).toBe('x');
   });
 
   it('없는 대화방에는 아무것도 하지 않는다', () => {

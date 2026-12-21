@@ -15,14 +15,14 @@ import {
 
 type SyncState = {
   serverRooms: boolean;
-  connections: { id: string; messages: { id: string; sending?: true; failed?: true }[] }[];
+  connections: { id: string; fetchedUpTo?: string; messages: { id: string; sending?: true; failed?: true }[] }[];
   sendToPerson: (id: string, text: string) => boolean;
   endConnection: (id: string) => void;
   reportFadedConversation: (id: string) => void;
   leaveConnection: (id: string) => void;
   showServerRooms: (value: RoomsDto) => void;
   showServerRoom: (value: RoomDto) => void;
-  showServerMessages: (roomId: string, messages: PersonMessageDto[]) => void;
+  showServerMessages: (roomId: string, messages: PersonMessageDto[], fetched?: boolean) => void;
   addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
   failPersonMessage: (roomId: string, clientId: string) => void;
 };
@@ -74,16 +74,18 @@ export async function refreshServerRooms(deps: RoomSyncDeps = live): Promise<voi
   deps.state().showServerRooms(result.value);
 }
 
-/** 가진 마지막 서버 메시지 뒤의 것만 받는다 — 대화방을 열어 둔 동안 몇 초마다 */
+/**
+ * 받기로 마지막에 받은 메시지 뒤의 것만 받는다 — 대화방을 열어 둔 동안 몇 초마다. 받은 적이 없으면 처음부터.
+ * 보내기로 붙은 내 메시지는 기준으로 쓰지 않는다 — 그보다 먼저 서버에 남은 상대 말을 놓친다 (최종 리뷰 #1)
+ */
 export async function refreshRoomMessages(roomId: string, deps: RoomSyncDeps = live): Promise<void> {
   const state = deps.state();
   if (!state.serverRooms) return;
-  const messages = state.connections.find(c => c.id === roomId)?.messages ?? [];
-  const after = messages.filter(m => !m.sending && !m.failed).at(-1)?.id;
+  const after = state.connections.find(c => c.id === roomId)?.fetchedUpTo;
   const account = await accountNow(deps);
   const result = await deps.messages(roomId, after);
   if (result.kind !== 'ok' || !(await sameAccount(account, deps))) return;
-  if (result.value.messages.length > 0) deps.state().showServerMessages(roomId, result.value.messages);
+  if (result.value.messages.length > 0) deps.state().showServerMessages(roomId, result.value.messages, true);
 }
 
 /** 보내기 — 실패하면 말풍선을 실패로 두고, 다시 보낼 때는 같은 보낼 번호로 (서버에 한 통만 남는다) */

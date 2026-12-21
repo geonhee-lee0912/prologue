@@ -180,7 +180,7 @@ export interface AppStore extends AppState, ShopSlice {
   /** 서버 계정 — 끝낸 뒤 돌아온 대화방 하나를 바꾼다 */
   showServerRoom: (value: RoomDto) => void;
   /** 서버 계정 — 받은 메시지를 붙인다 */
-  showServerMessages: (roomId: string, messages: PersonMessageDto[]) => void;
+  showServerMessages: (roomId: string, messages: PersonMessageDto[], fetched?: boolean) => void;
   addPendingPersonMessage: (roomId: string, clientId: string, text: string) => void;
   failPersonMessage: (roomId: string, clientId: string) => void;
   /** 끝난 대화에서 나가기 — 이 기기의 목록에서 지운다 */
@@ -633,7 +633,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   serverRooms: false,
   showServerRooms: value => set(s => ({ ...mergeServerRooms(s, value.rooms), serverRooms: true })),
   showServerRoom: value => set(s => mergeServerRoom(s, value)),
-  showServerMessages: (roomId, messages) => set(s => appendServerMessages(s, roomId, messages)),
+  showServerMessages: (roomId, messages, fetched) => set(s => appendServerMessages(s, roomId, messages, fetched)),
   addPendingPersonMessage: (roomId, clientId, text) => set(s => addPendingMessage(s, roomId, clientId, text, new Date().toISOString())),
   failPersonMessage: (roomId, clientId) => set(s => failPendingMessage(s, roomId, clientId)),
   leaveConnection: connectionId => set(s => withoutConnection(s, connectionId)),

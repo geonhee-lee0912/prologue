@@ -11,18 +11,19 @@ vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }))
 const room: RoomDto = { id: 'R1', name: '민준', photoUrl: null, connectedAt: '2026-12-22T00:00:00.000Z', ended: null, lastMessage: null };
 const sent: PersonMessageDto = { id: 's1', from: 'me', text: '안녕하세요', at: '2026-12-22T01:00:00.000Z', clientId: 'c1' };
 
-function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messages: Record<string, { id: string }[]> = {}) {
+function deps(serverRooms: boolean, overrides: Partial<RoomSyncDeps> = {}, messages: Record<string, { id: string }[]> = {}, fetchedUpTo?: string) {
   const calls: string[] = [];
   const state = {
     serverRooms,
-    connections: [{ id: 'R1', messages: messages.R1 ?? [] }],
+    connections: [{ id: 'R1', messages: messages.R1 ?? [], ...(fetchedUpTo ? { fetchedUpTo } : {}) }],
     sendToPerson: (id: string, text: string) => { calls.push(`mock:send:${id}:${text}`); return true; },
     endConnection: (id: string) => calls.push('mock:end:' + id),
     reportFadedConversation: (id: string) => calls.push('mock:faded:' + id),
     leaveConnection: (id: string) => calls.push('local:leave:' + id),
     showServerRooms: (value: RoomsDto) => calls.push('show:rooms:' + value.rooms.length),
     showServerRoom: (value: RoomDto) => calls.push('show:room:' + value.id),
-    showServerMessages: (id: string, value: PersonMessageDto[]) => calls.push(`show:messages:${id}:${value.map(m => m.id).join(',')}`),
+    showServerMessages: (id: string, value: PersonMessageDto[], fetched?: boolean) =>
+      calls.push(`show:messages:${id}:${value.map(m => m.id).join(',')}${fetched ? ':fetched' : ''}`),
     addPendingPersonMessage: (id: string, clientId: string, text: string) => calls.push(`pending:${id}:${clientId}:${text}`),
     failPersonMessage: (id: string, clientId: string) => calls.push(`fail:${id}:${clientId}`),
   };
@@ -63,10 +64,17 @@ describe('서버 계정', () => {
     expect(calls).toEqual(['server:list', 'show:rooms:1']);
   });
 
-  it('메시지는 가진 마지막 서버 메시지 뒤의 것만 받는다 — 보내는 중인 말풍선 번호는 쓰지 않는다', async () => {
-    const { d, calls } = deps(true, {}, { R1: [{ id: 'a' }, { id: 'b' }, { id: 'c9', sending: true } as { id: string }] });
+  it('메시지는 받기로 마지막에 받은 것 뒤부터 받는다 — 보내기로 붙은 내 메시지(b)·보내는 중 말풍선은 자리를 옮기지 않는다', async () => {
+    // 상대가 a 뒤에 보낸 말이 내 b 보다 먼저 서버에 남았어도 놓치지 않는다 (최종 리뷰 #1)
+    const { d, calls } = deps(true, {}, { R1: [{ id: 'a' }, { id: 'b' }, { id: 'c9', sending: true } as { id: string }] }, 'a');
     await refreshRoomMessages('R1', d);
-    expect(calls).toEqual(['server:messages:R1:b', 'show:messages:R1:s1']);
+    expect(calls).toEqual(['server:messages:R1:a', 'show:messages:R1:s1:fetched']);
+  });
+
+  it('받기로 받은 적이 없으면 처음부터 받는다', async () => {
+    const { d, calls } = deps(true, {}, { R1: [{ id: 'b' }] });
+    await refreshRoomMessages('R1', d);
+    expect(calls).toEqual(['server:messages:R1:', 'show:messages:R1:s1:fetched']);
   });
 
   it('보내면 보내는 중 말풍선을 두고, 서버가 준 메시지로 바꾼다', async () => {
