@@ -114,6 +114,8 @@ model User {
   introductionsAsUserB        Introduction[]          @relation("IntroductionUserB")
   introductionSides           IntroductionSide[]
   personMessages              PersonMessage[]
+  appointments                Appointment[]
+  appointmentSides            AppointmentSide[]
   matchJudgements             MatchJudgement[]
 
   @@index([status, gender, targetGender])
@@ -937,6 +939,7 @@ model Introduction {
   galpiMessages  GalpiMessage[]
   judgements     MatchJudgement[]
   personMessages PersonMessage[]
+  appointments   Appointment[]
 
   @@unique([userAId, userBId])
   @@index([userBId])
@@ -1001,8 +1004,58 @@ model PersonMessage {
   // 앱이 만든 보낼 번호 — 다시 보내도 한 통만
   clientId       String       @map("client_id")
   createdAt      DateTime     @map("created_at")
+  // text: 글 · proposal: 약속 카드 · notice: "약속이 확정됐어요" 같은 안내 (약속과 만남 설계 6장). 대화 성립은 글만 센다
+  kind           String       @default("text")
+  appointmentId  String?      @map("appointment_id")
 
   @@unique([senderId, clientId])
   @@index([introductionId, createdAt])
   @@map("person_messages")
+}
+
+// 약속 — 대화방(편지)에 매달린다. 상태: pending·confirmed·replaced·cancelled·declined (약속과 만남 설계 8장)
+model Appointment {
+  id             String       @id @default(cuid())
+  introductionId String       @map("introduction_id")
+  introduction   Introduction @relation(fields: [introductionId], references: [id], onDelete: Cascade)
+  proposerId     String       @map("proposer_id") @db.Uuid
+  proposer       User         @relation(fields: [proposerId], references: [id], onDelete: Cascade)
+  // 앱이 만든 보낼 번호 — 다시 보내도 한 장만
+  clientId       String       @map("client_id")
+  when           DateTime     @db.Timestamptz(3)
+  // 연락처는 가려서 저장한다
+  place          String       @db.VarChar(60)
+  address        String?      @db.VarChar(120)
+  // 예시 장소 번호(공유 MEETING_PLACES). 직접 적은 장소는 없다
+  venueId        String?      @map("venue_id") @db.VarChar(128)
+  status         String       @default("pending")
+  // 답하는 약속 · 바꾸려는 확정 약속
+  replyToId      String?      @map("reply_to_id")
+  revisionOfId   String?      @map("revision_of_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  decidedAt      DateTime?    @map("decided_at")
+
+  sides AppointmentSide[]
+
+  @@unique([proposerId, clientId])
+  @@index([introductionId])
+  @@index([status, when])
+  @@map("appointments")
+}
+
+// 약속의 한쪽 — 확정될 때 두 사람 몫이 생긴다. 참석 답은 본인에게만 보인다 (하드룰 6). noShow 는 ④가 읽는다
+model AppointmentSide {
+  appointmentId String      @map("appointment_id")
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  userId        String      @map("user_id") @db.Uuid
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 갈피가 다음 날 물은 시각 — 답이 없어도 다시 묻지 않는다
+  askedAt       DateTime?   @map("asked_at")
+  // met·postponed·notMet·noShow·declined
+  attendance    String?
+  answeredAt    DateTime?   @map("answered_at")
+
+  @@id([appointmentId, userId])
+  @@index([userId, askedAt])
+  @@map("appointment_sides")
 }
