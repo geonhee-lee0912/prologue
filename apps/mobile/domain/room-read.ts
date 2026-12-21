@@ -8,10 +8,14 @@ export function roomReadPositions(rooms: Read[]): Record<string, string> {
   return Object.fromEntries(rooms.filter(r => r.lastReadAt !== null).map(r => [r.id, r.lastReadAt as string]));
 }
 
-/** 남긴 위치를 되살린다 — 이 기기에서 더 뒤까지 읽었으면 그대로 */
-export function withRestoredRoomReads<T extends Read>(rooms: T[], stored: Record<string, string>): T[] {
+/**
+ * 남긴 위치를 되살린다 — 이 기기에서 더 뒤까지 읽었으면 그대로.
+ * 읽은 위치가 남은 대화방은 이 기기에서 열어 본 것이라 축하(갈피의 "두 분 다 이야기 나눠 보고 싶대요")도 끝난 것으로 둔다
+ */
+export function withRestoredRoomReads<T extends Read & { celebrated?: boolean }>(rooms: T[], stored: Record<string, string>): T[] {
   return rooms.map(r => {
     const at = stored[r.id];
-    return at && (r.lastReadAt === null || at > r.lastReadAt) ? { ...r, lastReadAt: at } : r;
+    if (!at) return r;
+    return { ...r, ...(r.lastReadAt === null || at > r.lastReadAt ? { lastReadAt: at } : {}), ...('celebrated' in r ? { celebrated: true } : {}) };
   });
 }

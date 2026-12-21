@@ -18,6 +18,12 @@ describe('사람 대화 읽은 위치 — 앱을 다시 켜도 읽은 대화에 
     expect(withRestoredRoomReads(rooms, stored).map(r => r.lastReadAt)).toEqual(['2026-12-22T01:00:00.000Z', '2026-12-22T05:00:00.000Z', null]);
   });
 
+  it('읽은 위치가 남아 있는 대화방은 이미 열어 본 것 — 갈피의 "연결됐어요" 말이 다시 나오지 않는다', () => {
+    const rooms = [{ ...room('R1', null), celebrated: false }, { ...room('R2', null), celebrated: false }];
+    const restored = withRestoredRoomReads(rooms, { R1: '2026-12-22T01:00:00.000Z' });
+    expect(restored.map(r => r.celebrated)).toEqual([true, false]);
+  });
+
   it('남긴 값이 깨져 있으면 없는 것으로 본다', () => {
     expect(parseRoomReads(null)).toEqual({});
     expect(parseRoomReads('not json')).toEqual({});
