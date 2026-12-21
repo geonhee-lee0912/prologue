@@ -45,4 +45,9 @@ describe('갈피 고정 대사', () => {
   it('인터뷰라는 말을 쓰지 않는다 (스펙 5.1)', () => {
     for (const line of allLines()) expect(line).not.toContain('인터뷰');
   });
+
+  it('편지 마감 알림은 언제 보내도 사실인 말만 — 12시간 남음은 자정을 넘길 수 있어 "오늘"이라 하지 않는다', () => {
+    expect(GALPI_COPY.letter.reminder12).not.toContain('오늘');
+    expect(GALPI_COPY.letter.reminder12).toContain('열두 시간 안에');
+  });
 });

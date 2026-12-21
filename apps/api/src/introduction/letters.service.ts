@@ -16,6 +16,7 @@ import {
   PHOTO_STORAGE_PROVIDER,
   type PhotoStorage,
   PROFILE_ITEMS,
+  redactContacts,
   scrubForStorage,
 } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
@@ -274,7 +275,8 @@ export class LettersService {
       photoUrls: photos.map((_, n) => `letter-photos/${signLetterPhoto(this.photoSecret(), {
         letterId: intro.id, owner: side.userId === intro.userAId ? 'a' : 'b', n, exp: now.getTime() + PHOTO_TOKEN_TTL_MS,
       })}`),
-      practical: profileLines(byKey((key) => kinds[key]?.kind === 'practical' && key !== 'area')),
+      // 자기소개 같은 자유 글에 적은 연락처는 지운다 — 연락처는 서로 동의 전까지 어떤 응답에도 없다 (AGENTS.md 10.1)
+      practical: profileLines(byKey((key) => kinds[key]?.kind === 'practical' && key !== 'area')).map(redactContacts),
       badges: user?.auth?.identityVerified ? ['신원 인증'] : [],
       allowedConditions: profileLines(byKey((key, allowed) => (CONDITION_FACTS as readonly string[]).includes(key) && allowed === true)),
       stories: readStories(side.stories).filter((s) => s.state === 'approved').map((s) => s.text),

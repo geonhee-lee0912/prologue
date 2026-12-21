@@ -56,7 +56,7 @@ export const GALPI_COPY = {
   letter: {
     arrived: '편지 한 통 가져왔어요. 천천히 읽어 봐요.',
     reminder24: '이 편지, 내일 이맘때까지 열려 있어요.',
-    reminder12: '이 편지는 오늘 안에 닫혀요.',
+    reminder12: '이 편지는 열두 시간 안에 닫혀요.',
     connected: '두 분 다 좋다고 했어요. 저도 기뻐요 🙂',
     partnerPassed: '이번 소개는 여기까지예요. 다음 편지는 더 잘 써 볼게요.',
     expired: '이번 편지는 답 없이 닫혔어요. 괜찮아요, 다음 편지를 기다려요.',

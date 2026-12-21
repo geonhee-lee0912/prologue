@@ -99,6 +99,17 @@ describe('편지 읽기', () => {
     });
   });
 
+  it('상대가 자기소개에 적은 연락처는 지우고 보낸다 — 연락처는 서로 동의 전까지 어떤 응답에도 없다', async () => {
+    const { service, db, intro } = await setup();
+    await db.profileFact.upsert({ where: { userId_key: { userId: 'him-id', key: 'self_introduction' } },
+      create: { userId: 'him-id', key: 'self_introduction', value: '산책 좋아해요 010-1234-5678 로 연락 주세요' }, update: {} });
+    await service.share('her-id', intro.id, NOW);
+    const letter = await service.share('him-id', intro.id, NOW).then(() => service.list('her-id', NOW)).then((r) => r.letters[0]);
+    const lines = letter.partner!.practical.join('\n');
+    expect(lines).toContain('산책 좋아해요');
+    expect(lines).not.toContain('1234-5678');
+  });
+
   it('사진 표로 상대 사진을 차례대로 받는다', async () => {
     const { service, intro } = await setup();
     await service.share('her-id', intro.id, NOW);
