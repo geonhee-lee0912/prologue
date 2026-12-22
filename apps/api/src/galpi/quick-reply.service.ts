@@ -42,6 +42,7 @@ export class QuickReplyService {
     }
     if (spec.type === 'choice') return this.answerChoice(userId, messageId, key, option.label, now);
     if (spec.type === 'membership_pitch') return this.answerPitch(userId, messageId, key, now);
+    if (spec.type === 'pass_help') return this.answerPassHelp(userId, messageId, key);
 
     const saved = await this.prisma.$transaction(async (tx) => {
       // 먼저 차지한 요청만 답한다 — 더블 탭·재시도·동시 요청
@@ -94,6 +95,13 @@ export class QuickReplyService {
     const saved = await this.conversation.acceptChoice(userId, label, now, { messageId, key });
     const ctx = await loadRenderContext(this.prisma, userId);
     return { messages: [toMessageDto(saved, ctx)], status: await this.conversation.status(userId, now) };
+  }
+
+  /** 같이 다듬기 — 고른 것만 남긴다. 그다음은 앱의 카드가 보여 준다 (무시·노쇼·기다림 설계 6.4) */
+  private async answerPassHelp(userId: string, messageId: string, key: string): Promise<GalpiTurnResultDto> {
+    const claimed = await this.prisma.galpiMessage.updateMany({ where: { id: messageId, userId, answeredKey: null }, data: { answeredKey: key } });
+    if (claimed.count === 0) throw new AppException(ErrorCode.QUICK_REPLY_INVALID, '이미 답한 질문이에요.', HttpStatus.CONFLICT);
+    return { messages: [] };
   }
 
   /** 구독 이야기 — 나중에(7일)·한동안 묻지 마(30일) 동안 다시 꺼내지 않는다. 화면은 앱의 구독 카드가 맡는다 (12장) */

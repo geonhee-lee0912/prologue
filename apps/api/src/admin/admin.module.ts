@@ -5,6 +5,8 @@ import { AdminAuthController } from './auth/admin-auth.controller';
 import { AdminJwtAuthGuard } from './auth/admin-auth.guard';
 import { AdminAuthService } from './auth/admin-auth.service';
 import { AdminJwtStrategy } from './auth/admin-jwt.strategy';
+import { AdminNoShowController } from './no-show/admin-no-show.controller';
+import { AdminNoShowService } from './no-show/admin-no-show.service';
 import { AdminReportsController } from './reports/admin-reports.controller';
 import { AdminReportsService } from './reports/admin-reports.service';
 import { AdminReviewsController } from './reviews/admin-reviews.controller';
@@ -19,6 +21,7 @@ import { AdminUsersService } from './users/admin-users.service';
     AdminReportsController,
     AdminUsersController,
     AdminReviewsController,
+    AdminNoShowController,
   ],
   providers: [
     AdminAuthService,
@@ -27,6 +30,7 @@ import { AdminUsersService } from './users/admin-users.service';
     AdminReportsService,
     AdminUsersService,
     AdminReviewsService,
+    AdminNoShowService,
   ],
   exports: [AdminJwtAuthGuard, AdminAuthService],
 })

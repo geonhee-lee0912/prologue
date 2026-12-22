@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import type { GalpiMessage, IntroductionWait, NoShowCase, Prisma } from '@prisma/client';
-import { GALPI_COPY, type IntroductionStandingDto, type NoShowNoticeDto, POLICY } from '@prologue/shared';
+import { ErrorCode, GALPI_COPY, type IntroductionStandingDto, type NoShowNoticeDto, POLICY, scrubForStorage } from '@prologue/shared';
 import { describeError } from '../common/describe-error';
+import { AppException } from '../common/exceptions/app.exception';
 import { type GalpiLine, orderedAt, saveGalpiLine } from '../galpi/messages';
 import { GalpiNotifier } from '../galpi/notifier';
 import { PrismaService } from '../prisma/prisma.service';
@@ -153,6 +154,20 @@ export class ConductService {
   private async say(tx: Tx, userId: string, line: GalpiLine, now: Date): Promise<GalpiMessage> {
     await tx.galpiState.updateMany({ where: { userId }, data: { threadOpener: 'galpi', threadAt: now } });
     return saveGalpiLine(tx, userId, line, await orderedAt(tx, userId, now));
+  }
+
+  /** 사정 보내기 — 3일 안에 한 번. 두 번 눌러도 처음 것이 남고, 겹치면 서버가 받은 시각으로 가른다 (5.1·9.2) */
+  async appeal(userId: string, text: string, now: Date): Promise<void> {
+    const cases = await this.prisma.noShowCase.findMany({ where: { userId } });
+    const current = cases.find((c) => ['notice', 'reviewing'].includes(caseStage(c, now)?.stage ?? ''));
+    if (current?.appealAt) return;
+    const opened = new Date(now.getTime() - POLICY.conduct.noShowAppealDays * 24 * HOUR_MS);
+    const sent = current
+      ? await this.prisma.noShowCase.updateMany({ where: { id: current.id, appealAt: null, noticedAt: { gt: opened } }, data: { appealText: scrubForStorage(text).text, appealAt: now } })
+      : { count: 0 };
+    if (sent.count) return;
+    const fresh = current && (await this.prisma.noShowCase.findUnique({ where: { id: current.id } }));
+    if (!fresh?.appealAt) throw new AppException(ErrorCode.LETTER_CLOSED, '사정을 보낼 수 있는 때가 지났어요.', HttpStatus.CONFLICT);
   }
 
   /** 앱이 받는 내 소개 상태 — 이유·때·횟수·알린 사람·메모는 없다 (9.3, AGENTS.md 10.2) */
