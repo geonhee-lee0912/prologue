@@ -20,7 +20,7 @@ function letter(over: Partial<LetterFact> = {}): LetterFact {
   n += 1;
   return {
     partnerId: `p${n}`, status: 'expired', closedReason: 'expired', sentAt, expiresAt, closedAt: expiresAt,
-    firstMessageBy: null, outcome: null, outcomeAt: null, endedAt: null, endReason: null, endedBy: null, mine: empty, theirs: empty, ...over,
+    firstMessageBy: null, outcome: null, outcomeAt: null, endedAt: null, endReason: null, endedBy: null, partnerGoneAt: null, mine: empty, theirs: empty, ...over,
   };
 }
 const shared = { ...empty, sharedAt: kst(1, 13) };
@@ -71,6 +71,13 @@ describe('무시 한 번 (설계 4.1)', () => {
     expect(ignoredAt(connected({ ...cut, outcome: 'endedEarly', outcomeAt: kst(2) }), 'me')).toBeNull();
   });
 
+  it('기한 전에 탈퇴·정지된 상대와의 일은 세지 않는다 — 답할 수 없었다', () => {
+    const f = ignoredLetter(kst(1, 12));
+    expect(ignoredAt({ ...f, partnerGoneAt: later(f.expiresAt, -1) }, 'me')).toBeNull();
+    expect(ignoredAt({ ...f, partnerGoneAt: f.expiresAt }, 'me')).toEqual(f.expiresAt);
+    expect(ignoredAt(connected({ outcome: 'noGreeting', outcomeAt: kst(3), partnerGoneAt: kst(2) }), 'me')).toBeNull();
+  });
+
   it('프로필 공개에 답하지 않은 편지는 세지 않는다', () => {
     expect(ignoredAt(letter({ theirs: shared }), 'me')).toBeNull();
     expect(ignoredAt(letter({ mine: shared, theirs: shared }), 'me')).toBeNull();
@@ -83,21 +90,21 @@ describe('거듭되면 편지가 준다 (설계 4.2)', () => {
   const first = (gap: number) => ignoredLetter(later(second.sentAt, -gap));
 
   it('간격 90일까지 — 다음 월요일 0시부터 30일', () => {
-    const ranges = slowRanges([second, first(90 * DAY)], none, 'me');
+    const ranges = slowRanges([second, first(90 * DAY)], none, 'me', kst(14));
     expect(ranges).toEqual([{ from: kst(14), until: later(kst(14), 30 * DAY) }]);
-    expect(slowRanges([second, first(90 * DAY + 1)], none, 'me')).toEqual([]);
+    expect(slowRanges([second, first(90 * DAY + 1)], none, 'me', kst(14))).toEqual([]);
     expect(slowedNow(ranges, later(kst(14), -1))).toBeNull();
     expect(slowedNow(ranges, kst(14))).toEqual(ranges[0]);
     expect(slowedNow(ranges, ranges[0].until)).toBeNull();
   });
 
   it('한 번이면 줄지 않는다', () => {
-    expect(slowRanges([second], none, 'me')).toEqual([]);
+    expect(slowRanges([second], none, 'me', kst(14))).toEqual([]);
   });
 
   it('그 사이 또 세어지면 그다음 월요일부터 다시 30일 — 그 전에는 늘어난 것이 보이지 않는다', () => {
     const third = ignoredLetter(kst(13, 12)); // 12-16(수) 닫힘
-    const ranges = slowRanges([first(DAY), second, third], none, 'me');
+    const ranges = slowRanges([first(DAY), second, third], none, 'me', kst(14));
     expect(slowedNow(ranges, kst(20))?.until).toEqual(later(kst(14), 30 * DAY));
     expect(slowedNow(ranges, kst(21))).toEqual({ from: kst(21), until: later(kst(21), 30 * DAY) });
   });
@@ -105,16 +112,18 @@ describe('거듭되면 편지가 준다 (설계 4.2)', () => {
   it('신고는 안내 때(월요일 10시) 전이면 빼고, 뒤에 하면 그대로 센다', () => {
     const facts = [first(DAY), second];
     const report = (at: Date): SafetyMarks => ({ reports: [{ partnerId: second.partnerId, at }], blocks: [] });
-    expect(slowRanges(facts, report(later(kst(14, 10), -1)), 'me')).toEqual([]);
-    expect(slowRanges(facts, report(kst(14, 10)), 'me')).toHaveLength(1);
-    expect(slowRanges(facts, { reports: [{ partnerId: facts[0].partnerId, at: kst(10) }], blocks: [] }, 'me')).toEqual([]);
+    expect(slowRanges(facts, report(later(kst(14, 10), -1)), 'me', kst(14))).toEqual([]);
+    expect(slowRanges(facts, report(kst(14, 10)), 'me', kst(14))).toHaveLength(1);
+    // 다른 말에 밀려 아직 알리지 못했으면 그때까지 한 신고도 인정한다
+    for (const noted of [null, kst(7)]) expect(slowRanges(facts, report(kst(14, 15)), 'me', noted)).toEqual([]);
+    expect(slowRanges(facts, { reports: [{ partnerId: facts[0].partnerId, at: kst(10) }], blocks: [] }, 'me', kst(14))).toEqual([]);
   });
 
   it('차단은 기한 전에 했을 때만 뺀다', () => {
     const facts = [first(DAY), second];
     const block = (at: Date): SafetyMarks => ({ reports: [], blocks: [{ partnerId: second.partnerId, at }] });
-    expect(slowRanges(facts, block(later(second.expiresAt, -1)), 'me')).toEqual([]);
-    expect(slowRanges(facts, block(second.expiresAt), 'me')).toHaveLength(1);
+    expect(slowRanges(facts, block(later(second.expiresAt, -1)), 'me', kst(14))).toEqual([]);
+    expect(slowRanges(facts, block(second.expiresAt), 'me', kst(14))).toHaveLength(1);
   });
 });
 

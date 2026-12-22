@@ -98,18 +98,35 @@ export class ConductService {
     }
     if (!member || active) return;
 
-    const { passStreakForHelp, noLetterDays } = POLICY.waiting;
+    const { passStreakForHelp } = POLICY.waiting;
     const streak = passStreak(conduct.facts);
     const streakStart = streak.at(-1)?.sentAt;
     if (streakStart && streak.length >= passStreakForHelp && !(wait?.passHelpAt && wait.passHelpAt > streakStart)) {
       await this.place(userId, { content: GALPI_COPY.conduct.passHelp, quickReply: { type: 'pass_help' } }, now, { passHelpAt: now });
-      return;
     }
-    const days = effectiveDays(conduct.facts, wait);
-    if (wait && !hasOpenLetter(conduct.facts) && Math.floor(days / noLetterDays) > Math.floor(wait.noteDays / noLetterDays)) {
-      const line = await this.place(userId, { content: GALPI_COPY.conduct.waiting, quickReply: { type: 'waiting_note' } }, now, { noteDays: days, notedAt: now });
-      if (line) await this.notifier.notify(userId, line, 'waiting-note');
+  }
+
+  /** 기다림 카드 — 그 회차의 짝 찾기가 끝난 뒤, 아직 답할 편지가 없는 사람에게만 (6.2) */
+  async noteWaiting(at: Date, members: Member[]): Promise<void> {
+    const now = new Date(Math.floor(at.getTime() / 60_000) * 60_000);
+    if (!noticeHour(now)) return;
+    const conducts = await loadConduct(this.prisma, members.map((m) => m.id));
+    for (const { id } of members) {
+      try {
+        await this.noteWaitingFor(id, conducts.get(id)!, now);
+      } catch (error) {
+        this.logger.warn(`waiting note failed user=${id} error=${describeError(error)}`);
+      }
     }
+  }
+
+  private async noteWaitingFor(userId: string, { facts, wait, cases }: Conduct, now: Date): Promise<void> {
+    if (!wait || wait.lastNoticeOn === kstDayKey(now) || hasOpenLetter(facts) || noShowActive(cases, now)) return;
+    const { noLetterDays } = POLICY.waiting;
+    const days = effectiveDays(facts, wait);
+    if (Math.floor(days / noLetterDays) <= Math.floor(wait.noteDays / noLetterDays) || (await this.recentSafety(userId, now))) return;
+    const line = await this.place(userId, { content: GALPI_COPY.conduct.waiting, quickReply: { type: 'waiting_note' } }, now, { noteDays: days, notedAt: now });
+    if (line) await this.notifier.notify(userId, line, 'waiting-note');
   }
 
   /** 편지를 받을 수 있던 날 하루 — 답할 편지·기다리는 편지·찬 상한·노쇼 멈춤이면 세지 않는다 (6.2) */
@@ -192,7 +209,7 @@ export class ConductService {
     const conduct = conducts.get(userId)!;
     // 갈피가 말한 기간만 보인다 — 월요일 새벽에 먼저 뜨지 않고, 이어서 다시 줄면 새 말을 놓기 전까지 앞 기간을 보인다
     const noted = conduct.wait?.slowNotedFrom;
-    const told = noted ? slowedNow(slowRanges(conduct.facts, conduct.safety, userId).filter((r) => r.from <= noted), now) : null;
+    const told = noted ? slowedNow(slowRanges(conduct.facts, conduct.safety, userId, noted).filter((r) => r.from <= noted), now) : null;
     return { slowedUntil: told?.until.toISOString() ?? null, noShow: noShowNotice(conduct.cases, now), leadWithStory: user?.leadWithStory ?? false };
   }
 }

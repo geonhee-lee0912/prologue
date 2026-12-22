@@ -64,6 +64,8 @@ export type LetterSyncResult = 'ok' | GalpiFailure;
 
 /** 가장 최근 편지 받기·동작의 번호 — 더 새 결과가 먼저 적용됐으면 늦게 온 받기 결과를 버린다 */
 let latestLetters = 0;
+/** 지금 받는 중인 목록 수 */
+let refreshing = 0;
 
 const accountNow = (deps: LetterSyncDeps) => deps.currentAccount().catch(() => null);
 
@@ -71,11 +73,18 @@ const accountNow = (deps: LetterSyncDeps) => deps.currentAccount().catch(() => n
 export async function refreshServerLetters(deps: LetterSyncDeps = live): Promise<void> {
   if (!(await deps.usesServer())) return;
   const ticket = ++latestLetters;
+  refreshing += 1;
   const account = await accountNow(deps);
-  const result = await deps.list();
+  const result = await deps.list().finally(() => { refreshing -= 1; });
   if (result.kind !== 'ok' || !account || ticket !== latestLetters) return;
   if (await accountNow(deps) !== account || ticket !== latestLetters) return;
   deps.state().showServerLetters(result.value);
+}
+
+/** 상태만 돌아온 동작 — 먼저 떠난 목록이 방금 바꾼 것을 덮지 않게 버리고, 버린 목록(새 편지가 있을 수 있다)은 다시 받는다 */
+function dropOlderList(deps: LetterSyncDeps): void {
+  latestLetters += 1;
+  if (refreshing > 0) void refreshServerLetters(deps);
 }
 
 async function settle(account: string | null, call: Promise<LetterServerResult<LetterDto>>, deps: LetterSyncDeps,
@@ -167,7 +176,7 @@ export async function sendNoShowAppealOn(text: string, deps: LetterSyncDeps = li
     if (result.reason !== 'login') await refreshServerLetters(deps);
     return result.reason;
   }
-  latestLetters += 1;
+  dropOlderList(deps);
   deps.state().showServerStanding(result.value);
   return 'ok';
 }
@@ -179,7 +188,7 @@ export async function setLeadWithStoryOn(on: boolean, deps: LetterSyncDeps = liv
   const result = await deps.lead(on);
   if (!account || await accountNow(deps) !== account) return 'login';
   if (result.kind === 'failed') return result.reason;
-  latestLetters += 1;
+  dropOlderList(deps);
   deps.state().showServerLead(result.value.leadWithStory);
   return 'ok';
 }

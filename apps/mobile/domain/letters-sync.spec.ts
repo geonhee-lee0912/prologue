@@ -203,14 +203,20 @@ describe('사정 보내기와 이야기 먼저 (무시·노쇼·기다림 설계
     }
   });
 
-  it('먼저 떠난 목록이 늦게 와도 방금 바꾼 것을 덮지 않는다', async () => {
+  it('먼저 떠난 목록이 늦게 와도 방금 바꾼 것을 덮지 않고, 버린 목록은 다시 받는다', async () => {
     let release!: () => void;
     const gate = new Promise<void>(r => { release = r; });
-    const { d, calls } = deps(true, { list: async () => { await gate; return { kind: 'ok', value: list }; } });
+    let asked = 0;
+    const { d, calls } = deps(true, { list: async () => { if (++asked === 1) await gate; return { kind: 'ok', value: list }; } });
     const refresh = refreshServerLetters(d);
     await setLeadWithStoryOn(true, d);
     release();
     await refresh;
-    expect(calls).toEqual(['server:lead:true', 'show:lead:true']);
+    await new Promise(r => setTimeout(r));
+    expect(calls).toEqual(['server:lead:true', 'show:lead:true', 'show:all:1']);
+    // 받는 중인 목록이 없었으면 다시 받지 않는다
+    await setLeadWithStoryOn(false, d);
+    await new Promise(r => setTimeout(r));
+    expect(asked).toBe(2);
   });
 });

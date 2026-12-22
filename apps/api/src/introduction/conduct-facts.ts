@@ -12,7 +12,7 @@ export interface Conduct {
   wait: IntroductionWait | null;
 }
 
-type FactsDb = Pick<Prisma.TransactionClient, 'introduction' | 'introductionSide' | 'block' | 'report' | 'noShowCase' | 'introductionWait'>;
+type FactsDb = Pick<Prisma.TransactionClient, 'introduction' | 'introductionSide' | 'user' | 'block' | 'report' | 'noShowCase' | 'introductionWait'>;
 
 const NO_ANSWER = { sharedAt: null, answer: null, answeredAt: null };
 
@@ -30,6 +30,11 @@ export async function loadConduct(db: FactsDb, ids: string[]): Promise<Map<strin
     db.introduction.findMany({ where: { id: { in: introIds } } }),
     db.introductionSide.findMany({ where: { introductionId: { in: introIds } } }),
   ]);
+  const gone = await db.user.findMany({
+    where: { id: { in: [...new Set(intros.flatMap((i) => [i.userAId, i.userBId]))] }, status: { in: ['suspended', 'withdrawn'] } },
+    select: { id: true, status: true, withdrawnAt: true },
+  });
+  const goneAt = new Map(gone.map((u) => [u.id, (u.status === 'withdrawn' && u.withdrawnAt) || new Date(0)]));
   const introById = new Map(intros.map((i) => [i.id, i]));
   const sideOf = new Map(sides.map((s) => [`${s.introductionId} ${s.userId}`, s]));
 
@@ -38,7 +43,7 @@ export async function loadConduct(db: FactsDb, ids: string[]): Promise<Map<strin
     const intro = introById.get(mine.introductionId);
     if (!intro) continue;
     const partnerId = intro.userAId === mine.userId ? intro.userBId : intro.userAId;
-    map.get(mine.userId)?.facts.push({ ...intro, partnerId, mine, theirs: sideOf.get(`${intro.id} ${partnerId}`) ?? NO_ANSWER });
+    map.get(mine.userId)?.facts.push({ ...intro, partnerId, partnerGoneAt: goneAt.get(partnerId) ?? null, mine, theirs: sideOf.get(`${intro.id} ${partnerId}`) ?? NO_ANSWER });
   }
   for (const b of blocksBy) {
     const mark = { partnerId: b.blockedId, at: b.createdAt };
@@ -69,7 +74,7 @@ export function historyOf(conduct: Conduct, now: Date): History & { lastLetterAt
 
 /** 답 없이 지나간 일이 거듭돼 지금 편지가 준 기간 */
 export function slowedOf(conduct: Conduct, me: string, now: Date): SlowRange | null {
-  return slowedNow(slowRanges(conduct.facts, conduct.safety, me), now);
+  return slowedNow(slowRanges(conduct.facts, conduct.safety, me, conduct.wait?.slowNotedFrom ?? null), now);
 }
 
 /** 노쇼로 지금 멈춰 있는가 */

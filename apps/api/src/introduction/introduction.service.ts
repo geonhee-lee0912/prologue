@@ -76,8 +76,22 @@ export class IntroductionService {
     await this.remind(now);
     await this.askAttendance(now);
     const open = this.config.get<string>('INTRODUCTIONS_OPEN') === 'true';
-    await this.conduct.runHourly(now, open ? await this.eligible(now) : []);
-    return open ? this.match(now) : 0;
+    const members = open ? await this.eligible(now) : [];
+    // 여기서 실패해도 짝 찾기는 돈다 (무시·노쇼·기다림 설계 9.2)
+    try {
+      await this.conduct.runHourly(now, members);
+    } catch (error) {
+      this.logger.warn(`conduct step failed error=${describeError(error)}`);
+    }
+    if (!open) return 0;
+    const sent = await this.match(now);
+    // 기다린다는 말은 짝 찾기 뒤에 — 방금 편지를 받은 사람에게 아직 못 찾았다고 하지 않게
+    try {
+      await this.conduct.noteWaiting(now, members);
+    } catch (error) {
+      this.logger.warn(`waiting notes failed error=${describeError(error)}`);
+    }
+    return sent;
   }
 
   async closeExpired(now: Date): Promise<void> {

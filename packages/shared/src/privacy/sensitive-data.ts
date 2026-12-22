@@ -69,7 +69,12 @@ const ENTRIES = CATEGORIES.flatMap((category) => KEYWORDS[category].map((keyword
   (a, b) => keyOf(b.keyword).length - keyOf(a.keyword).length,
 );
 const CATEGORY_OF = new Map(ENTRIES.map((e) => [keyOf(e.keyword), e.category]));
-const KEYWORD_RE = new RegExp(ENTRIES.map((e) => escapeRegExp(e.keyword).replace(/ /g, '\\s*')).join('|'), 'gi');
+/** 앞에 한글이 붙으면 다른 말이 되는 낱말 — 고독감·중독감 */
+const WORD_START: ReadonlySet<string> = new Set(['독감']);
+const KEYWORD_RE = new RegExp(
+  ENTRIES.map((e) => (WORD_START.has(e.keyword) ? '(?<![가-힣])' : '') + escapeRegExp(e.keyword).replace(/ /g, '\\s*')).join('|'),
+  'gi',
+);
 /**
  * 이미 가린 자리 — 두 번 돌려도 다시 가리지 않게 나눠 둔다.
  * 우리가 만드는 이름표만 인정한다. 사용자가 비슷하게 쓴 글(`[민감정보:우울증이 있어요]`)은 자리표시자로 치지 않아 안의 낱말도 가려진다.

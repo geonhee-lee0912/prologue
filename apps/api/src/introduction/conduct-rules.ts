@@ -29,6 +29,8 @@ export interface LetterFact {
   endedAt: Date | null;
   endReason: string | null;
   endedBy: string | null;
+  /** 상대가 탈퇴·정지된 때 — 그 뒤로는 답할 수 없었다. 정지는 때가 남지 않아 늘 먼저로 본다. 지금 있는 사람이면 null */
+  partnerGoneAt: Date | null;
   mine: Answer;
   theirs: Answer;
 }
@@ -71,6 +73,11 @@ export function kstDayKey(now: Date): string {
 
 /** 내가 답하지 않고 지나간 때 — 아니면 null (4.1) */
 export function ignoredAt(f: LetterFact, me: string): Date | null {
+  const at = silentAt(f, me);
+  return at && !(f.partnerGoneAt && f.partnerGoneAt < at) ? at : null;
+}
+
+function silentAt(f: LetterFact, me: string): Date | null {
   if (f.status === 'expired' && f.closedReason === 'expired') {
     const inTime = f.theirs.answeredAt !== null && f.theirs.answeredAt.getTime() <= f.expiresAt.getTime() - POLICY.conduct.ignoreMinDecideHours * HOUR_MS;
     return f.mine.sharedAt && f.theirs.sharedAt && f.theirs.answer === 'accept' && f.mine.answer === null && inTime ? f.expiresAt : null;
@@ -87,8 +94,11 @@ export interface SlowRange {
   until: Date;
 }
 
-/** 편지가 주는 기간들 — 90일 안에 두 번이면 뒤의 것 다음 월요일부터 30일 (4.2) */
-export function slowRanges(facts: LetterFact[], safety: SafetyMarks, me: string): SlowRange[] {
+/**
+ * 편지가 주는 기간들 — 90일 안에 두 번이면 뒤의 것 다음 월요일부터 30일 (4.2).
+ * notedFrom — 갈피가 이미 말한 가장 최근 기간의 시작. 다른 말에 밀려 아직 말하지 못한 기간이면 그때까지 한 신고를 모두 인정한다
+ */
+export function slowRanges(facts: LetterFact[], safety: SafetyMarks, me: string, notedFrom: Date | null): SlowRange[] {
   const ignored = facts
     .flatMap((f) => {
       const at = ignoredAt(f, me);
@@ -97,12 +107,13 @@ export function slowRanges(facts: LetterFact[], safety: SafetyMarks, me: string)
     .sort((a, b) => a.at.getTime() - b.at.getTime());
   const { ignoreWindowDays, ignoreRepeatCount, ignorePenaltyDays } = POLICY.conduct;
   return ignored.flatMap((last, i) => {
+    const from = nextKstMonday(last.at);
+    const told = notedFrom !== null && notedFrom >= from;
     // 알리기 전에 신고한 상대와의 일은 두 번 어느 쪽으로도 세지 않는다
-    const counts = (x: { partnerId: string }) => !safety.reports.some((r) => r.partnerId === x.partnerId && r.at < noticeAt(last.at));
+    const counts = (x: { partnerId: string }) => !safety.reports.some((r) => r.partnerId === x.partnerId && (!told || r.at < noticeAt(last.at)));
     if (!counts(last)) return [];
     const within = ignored.slice(0, i + 1).filter((x) => counts(x) && last.at.getTime() - x.at.getTime() <= ignoreWindowDays * DAY_MS);
     if (within.length < ignoreRepeatCount) return [];
-    const from = nextKstMonday(last.at);
     return [{ from, until: plus(from, ignorePenaltyDays * DAY_MS) }];
   });
 }

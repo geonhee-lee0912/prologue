@@ -203,6 +203,22 @@ describe('기다림·다듬기 카드 (설계 6.2·6.4·6.5)', () => {
     expect(db.introductionWaits[0]).toMatchObject({ noteDays: 20, longSince: plus(kst(10), 9 * DAY) });
   });
 
+  it('열흘이 찬 회차에 편지가 갔으면 아직 못 찾았다고 말하지 않는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    const { runs, push } = make(db);
+    await db.introductionWait.create({ data: { userId: 'a', days: 9, countedOn: '2026-12-20' } });
+    const match = vi.spyOn(runs, 'match').mockImplementation(async (at) => {
+      await letter(db, 'a', at, {}, {}, { status: 'open', closedReason: null, closedAt: null });
+      return 1;
+    });
+    await runs.runOnce(kst(10));
+    expect(match).toHaveBeenCalled();
+    expect(db.introductionWaits[0].days).toBe(10);
+    expect(cards(db, 'waiting_note')).toHaveLength(0);
+    expect(push.sent).toHaveLength(0);
+  });
+
   it('연속 3번 넘겨지면 다듬기 카드 한 번 — 4번째에는 다시 묻지 않고, 새 흐름이면 다시 묻는다', async () => {
     const db = new FakePrisma();
     await ready(db, 'a', her());
@@ -279,6 +295,17 @@ describe('소명 결과와 실패', () => {
     expect(push.sent.map((p) => p.body)).toEqual([appealResult]);
   });
 
+  it('기록을 읽다 실패해도 그 회차의 짝 찾기는 돈다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    await ready(db, 'b', him());
+    const { runs, conduct, llm } = make(db);
+    vi.spyOn(conduct, 'runHourly').mockRejectedValue(new Error('느림'));
+    await runs.runOnce(kst(10));
+    expect(llm.calls.length).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalled();
+  });
+
   it('한 사람이 실패해도 다른 사람의 말과 짝 찾기는 돈다', async () => {
     const db = new FakePrisma();
     await ready(db, 'a', her());
@@ -314,6 +341,32 @@ describe('내 소개 상태 (설계 9.3)', () => {
     expect(await conduct.standing('a', kst(9))).toMatchObject({ slowedUntil: null, leadWithStory: true });
     await runs.runOnce(kst(10));
     expect((await conduct.standing('a', kst(11))).slowedUntil).toBe(plus(kst(0), 30 * DAY).toISOString());
+  });
+
+  it('안전 안내로 미뤄진 사이에 신고하면 편지가 줄지 않는다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    const { other } = await ignored(db, 'a', kst(12, 14));
+    await ignored(db, 'a', kst(12, 15));
+    await db.galpiMessage.create({ data: { userId: 'a', sender: 'galpi', content: '안전 안내', safety: true, createdAt: kst(23, 20) } });
+    const { conduct, runs } = make(db, false);
+    await runs.runOnce(kst(10));
+    await db.report.create({ data: { reporterId: 'a', targetUserId: other, status: 'pending', createdAt: kst(15) } });
+    await runs.runOnce(kst(10, 22));
+    expect(said(db, 'a', slowed)).toHaveLength(0);
+    expect((await conduct.standing('a', kst(11, 22))).slowedUntil).toBeNull();
+  });
+
+  it('상대가 정지됐거나 기한 전에 탈퇴했으면 그 일로 줄지 않는다', async () => {
+    for (const gone of [{ status: 'suspended' }, { status: 'withdrawn', withdrawnAt: kst(12, 16) }]) {
+      const db = new FakePrisma();
+      await ready(db, 'a', her());
+      const { other } = await ignored(db, 'a', kst(12, 14));
+      await ignored(db, 'a', kst(12, 15));
+      Object.assign(db.users.find((u) => u.id === other)!, gone);
+      await make(db, false).runs.runOnce(kst(10));
+      expect(said(db, 'a', slowed)).toHaveLength(0);
+    }
   });
 
   it('다시 줄어드는 월요일에도 새 말을 놓기 전까지 앞 기간의 끝 날짜를 보인다', async () => {
