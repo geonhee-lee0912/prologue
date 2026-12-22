@@ -7,7 +7,7 @@ import { type GalpiLine, orderedAt, saveGalpiLine } from '../galpi/messages';
 import { GalpiNotifier } from '../galpi/notifier';
 import { PrismaService } from '../prisma/prisma.service';
 import { type Conduct, historyOf, loadConduct, loadNoShowStories, slowedOf } from './conduct-facts';
-import { caseStage, effectiveDays, hasOpenLetter, kstDayKey, lastReceivedAt, noShowTrigger, type NoShowStory, noticeHour, passStreak } from './conduct-rules';
+import { caseStage, effectiveDays, hasOpenLetter, kstDayKey, lastReceivedAt, noShowTrigger, type NoShowStory, noticeHour, passStreak, slowedNow, slowRanges } from './conduct-rules';
 import { purgeMeetingRecords } from './retention';
 import { canReceive, kstDayStart, type Member } from './rules';
 
@@ -66,7 +66,7 @@ export class ConductService {
 
   private async purge(now: Date): Promise<void> {
     try {
-      await purgeMeetingRecords(this.prisma, now);
+      await purgeMeetingRecords(this.prisma, now, (id, error) => this.logger.warn(`meeting record purge failed user=${id} error=${describeError(error)}`));
     } catch (error) {
       this.logger.warn(`meeting record purge failed error=${describeError(error)}`);
     }
@@ -190,9 +190,9 @@ export class ConductService {
       loadConduct(this.prisma, [userId]),
     ]);
     const conduct = conducts.get(userId)!;
-    const slowed = slowedOf(conduct, userId, now);
-    // 갈피가 말한 뒤에만 보인다 — 월요일 새벽에 먼저 뜨지 않게
-    const told = slowed && conduct.wait?.slowNotedFrom && conduct.wait.slowNotedFrom >= slowed.from;
-    return { slowedUntil: told ? slowed.until.toISOString() : null, noShow: noShowNotice(conduct.cases, now), leadWithStory: user?.leadWithStory ?? false };
+    // 갈피가 말한 기간만 보인다 — 월요일 새벽에 먼저 뜨지 않고, 이어서 다시 줄면 새 말을 놓기 전까지 앞 기간을 보인다
+    const noted = conduct.wait?.slowNotedFrom;
+    const told = noted ? slowedNow(slowRanges(conduct.facts, conduct.safety, userId).filter((r) => r.from <= noted), now) : null;
+    return { slowedUntil: told?.until.toISOString() ?? null, noShow: noShowNotice(conduct.cases, now), leadWithStory: user?.leadWithStory ?? false };
   }
 }

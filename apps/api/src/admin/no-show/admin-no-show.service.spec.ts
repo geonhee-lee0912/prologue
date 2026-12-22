@@ -55,6 +55,15 @@ describe('만남 소명 (무시·노쇼·기다림 설계 5.2)', () => {
     await expect(service.detail('없음')).rejects.toMatchObject({ status: 404 });
   });
 
+  it('본인이 바꾸자고 해서 확정된 약속도 바꾸려 한 것으로 보인다', async () => {
+    const { db, make, service } = await setup();
+    const intro = await db.introduction.create({ data: { userAId: 'me', userBId: 'teller', status: 'connected', sentAt: at(1), expiresAt: at(4) } });
+    const mine = await db.appointment.create({ data: { introductionId: intro.id, proposerId: 'me', clientId: 'c1', when: at(15), place: 'x', status: 'confirmed', revisionOfId: 'old' } });
+    const theirs = await db.appointment.create({ data: { introductionId: intro.id, proposerId: 'teller', clientId: 'c2', when: at(16), place: 'x', status: 'confirmed', revisionOfId: 'old' } });
+    const c = await make({ appointmentIds: [mine.id, theirs.id], appealText: '사정', appealAt: at(22) });
+    expect((await service.detail(c.id as string)).appointments.map((a) => a.triedToChange)).toEqual([true, false]);
+  });
+
   it('결정은 한 번만 — 운영 기록도 하나, 메모는 운영자에게만', async () => {
     const { db, make, service } = await setup();
     const c = await make({ appealText: '사정', appealAt: at(22) });

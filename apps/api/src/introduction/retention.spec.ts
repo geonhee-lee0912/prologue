@@ -32,7 +32,7 @@ async function setup(withdrawnAt: Date | null) {
   await db.introductionWait.create({ data: { userId: 'gone', days: 3 } });
   return { db, intro };
 }
-const purge = (db: FakePrisma, now = NOW) => purgeMeetingRecords(db as unknown as PrismaService, now);
+const purge = (db: FakePrisma, now = NOW) => purgeMeetingRecords(db as unknown as PrismaService, now, (_id, error) => { throw error; });
 const bodies = (db: FakePrisma) => db.personMessages.map((m) => m.body);
 
 describe('탈퇴한 사람의 만남 기록 (무시·노쇼·기다림 설계 8장)', () => {
@@ -68,6 +68,21 @@ describe('탈퇴한 사람의 만남 기록 (무시·노쇼·기다림 설계 8�
       expect(db.appointments[0].place).toBe('');
       expect(db.noShowCases).toHaveLength(0);
     }
+  });
+
+  it('한 사람을 지우지 못해도 다음 사람은 지운다', async () => {
+    const { db } = await setup(ago(200));
+    db.addUser({ id: 'aaa', status: 'withdrawn', withdrawnAt: ago(200) });
+    db.users.reverse();
+    const real = db.introduction.findMany.bind(db.introduction);
+    vi.spyOn(db.introduction, 'findMany').mockImplementation((async (args: { where: { userAId?: string } }) => {
+      if (args.where.userAId === 'aaa') throw new Error('down');
+      return real(args as never);
+    }) as never);
+    const failed: string[] = [];
+    await purgeMeetingRecords(db as unknown as PrismaService, NOW, (id) => failed.push(id));
+    expect(failed).toEqual(['aaa']);
+    expect(db.appointments[0].place).toBe('');
   });
 
   it('탈퇴하지 않아도 사정 글은 결정하고 180일 뒤 지운다 — 결정은 남는다', async () => {

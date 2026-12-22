@@ -75,7 +75,8 @@ export function ignoredAt(f: LetterFact, me: string): Date | null {
     const inTime = f.theirs.answeredAt !== null && f.theirs.answeredAt.getTime() <= f.expiresAt.getTime() - POLICY.conduct.ignoreMinDecideHours * HOUR_MS;
     return f.mine.sharedAt && f.theirs.sharedAt && f.theirs.answer === 'accept' && f.mine.answer === null && inTime ? f.expiresAt : null;
   }
-  if (f.status !== 'connected') return null;
+  // 답 없이 지나간 뒤 차단·탈퇴로 끊겨도 지난 일은 남는다 — 차단으로 벗어나지 못한다 (4.1)
+  if (f.status !== 'connected' && f.closedReason !== 'cutoff') return null;
   if (f.outcome === 'noGreeting') return f.outcomeAt;
   if (f.outcome === 'noReply') return f.firstMessageBy === me ? null : f.outcomeAt;
   return f.endReason === 'faded' && f.endedBy !== me ? f.endedAt : null;

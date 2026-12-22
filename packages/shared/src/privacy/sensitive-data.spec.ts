@@ -2,6 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { maskSensitive, SensitiveCategory } from './sensitive-data';
 
 describe('민감정보 마스킹 — 개인정보보호법 23조 전체', () => {
+  it('사정에 흔한 건강 이야기를 가리고, 일터·시절 이야기는 둔다', () => {
+    for (const text of ['독감에 걸려 못 갔어요', '응급실에 갔어요', '응급실에 실려 갔어요', '코로나 확진이었어요', '코로나에 걸렸어요', '생리통이 심했어요', '유산을 했어요', '유산했어요']) {
+      expect(maskSensitive(text).categories, text).toEqual([SensitiveCategory.HEALTH]);
+    }
+    for (const text of ['응급실에서 일해요', '코로나 때 시작한 취미예요', '유산균을 챙겨요', '문화유산을 보러 가요']) {
+      expect(maskSensitive(text).categories, text).toEqual([]);
+    }
+  });
+
   it('건강 이야기를 가린다', () => {
     const result = maskSensitive('작년에 우울증 치료를 받았어요');
     expect(result.masked).not.toContain('우울증');

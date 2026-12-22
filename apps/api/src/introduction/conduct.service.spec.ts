@@ -316,6 +316,18 @@ describe('내 소개 상태 (설계 9.3)', () => {
     expect((await conduct.standing('a', kst(11))).slowedUntil).toBe(plus(kst(0), 30 * DAY).toISOString());
   });
 
+  it('다시 줄어드는 월요일에도 새 말을 놓기 전까지 앞 기간의 끝 날짜를 보인다', async () => {
+    const db = new FakePrisma();
+    await ready(db, 'a', her());
+    for (const day of [14, 15, 19]) await ignored(db, 'a', kst(12, day));
+    const { conduct, runs } = make(db, false);
+    await runs.runOnce(kst(10));
+    const next = plus(kst(9), 7 * DAY);
+    expect((await conduct.standing('a', next)).slowedUntil).toBe(plus(kst(0), 30 * DAY).toISOString());
+    await runs.runOnce(plus(kst(10), 7 * DAY));
+    expect((await conduct.standing('a', plus(kst(11), 7 * DAY))).slowedUntil).toBe(plus(kst(0), 37 * DAY).toISOString());
+  });
+
   it('근거·때·횟수·메모·사정 글은 나가지 않는다', async () => {
     const db = new FakePrisma();
     await ready(db, 'a', her());

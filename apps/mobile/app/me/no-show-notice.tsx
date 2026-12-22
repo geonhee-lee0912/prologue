@@ -6,6 +6,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../../components/AppText';
 import { Button, Header, Screen } from '../../components/ui';
 import { letterActionFailureText } from '../../domain/letter-action';
+import { appealTooLate } from '../../domain/standing';
 import { untilLabel } from '../../domain/time';
 import { refreshServerLetters, sendNoShowAppealOn } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
@@ -87,6 +88,10 @@ export default function NoShowNotice() {
         <Text style={[TYPE.body, { color: t.sub }]}>만남에 나오지 않았다는 이야기가 있어서 {untilLabel(new Date(status.until))} 새 소개를 멈춰요. {unchanged}</Text>
         <Text style={[TYPE.supporting, { color: t.sub }]}>약속에 못 가게 되면 미리 알려 주세요. 미리 알린 약속은 나오지 않은 것으로 세지 않아요.</Text>
       </>}
+      {appealTooLate(status, draft) && <View style={[styles.box, { backgroundColor: t.fill }]}>
+        <Text style={[TYPE.label, { color: t.ink }]} accessibilityLiveRegion="polite">사정을 보낼 수 있는 때가 지났어요.</Text>
+        <Text selectable style={[TYPE.body, { color: t.sub }]}>{draft}</Text>
+      </View>}
     </ScrollView>
   </Screen>;
 }

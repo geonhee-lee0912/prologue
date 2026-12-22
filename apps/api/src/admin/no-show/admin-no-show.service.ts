@@ -72,7 +72,8 @@ export class AdminNoShowService {
       appointments: appointments.map((a) => ({
         when: a.when,
         myAttendance: sides.find((s) => s.appointmentId === a.id)?.attendance ?? null,
-        triedToChange: changes.some((x) => x.revisionOfId === a.id),
+        // 본인이 바꾸자고 해서 확정된 약속도 바꾸려 한 것이다
+        triedToChange: (a.revisionOfId !== null && a.proposerId === c.userId) || changes.some((x) => x.revisionOfId === a.id),
       })),
       past: others.map((o) => ({ noticedAt: o.noticedAt, appealed: o.appealAt !== null, decision: o.decision })),
     };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GALPI_COPY } from '@prologue/shared';
-import { lastConductNote, noShowView, slowedUntil } from './standing';
+import { appealTooLate, lastConductNote, noShowView, slowedUntil } from './standing';
 
 const NOW = new Date('2026-12-28T05:00:00.000Z');
 const later = '2026-12-31T01:00:00.000Z';
@@ -39,6 +39,14 @@ describe('소개 상태 보기 (무시·노쇼·기다림 설계 9장)', () => {
     const { noShowNotice, appealResult } = GALPI_COPY.conduct;
     expect(lastConductNote([say('1', '안녕'), say('2', noShowNotice, 'me')])).toBeUndefined();
     expect(lastConductNote([say('1', noShowNotice), say('2', appealResult), say('3', '네')])).toBe('2');
+  });
+
+  it('보내지 못한 사정이 남은 채 때가 지났으면 쓴 글을 남기고 알린다', () => {
+    expect(appealTooLate({ kind: 'paused', until: 1 }, '사정')).toBe(true);
+    expect(appealTooLate({ kind: 'none' }, '사정')).toBe(true);
+    expect(appealTooLate({ kind: 'paused', until: 1 }, ' ')).toBe(false);
+    expect(appealTooLate({ kind: 'notice', pauseFrom: 1 }, '사정')).toBe(false);
+    expect(appealTooLate({ kind: 'reviewing' }, '사정')).toBe(false);
   });
 
   it('편지가 준 동안만 끝나는 날을 준다 — 서버 계정만', () => {

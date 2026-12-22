@@ -144,8 +144,11 @@ describe('오래 기다린 사람 (무시·노쇼·기다림 설계 6.3)', () =>
   it('기다림이 길었다는 말이 글에 새면 다시 쓴다', async () => {
     const leaked = answer({ forSelf: side({ why: '이 분은 오래 기다린 분이에요.' }) });
     const llm = new MockLlmProvider({ responses: [leaked, answer()] });
-    expect(await judgeMatch(llm, 'u1', self, cands)).toMatchObject({ alias: '후보1' });
+    expect(await judgeMatch(llm, 'u1', self, [{ ...cands[0], longWait: true }, cands[1]])).toMatchObject({ alias: '후보1' });
     expect(llm.calls).toHaveLength(2);
+    // 표시한 사람이 없으면 새는 말이 아니라 보통 문장이다
+    const plain = new MockLlmProvider({ responses: [answer({ forSelf: side({ why: '답장을 오래 기다리지 않게 해 주는 분이에요.' }) })] });
+    expect(await judgeMatch(plain, 'u1', self, cands)).toMatchObject({ alias: '후보1' });
   });
 });
 

@@ -64,6 +64,13 @@ describe('무시 한 번 (설계 4.1)', () => {
     expect(ignoredAt(letter({ closedReason: 'cutoff', mine: shared, theirs: answered }), 'me')).toBeNull();
   });
 
+  it('기한이 지난 뒤 차단·탈퇴로 끊겨도 이미 생긴 무시는 남는다 — 차단으로 벗어나지 못한다', () => {
+    const cut = { status: 'expired', closedReason: 'cutoff', closedAt: kst(12) };
+    expect(ignoredAt(connected({ ...cut, outcome: 'noReply', outcomeAt: kst(4), firstMessageBy: 'you' }), 'me')).toEqual(kst(4));
+    expect(ignoredAt(connected({ ...cut, outcome: 'established', outcomeAt: kst(3), endReason: 'faded', endedAt: kst(9), endedBy: 'you' }), 'me')).toEqual(kst(9));
+    expect(ignoredAt(connected({ ...cut, outcome: 'endedEarly', outcomeAt: kst(2) }), 'me')).toBeNull();
+  });
+
   it('프로필 공개에 답하지 않은 편지는 세지 않는다', () => {
     expect(ignoredAt(letter({ theirs: shared }), 'me')).toBeNull();
     expect(ignoredAt(letter({ mine: shared, theirs: shared }), 'me')).toBeNull();

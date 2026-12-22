@@ -41,6 +41,10 @@ export function slowedUntil(state: ServerSide, now: Date): Date | null {
   return until && Date.parse(until) > +now ? new Date(until) : null;
 }
 
+/** 사정을 다 보내지 못했는데 때가 지났다 — 쓴 글과 까닭을 보인다. 보냈으면 화면이 글을 비운다 */
+export const appealTooLate = (view: NoShowView, draft: string): boolean =>
+  (view.kind === 'paused' || view.kind === 'none') && draft.trim() !== '';
+
 const CONDUCT_NOTES: readonly string[] = [GALPI_COPY.conduct.slowed, GALPI_COPY.conduct.noShowNotice, GALPI_COPY.conduct.appealResult];
 
 /** 갈피가 가장 최근에 한 상태 안내의 번호 — 바뀌면 내 소개 상태를 다시 받는다 */
