@@ -30,6 +30,8 @@ export interface LetterPartnerDto {
   allowedConditions: string[];
   /** 상대가 담은 이야기만 */
   stories: string[];
+  /** 상대가 이야기를 사진보다 먼저 보여 주기로 했다 (무시·노쇼·기다림 설계 6.4) */
+  leadWithStory?: boolean;
 }
 
 export interface LetterDto {
@@ -48,10 +50,32 @@ export interface LetterDto {
   partner: LetterPartnerDto | null;
 }
 
+/** 만남에 관한 안내 — 누가·언제·몇 번 알렸는지는 없다 (AGENTS.md 10.2 예외) */
+export interface NoShowNoticeDto {
+  /** notice: 멈춤 예정 · reviewing: 사정을 읽는 중 · paused: 멈춤 · accepted: 사정을 받아들임 */
+  stage: 'notice' | 'reviewing' | 'paused' | 'accepted';
+  /** notice — 멈추기 시작하는 시각 */
+  pauseFrom?: string;
+  /** paused — 끝나는 시각 */
+  until?: string;
+  /** 사정을 읽었지만 예정대로 멈춘다 */
+  appealRejected?: true;
+}
+
+/** 내 소개 상태 — 이유와 횟수는 없다 (무시·노쇼·기다림 설계 9.3) */
+export interface IntroductionStandingDto {
+  /** 편지가 줄어 있으면 끝나는 시각 */
+  slowedUntil: string | null;
+  noShow: NoShowNoticeDto | null;
+  leadWithStory: boolean;
+}
+
 export interface LettersDto {
   letters: LetterDto[];
   /** 소개 쉬기 */
   paused: boolean;
+  /** 옛 서버와 만난 앱에는 없을 수 있다 */
+  standing?: IntroductionStandingDto;
 }
 
 export type LetterAnswerInput = { answer: 'accept' } | { answer: 'pass'; reason?: string };
