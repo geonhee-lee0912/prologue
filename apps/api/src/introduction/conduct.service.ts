@@ -8,9 +8,12 @@ import { GalpiNotifier } from '../galpi/notifier';
 import { PrismaService } from '../prisma/prisma.service';
 import { type Conduct, historyOf, loadConduct, loadNoShowStories, slowedOf } from './conduct-facts';
 import { caseStage, effectiveDays, hasOpenLetter, kstDayKey, lastReceivedAt, noShowTrigger, type NoShowStory, noticeHour, passStreak } from './conduct-rules';
+import { purgeMeetingRecords } from './retention';
 import { canReceive, kstDayStart, type Member } from './rules';
 
 const HOUR_MS = 3_600_000;
+/** 지우기는 하루 한 번, 사람이 적은 새벽 회차에 */
+const PURGE_KST_HOUR = 4;
 
 type Tx = Prisma.TransactionClient;
 type WaitData = Partial<Omit<IntroductionWait, 'userId'>>;
@@ -43,7 +46,9 @@ export class ConductService {
   async runHourly(at: Date, members: Member[]): Promise<void> {
     // 짝 찾기와 같은 분 단위 — 표시가 붙은 때와 판단한 때를 견준다
     const now = new Date(Math.floor(at.getTime() / 60_000) * 60_000);
-    if (now.getTime() - kstDayStart(now).getTime() < POLICY.conduct.noticeFromKstHour * HOUR_MS) return;
+    const hour = Math.floor((now.getTime() - kstDayStart(now).getTime()) / HOUR_MS);
+    if (hour === PURGE_KST_HOUR) await this.purge(now);
+    if (hour < POLICY.conduct.noticeFromKstHour) return;
     const stories = await loadNoShowStories(this.prisma);
     const states = await this.prisma.galpiState.findMany({ where: { knownAt: { not: null } } });
     const users = await this.prisma.user.findMany({ where: { id: { in: states.map((s) => s.userId) }, status: 'active' }, select: { id: true } });
@@ -56,6 +61,14 @@ export class ConductService {
       } catch (error) {
         this.logger.warn(`conduct failed user=${id} error=${describeError(error)}`);
       }
+    }
+  }
+
+  private async purge(now: Date): Promise<void> {
+    try {
+      await purgeMeetingRecords(this.prisma, now);
+    } catch (error) {
+      this.logger.warn(`meeting record purge failed error=${describeError(error)}`);
     }
   }
 
