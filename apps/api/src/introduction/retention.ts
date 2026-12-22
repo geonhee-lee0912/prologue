@@ -12,7 +12,11 @@ type Db = Pick<PrismaService, 'user' | 'introduction' | 'report' | 'noShowCase' 
  */
 export async function purgeMeetingRecords(db: Db, now: Date, onError: (userId: string, error: unknown) => void): Promise<void> {
   const before = new Date(now.getTime() - POLICY.privacy.meetingRecordRetentionDays * DAY_MS);
-  await db.noShowCase.updateMany({ where: { decidedAt: { lte: before }, appealText: { not: null } }, data: { appealText: null } });
+  // 신고를 읽는 데 필요할 수 있어, 처리되지 않은 신고에 걸린 사람의 사정 글은 처리될 때까지 둔다
+  const open = await db.report.findMany({ where: { status: { in: ['pending', 'reviewing'] } } });
+  const held = new Set(open.flatMap((r) => [r.reporterId, r.targetUserId]));
+  const due = await db.noShowCase.findMany({ where: { decidedAt: { lte: before }, appealText: { not: null } } });
+  await db.noShowCase.updateMany({ where: { id: { in: due.filter((c) => !held.has(c.userId)).map((c) => c.id) } }, data: { appealText: null } });
 
   const gone = await db.user.findMany({ where: { status: 'withdrawn', withdrawnAt: { lte: before } }, select: { id: true } });
   for (const { id } of gone) {

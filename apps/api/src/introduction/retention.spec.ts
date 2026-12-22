@@ -94,6 +94,16 @@ describe('탈퇴한 사람의 만남 기록 (무시·노쇼·기다림 설계 8�
     expect(db.noShowCases[0]).toMatchObject({ appealText: null, decision: 'accepted' });
   });
 
+  it('처리되지 않은 신고가 있는 사람의 사정 글은 처리될 때까지 둔다', async () => {
+    for (const [reporterId, targetUserId] of [['stay', 'gone'], ['gone', 'stay']]) {
+      const { db } = await setup(ago(200));
+      Object.assign(db.noShowCases[0], { appealText: '사정', appealAt: ago(200), decision: 'accepted', decidedAt: ago(190) });
+      await db.report.create({ data: { reporterId, targetUserId, status: 'pending' } });
+      await purge(db);
+      expect(db.noShowCases[0].appealText).toBe('사정');
+    }
+  });
+
   it('매일 한국 시각 4시 회차에만 돈다', async () => {
     const { db } = await setup(ago(200));
     const prisma = db as unknown as PrismaService;
