@@ -4,7 +4,7 @@
  */
 import { GALPI_FAILURE_TEXT, type GalpiFailure } from './galpi-sync';
 
-export type LetterAction = 'share' | 'withdraw' | 'accept' | 'pass' | 'story';
+export type LetterAction = 'share' | 'withdraw' | 'accept' | 'pass' | 'story' | 'appeal' | 'lead';
 
 const WHAT: Record<LetterAction, string> = {
   share: '공개 동의를 저장하지 못했어요.',
@@ -12,6 +12,8 @@ const WHAT: Record<LetterAction, string> = {
   accept: '수락하지 못했어요.',
   pass: '넘기지 못했어요.',
   story: '이야기를 저장하지 못했어요.',
+  appeal: '사정을 보내지 못했어요.',
+  lead: '바꾼 설정을 저장하지 못했어요.',
 };
 
 export function letterActionFailureText(action: LetterAction, reason: GalpiFailure): string {

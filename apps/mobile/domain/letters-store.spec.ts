@@ -37,4 +37,34 @@ describe('서버 편지 놓기', () => {
     resetAccountState();
     expect(useAppStore.getState().serverLetters).toBe(false);
   });
+
+  it('소개 상태를 두고 이야기 먼저는 서버 값으로 — 계정이 바뀌면 지운다', () => {
+    resetAccountState();
+    const standing = { slowedUntil: null, noShow: { stage: 'reviewing' as const }, leadWithStory: true };
+    useAppStore.getState().showServerLetters({ letters: [], paused: false, standing });
+    expect(useAppStore.getState()).toMatchObject({ serverStanding: standing, settings: { leadWithStory: true } });
+    useAppStore.getState().showServerLead(false);
+    expect(useAppStore.getState().settings.leadWithStory).toBe(false);
+    useAppStore.getState().showServerStanding({ ...standing, noShow: null });
+    expect(useAppStore.getState().serverStanding?.noShow).toBeNull();
+    useAppStore.getState().showServerLetters({ letters: [], paused: false });
+    expect(useAppStore.getState().serverStanding).toBeNull();
+    resetAccountState();
+    expect(useAppStore.getState().serverStanding).toBeNull();
+    expect(useAppStore.getState().settings.leadWithStory).toBeFalsy();
+  });
+});
+
+describe('서버 계정의 기다림·다듬기 말', () => {
+  it('서버가 말하므로 앱이 예시 카드를 더하지 않는다', () => {
+    resetAccountState();
+    const passed = ['1', '2', '3'].map(id => ({ ...dto, id, status: 'partnerPassed' as const, sentAt: '2026-12-01T05:00:00.000Z' }));
+    useAppStore.getState().showServerLetters({ letters: passed, paused: false });
+    useAppStore.setState({ galpiMessages: [] });
+    useAppStore.getState().refreshLetterWait();
+    expect(useAppStore.getState().galpiMessages).toEqual([]);
+    useAppStore.setState({ serverLetters: false });
+    useAppStore.getState().refreshLetterWait();
+    expect(useAppStore.getState().galpiMessages.map(m => m.kind)).toEqual(['passHelp']);
+  });
 });

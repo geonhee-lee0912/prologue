@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, OwnVenueVisitsDto, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, IntroductionStandingDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, OwnVenueVisitsDto, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
@@ -198,6 +198,22 @@ export const api = {
       method: 'PUT',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ paused }),
+    });
+  },
+  /** 만남에 관한 안내에 사정 보내기 — 한 번. 돌아오는 것은 내 소개 상태 */
+  noShowAppeal(accessToken: string, text: string) {
+    return request<IntroductionStandingDto>('/letters/no-show-appeal', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ text }),
+    });
+  },
+  /** 상대에게 가는 편지에서 이야기 먼저 보여 주기 */
+  leadWithStory(accessToken: string, on: boolean) {
+    return request<{ leadWithStory: boolean }>('/letters/lead-with-story', {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ on }),
     });
   },
   // === 사람 대화방 (사람과의 대화 설계 6·7장) — 대화방 번호는 편지 번호 ===

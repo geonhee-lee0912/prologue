@@ -117,3 +117,12 @@ describe('만날 지역 확인 카드 (소개 준비 연결 설계)', () => {
     expect(openServerAreaCard([area('confirm'), mine])).toBeUndefined();
   });
 });
+
+describe('카드로 그리는 서버의 말 (무시·노쇼·기다림 설계 6·9장)', () => {
+  const card = (type: 'pass_help' | 'waiting_note'): GalpiMessage => ({ id: type, kind: 'text', from: 'galpi', at: '2026-12-22T01:00:00.000Z', text: '글',
+    quickReply: { type, options: [], answeredKey: null } });
+  it('같이 다듬기와 기다림은 일반 버튼으로 그리지 않는다', () => {
+    expect(shownQuickReply([card('pass_help')], 0)).toBeUndefined();
+    expect(shownQuickReply([card('waiting_note')], 0)).toBeUndefined();
+  });
+});
