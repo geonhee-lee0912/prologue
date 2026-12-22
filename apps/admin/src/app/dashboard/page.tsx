@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { adminApi } from '@/lib/api';
 import { requireSession } from '@/lib/require-session';
 import { logoutAction } from '../login/actions';
 
@@ -8,7 +9,9 @@ import { logoutAction } from '../login/actions';
  * K02 사용자 목록 / K03 인증 검수 / K04 신고 관리로 진입.
  */
 export default async function DashboardPage() {
-  const { admin } = await requireSession();
+  const { admin, accessToken } = await requireSession();
+  // 수를 못 읽어도 대시보드는 연다
+  const waiting = await adminApi.listNoShowAppeals(accessToken, { status: 'waiting', pageSize: 1 }).then((r) => r.total, () => null);
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
@@ -47,6 +50,12 @@ export default async function DashboardPage() {
           desc="신고 처리 및 제재 조치"
           href="/reports"
           status="열기"
+        />
+        <CardLink
+          title="만남 소명"
+          desc="만남에 나오지 않았다는 안내에 본인이 보낸 사정 읽기"
+          href="/no-show"
+          status={waiting === null ? '열기' : `기다리는 사정 ${waiting}건`}
         />
       </section>
     </main>

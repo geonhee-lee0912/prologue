@@ -3,7 +3,7 @@
  * 로그인 토큰이 없으면 서버를 부르지 않는다(미리보기·로그인 전은 앱 안의 예시 편지로 돈다).
  * 이 파일의 함수는 throw 하지 않는다 — 실패는 이유로 돌려준다
  */
-import type { LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
+import type { IntroductionStandingDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
 import type { GalpiFailure } from '../domain/galpi-sync';
 import { withPhotoBase } from '../domain/letters-server';
 import { API_BASE_URL, api } from './api';
@@ -20,6 +20,8 @@ type Deps = {
   answer: (token: string, letterId: string, input: LetterAnswerInput) => Promise<LetterDto>;
   block: (token: string, letterId: string) => Promise<LetterDto>;
   pause: (token: string, paused: boolean) => Promise<{ paused: boolean }>;
+  appeal: (token: string, text: string) => Promise<IntroductionStandingDto>;
+  lead: (token: string, on: boolean) => Promise<{ leadWithStory: boolean }>;
 };
 
 const live: Deps = {
@@ -33,6 +35,8 @@ const live: Deps = {
   answer: async (token, id, input) => withPhotoBase(await api.letterAnswer(token, id, input), API_BASE_URL),
   block: async (token, id) => withPhotoBase(await api.letterBlock(token, id), API_BASE_URL),
   pause: (token, paused) => api.lettersPause(token, paused),
+  appeal: (token, text) => api.noShowAppeal(token, text),
+  lead: (token, on) => api.leadWithStory(token, on),
 };
 
 async function call<T>(deps: Deps, run: (token: string) => Promise<T>): Promise<LetterServerResult<T>> {
@@ -53,3 +57,5 @@ export const answerServerLetter = (letterId: string, input: LetterAnswerInput, d
   call(deps, token => deps.answer(token, letterId, input));
 export const blockServerLetter = (letterId: string, deps: Deps = live) => call(deps, token => deps.block(token, letterId));
 export const pauseServerLetters = (paused: boolean, deps: Deps = live) => call(deps, token => deps.pause(token, paused));
+export const appealServerNoShow = (text: string, deps: Deps = live) => call(deps, token => deps.appeal(token, text));
+export const leadServerStory = (on: boolean, deps: Deps = live) => call(deps, token => deps.lead(token, on));

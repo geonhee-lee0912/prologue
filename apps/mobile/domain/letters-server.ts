@@ -35,6 +35,7 @@ function profileOf(partner: NonNullable<LetterDto['partner']>, why: string): Let
     allowedConditions: partner.allowedConditions,
     approvedStoryParagraphs: partner.stories,
     why,
+    ...(partner.leadWithStory ? { leadWithStory: true } : {}),
   };
 }
 

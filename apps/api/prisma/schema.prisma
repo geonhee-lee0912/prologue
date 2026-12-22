@@ -74,6 +74,8 @@ model User {
   // 소개 쉬기 — 켜면 짝 찾기에서 빠진다 (소개 엔진과 편지 설계 4.1)
   introductionsPaused Boolean        @default(false) @map("introductions_paused")
   longDistance        String?        @map("long_distance")
+  // 상대에게 가는 편지에서 이야기를 사진보다 먼저 (무시·노쇼·기다림 설계 6.4)
+  leadWithStory       Boolean        @default(false) @map("lead_with_story")
   status              UserStatus     @default(pending)
   membershipType      MembershipType @default(free) @map("membership_type")
 
@@ -100,6 +102,8 @@ model User {
   blocksMade                  Block[]                 @relation("BlockerUser")
   blocksReceived              Block[]                 @relation("BlockedUser")
   refreshTokens               RefreshToken[]
+  noShowCases                 NoShowCase[]
+  introductionWait            IntroductionWait?
   // 갈피 AI 엔진 (10절)
   galpiState                  GalpiState?
   galpiMessages               GalpiMessage[]
@@ -1058,4 +1062,54 @@ model AppointmentSide {
   @@id([appointmentId, userId])
   @@index([userId, askedAt])
   @@map("appointment_sides")
+}
+
+// 노쇼 안내와 소명 — 서로 다른 두 상대의 "나오지 않았어요"로 하나 (무시·노쇼·기다림 설계 5·9.4장).
+// 근거 약속·시각·메모는 사용자에게 보이지 않는다 (AGENTS.md 10.2)
+model NoShowCase {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id") @db.Uuid
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 이 안내에 쓴 약속 — 다음 안내에 다시 쓰지 않는다
+  appointmentIds String[]  @default([]) @map("appointment_ids")
+  triggeredAt    DateTime  @map("triggered_at")
+  // 갈피가 말을 놓은 때 — 소명 3일의 시작
+  noticedAt      DateTime  @map("noticed_at")
+  // 민감정보와 연락처를 가려서 저장한다. 결정하고 180일 뒤 지운다
+  appealText     String?   @map("appeal_text") @db.Text
+  appealAt       DateTime? @map("appeal_at")
+  // accepted | rejected
+  decision       String?
+  decidedAt      DateTime? @map("decided_at")
+  // 운영자 번호 — 운영자 계정이 지워져도 남도록 관계를 두지 않는다
+  decidedBy      String?   @map("decided_by")
+  memo           String?   @db.Text
+  resultNotedAt  DateTime? @map("result_noted_at")
+
+  @@unique([userId, triggeredAt])
+  @@index([appealAt])
+  @@map("no_show_cases")
+}
+
+// 기다림 — 사람마다 하나 (무시·노쇼·기다림 설계 6장). …On 은 한국 날짜 YYYY-MM-DD
+model IntroductionWait {
+  userId        String    @id @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 편지를 받을 수 있던 날 수
+  days          Int       @default(0)
+  // 이 세기가 시작된 편지(받은 것으로 친 마지막 편지)의 보낸 시각
+  sinceAt       DateTime? @map("since_at")
+  countedOn     String?   @map("counted_on") @db.VarChar(10)
+  // 열흘이 찬 때 — 그날 한 번 더 판단한다
+  longSince     DateTime? @map("long_since")
+  // 마지막 기다림 카드를 놓은 때와 그때의 날 수 — 결제 작업의 보상이 읽는다
+  noteDays      Int       @default(0) @map("note_days")
+  notedAt       DateTime? @map("noted_at")
+  passHelpAt    DateTime? @map("pass_help_at")
+  // 마지막으로 알린 "편지가 주는 기간"의 시작
+  slowNotedFrom DateTime? @map("slow_noted_from")
+  // 하루에 하나 — 마지막으로 말을 놓은 날
+  lastNoticeOn  String?   @map("last_notice_on") @db.VarChar(10)
+
+  @@map("introduction_waits")
 }

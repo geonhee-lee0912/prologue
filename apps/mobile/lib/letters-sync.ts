@@ -5,13 +5,13 @@
  * 실패하면 이유를 돌려주고, 로그인이 풀린 게 아니면 서버의 지금 편지를 다시 받아 화면을 맞춘다.
  * 기다리는 사이 계정이 바뀌거나 로그아웃했으면 돌아온 편지를 버린다 — 다른 사람의 편지가 새 계정 화면에 들어가지 않게
  */
-import type { LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
+import type { IntroductionStandingDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
 import type { GalpiFailure } from '../domain/galpi-sync';
 import type { OwnStoryChange } from '../domain/own-letter-stories';
 import { useAppStore } from '../state/app-store';
 import { authStorage } from './auth-storage';
 import { galpiUsesServer } from './galpi-server';
-import { answerServerLetter, blockServerLetter, changeServerLetterStory, fetchServerLetters, pauseServerLetters, shareServerLetter, type LetterServerResult } from './letters-server';
+import { answerServerLetter, appealServerNoShow, blockServerLetter, changeServerLetterStory, fetchServerLetters, leadServerStory, pauseServerLetters, shareServerLetter, type LetterServerResult } from './letters-server';
 
 type SyncState = {
   serverLetters: boolean;
@@ -19,11 +19,14 @@ type SyncState = {
   withdrawProfileSharing: (id: string) => void;
   answerLetter: (id: string, answer: 'accept' | 'pass', options?: { reason?: string; ticketId?: string }) => void;
   changeOwnLetterStory: (id: string, storyId: string | null, change: OwnStoryChange) => void;
-  setSetting: (key: 'pauseLetters', value: boolean) => void;
+  setSetting: (key: 'pauseLetters' | 'leadWithStory', value: boolean) => void;
   blockIntroduction: (target: { letterId?: string; roomId?: string }) => void;
   showServerLetters: (value: LettersDto) => void;
   showServerLetter: (value: LetterDto) => void;
   showServerPause: (paused: boolean) => void;
+  submitNoShowAppeal: (text: string) => boolean;
+  showServerStanding: (value: IntroductionStandingDto) => void;
+  showServerLead: (on: boolean) => void;
 };
 
 export type LetterSyncDeps = {
@@ -37,6 +40,8 @@ export type LetterSyncDeps = {
   answer: (id: string, input: LetterAnswerInput) => Promise<LetterServerResult<LetterDto>>;
   block: (id: string) => Promise<LetterServerResult<LetterDto>>;
   pause: (paused: boolean) => Promise<LetterServerResult<{ paused: boolean }>>;
+  appeal: (text: string) => Promise<LetterServerResult<IntroductionStandingDto>>;
+  lead: (on: boolean) => Promise<LetterServerResult<{ leadWithStory: boolean }>>;
   newStoryId: () => string;
 };
 
@@ -50,6 +55,8 @@ const live: LetterSyncDeps = {
   answer: (id, input) => answerServerLetter(id, input),
   block: id => blockServerLetter(id),
   pause: paused => pauseServerLetters(paused),
+  appeal: text => appealServerNoShow(text),
+  lead: on => leadServerStory(on),
   newStoryId: () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
 };
 
@@ -57,6 +64,8 @@ export type LetterSyncResult = 'ok' | GalpiFailure;
 
 /** 가장 최근 편지 받기·동작의 번호 — 더 새 결과가 먼저 적용됐으면 늦게 온 받기 결과를 버린다 */
 let latestLetters = 0;
+/** 지금 받는 중인 목록 수 */
+let refreshing = 0;
 
 const accountNow = (deps: LetterSyncDeps) => deps.currentAccount().catch(() => null);
 
@@ -64,11 +73,18 @@ const accountNow = (deps: LetterSyncDeps) => deps.currentAccount().catch(() => n
 export async function refreshServerLetters(deps: LetterSyncDeps = live): Promise<void> {
   if (!(await deps.usesServer())) return;
   const ticket = ++latestLetters;
+  refreshing += 1;
   const account = await accountNow(deps);
-  const result = await deps.list();
+  const result = await deps.list().finally(() => { refreshing -= 1; });
   if (result.kind !== 'ok' || !account || ticket !== latestLetters) return;
   if (await accountNow(deps) !== account || ticket !== latestLetters) return;
   deps.state().showServerLetters(result.value);
+}
+
+/** 상태만 돌아온 동작 — 먼저 떠난 목록이 방금 바꾼 것을 덮지 않게 버리고, 버린 목록(새 편지가 있을 수 있다)은 다시 받는다 */
+function dropOlderList(deps: LetterSyncDeps): void {
+  latestLetters += 1;
+  if (refreshing > 0) void refreshServerLetters(deps);
 }
 
 async function settle(account: string | null, call: Promise<LetterServerResult<LetterDto>>, deps: LetterSyncDeps,
@@ -147,5 +163,32 @@ export async function setLetterPauseOn(paused: boolean, deps: LetterSyncDeps = l
   if (!account || await accountNow(deps) !== account) return 'login';
   if (result.kind === 'failed') return result.reason;
   deps.state().showServerPause(result.value.paused);
+  return 'ok';
+}
+
+/** 만남에 관한 안내에 사정 보내기 — 실패하면 지금 상태를 다시 받는다(때가 지났으면 화면이 멈춤으로 바뀐다). 쓴 글은 화면이 갖고 있다 */
+export async function sendNoShowAppealOn(text: string, deps: LetterSyncDeps = live): Promise<LetterSyncResult> {
+  if (!(await deps.usesServer())) return deps.state().submitNoShowAppeal(text) ? 'ok' : 'failed';
+  const account = await accountNow(deps);
+  const result = await deps.appeal(text);
+  if (!account || await accountNow(deps) !== account) return 'login';
+  if (result.kind === 'failed') {
+    if (result.reason !== 'login') await refreshServerLetters(deps);
+    return result.reason;
+  }
+  dropOlderList(deps);
+  deps.state().showServerStanding(result.value);
+  return 'ok';
+}
+
+/** 이야기 먼저 보여 주기 — 서버 계정이면 서버에 저장한 뒤 화면에 둔다 */
+export async function setLeadWithStoryOn(on: boolean, deps: LetterSyncDeps = live): Promise<LetterSyncResult> {
+  if (!(await deps.usesServer())) { deps.state().setSetting('leadWithStory', on); return 'ok'; }
+  const account = await accountNow(deps);
+  const result = await deps.lead(on);
+  if (!account || await accountNow(deps) !== account) return 'login';
+  if (result.kind === 'failed') return result.reason;
+  dropOlderList(deps);
+  deps.state().showServerLead(result.value.leadWithStory);
   return 'ok';
 }

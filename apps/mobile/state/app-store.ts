@@ -30,7 +30,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { type AppointmentDto, isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type LetterDto, type LettersDto, type NewsReaction, type OwnVenueVisit, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
+import { type AppointmentDto, isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type IntroductionStandingDto, type LetterDto, type LettersDto, type NewsReaction, type OwnVenueVisit, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -174,6 +174,11 @@ export interface AppStore extends AppState, ShopSlice {
   showServerLetter: (value: LetterDto) => void;
   /** 서버 계정 — 서버에 저장한 소개 쉬기를 둔다 */
   showServerPause: (paused: boolean) => void;
+  /** 서버 계정 — 내 소개 상태(만남에 관한 안내, 편지가 준 기간). 옛 서버면 null. 계정이 바뀌면 지워진다 */
+  serverStanding: IntroductionStandingDto | null;
+  showServerStanding: (value: IntroductionStandingDto) => void;
+  /** 서버 계정 — 서버에 저장한 이야기 먼저 보여 주기를 둔다 */
+  showServerLead: (on: boolean) => void;
   /** 서버 계정 — 서버에서 대화방을 받았다. 이후 대화 동작은 서버로 간다(lib/rooms-sync). 계정이 바뀌면 지워진다 */
   serverRooms: boolean;
   /** 서버 계정 — 받은 대화방으로 바꾼다. 서버에 없는 대화방(나갔거나 끊긴 것)은 남기지 않는다 */
@@ -340,6 +345,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
       : { id: TRIAL_FOLLOWUP_ID, kind: 'text', from: 'galpi', at, text: '체험이 내일 끝나요. 그대로 두면 무료로 돌아가고, 결제는 되지 않아요.' }] };
   }),
   refreshLetterWait: () => set(s => {
+    // 서버 계정은 서버의 갈피가 말한다 — 예시 카드를 겹쳐 더하지 않는다
+    if (s.serverLetters) return s;
     const now = new Date();
     // 연속으로 넘겨졌으면 갈피가 먼저 묻는다 (컨셉 v2 3.5 ②)
     if (passHelpDue(s)) return { galpiMessages: [...s.galpiMessages, { id: `pass-help-${+now}`, kind: 'passHelp', from: 'galpi', at: now.toISOString() }] };
@@ -634,9 +641,13 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   simulateMutualAccept: (letterId) => set((s) => A.simulateMutualAccept(s, letterId, ctx())),
   serverLetters: false,
   showServerLetters: value => set(s => ({ ...mergeServerLetters(s, value.letters), serverLetters: true,
-    settings: { ...s.settings, pauseLetters: value.paused } })),
+    serverStanding: value.standing ?? null,
+    settings: { ...s.settings, pauseLetters: value.paused, ...(value.standing ? { leadWithStory: value.standing.leadWithStory } : {}) } })),
   showServerLetter: value => set(s => mergeServerLetter(s, value)),
   showServerPause: paused => set(s => ({ settings: { ...s.settings, pauseLetters: paused } })),
+  serverStanding: null,
+  showServerStanding: value => set({ serverStanding: value }),
+  showServerLead: on => set(s => ({ settings: { ...s.settings, leadWithStory: on } })),
   serverRooms: false,
   showServerRooms: (value, reads = {}) => set(s => {
     const merged = { connections: withRestoredRoomReads(mergeServerRooms(s, value.rooms).connections, reads), meetings: s.meetings };

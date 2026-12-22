@@ -110,3 +110,22 @@ describe('한국 시간 경계', () => {
     expect(kstWeekStart(new Date('2026-12-20T15:10:00Z')).toISOString()).toBe('2026-12-20T15:00:00.000Z');
   });
 });
+
+describe('편지가 줄었을 때 (무시·노쇼·기다림 설계 4.2)', () => {
+  const NOW = new Date('2026-12-21T05:00:00Z');
+  const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
+
+  it('구독은 주 2통까지', () => {
+    const m = member({ plan: 'member', lastLetterAt: daysAgo(1) });
+    expect(canReceive(m, history({ lettersThisWeek: 1 }), NOW)).toBe(true);
+    expect(canReceive(m, history({ lettersThisWeek: 2 }), NOW)).toBe(false);
+    expect(canReceive(m, history({ lettersThisWeek: 2 }))).toBe(true);
+  });
+
+  it('무료는 마지막으로 받은 편지가 14일 안이면 받지 않는다 — 소개에서 빠지지는 않는다', () => {
+    expect(canReceive(member({ lastLetterAt: daysAgo(13.9) }), history(), NOW)).toBe(false);
+    expect(canReceive(member({ lastLetterAt: daysAgo(14) }), history(), NOW)).toBe(true);
+    expect(canReceive(member({ lastLetterAt: null }), history(), NOW)).toBe(true);
+    expect(canReceive(member({ lastLetterAt: daysAgo(8) }), history())).toBe(true);
+  });
+});

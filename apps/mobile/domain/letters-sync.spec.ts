@@ -1,6 +1,6 @@
-import type { LetterDto, LettersDto } from '@prologue/shared';
+import type { IntroductionStandingDto, LetterDto, LettersDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { answerLetterOn, blockLetterOn, blockServerRoomLetterOn, changeOwnStoryOn, refreshServerLetters, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
+import { answerLetterOn, blockLetterOn, blockServerRoomLetterOn, changeOwnStoryOn, refreshServerLetters, sendNoShowAppealOn, setLeadWithStoryOn, setLetterPauseOn, shareLetterOn, withdrawLetterOn, type LetterSyncDeps } from '../lib/letters-sync';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 vi.mock('../state/app-store', () => ({ useAppStore: { getState: () => ({}) } }));
@@ -25,6 +25,9 @@ function deps(serverLetters: boolean, overrides: Partial<LetterSyncDeps> = {}) {
     showServerLetters: (value: LettersDto) => calls.push('show:all:' + value.letters.length),
     showServerLetter: (value: LetterDto) => calls.push('show:one:' + value.id),
     showServerPause: (paused: boolean) => calls.push('show:pause:' + paused),
+    submitNoShowAppeal: (text: string) => { calls.push('mock:appeal:' + text); return true; },
+    showServerStanding: (value: IntroductionStandingDto) => calls.push('show:standing:' + value.noShow?.stage),
+    showServerLead: (on: boolean) => calls.push('show:lead:' + on),
   };
   const d: LetterSyncDeps = {
     state: () => state,
@@ -36,6 +39,8 @@ function deps(serverLetters: boolean, overrides: Partial<LetterSyncDeps> = {}) {
     answer: async (id, input) => { calls.push(`server:answer:${id}:${input.answer}:${'reason' in input ? input.reason ?? '' : ''}`); return { kind: 'ok', value: dto }; },
     block: async (id) => { calls.push('server:block:' + id); return { kind: 'ok', value: dto }; },
     pause: async (paused) => { calls.push('server:pause:' + paused); return { kind: 'ok', value: { paused } }; },
+    appeal: async (text) => { calls.push('server:appeal:' + text); return { kind: 'ok', value: { slowedUntil: null, noShow: { stage: 'reviewing' }, leadWithStory: false } }; },
+    lead: async (on) => { calls.push('server:lead:' + on); return { kind: 'ok', value: { leadWithStory: on } }; },
     newStoryId: () => 'n1',
     ...overrides,
   };
@@ -168,5 +173,50 @@ describe('예시 계정의 차단', () => {
     const { d, calls } = deps(false);
     expect(await blockLetterOn('L1', d)).toBe('ok');
     expect(calls).toEqual(['local:block:L1']);
+  });
+});
+
+describe('사정 보내기와 이야기 먼저 (무시·노쇼·기다림 설계 9장)', () => {
+  it('예시 계정은 앱 안에서, 서버 계정은 서버에 보낸 뒤 화면에 둔다', async () => {
+    const mock = deps(false);
+    expect(await sendNoShowAppealOn('사정', mock.d)).toBe('ok');
+    expect(await setLeadWithStoryOn(true, mock.d)).toBe('ok');
+    expect(mock.calls).toEqual(['mock:appeal:사정', 'mock:setting:leadWithStory:true']);
+    const server = deps(true);
+    expect(await sendNoShowAppealOn('사정', server.d)).toBe('ok');
+    expect(await setLeadWithStoryOn(true, server.d)).toBe('ok');
+    expect(server.calls).toEqual(['server:appeal:사정', 'show:standing:reviewing', 'server:lead:true', 'show:lead:true']);
+  });
+
+  it('사정을 보내지 못하면 이유를 돌려주고 지금 상태를 다시 받는다', async () => {
+    const { d, calls } = deps(true, { appeal: async () => ({ kind: 'failed', reason: 'failed' }) });
+    expect(await sendNoShowAppealOn('사정', d)).toBe('failed');
+    expect(calls).toEqual(['server:list', 'show:all:1']);
+  });
+
+  it('기다리는 사이 계정이 바뀌면 돌아온 상태를 버린다', async () => {
+    for (const run of [(d: LetterSyncDeps) => sendNoShowAppealOn('사정', d), (d: LetterSyncDeps) => setLeadWithStoryOn(true, d)]) {
+      const accounts = ['A', 'B'];
+      const { d, calls } = deps(true, { currentAccount: async () => accounts.shift() ?? 'B' });
+      expect(await run(d)).toBe('login');
+      expect(calls.some(c => c.startsWith('show:'))).toBe(false);
+    }
+  });
+
+  it('먼저 떠난 목록이 늦게 와도 방금 바꾼 것을 덮지 않고, 버린 목록은 다시 받는다', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(r => { release = r; });
+    let asked = 0;
+    const { d, calls } = deps(true, { list: async () => { if (++asked === 1) await gate; return { kind: 'ok', value: list }; } });
+    const refresh = refreshServerLetters(d);
+    await setLeadWithStoryOn(true, d);
+    release();
+    await refresh;
+    await new Promise(r => setTimeout(r));
+    expect(calls).toEqual(['server:lead:true', 'show:lead:true', 'show:all:1']);
+    // 받는 중인 목록이 없었으면 다시 받지 않는다
+    await setLeadWithStoryOn(false, d);
+    await new Promise(r => setTimeout(r));
+    expect(asked).toBe(2);
   });
 });
