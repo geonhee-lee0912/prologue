@@ -1,17 +1,17 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { GALPI_COPY, type LlmCompletionRequest, MEETING_COPY, MockLlmProvider, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
+import { GALPI_COPY, type LlmCompletionRequest, MEETING_COPY, MockLlmProvider } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { openThread } from '../galpi/agent/thread';
 import { galpiMockRespond } from '../galpi/mock-responder';
 import { GalpiNotifier } from '../galpi/notifier';
-import { FakePrisma, type FakeUserInput } from '../galpi/testing/fake-prisma';
+import { FakePrisma } from '../galpi/testing/fake-prisma';
 import { WikiService } from '../galpi/wiki/wiki.service';
+import { ConductService } from './conduct.service';
 import { IntroductionService } from './introduction.service';
+import { her, him, kst, ready, type ReadyOptions, RecordingPush } from './testing/members';
 
-/** 한국 시간 2026-12-(day) h시 */
-const kst = (h: number, day = 21, m = 0) => new Date(Date.UTC(2026, 11, day, h - 9, m));
 const NOW = kst(14);
 const HOUR = 3_600_000;
 
@@ -22,42 +22,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-class RecordingPush implements PushProvider {
-  readonly sent: PushMessage[] = [];
-  async send(message: PushMessage): Promise<PushSendResult> {
-    this.sent.push(message);
-    return { id: 'p', status: 'ok' };
-  }
-}
-
-interface ReadyOptions extends Partial<FakeUserInput> {
-  readyAt?: Date;
-  known?: boolean;
-  introReady?: boolean;
-  photo?: 'approved' | 'rejected' | 'none';
-}
-
-async function ready(db: FakePrisma, id: string, opts: ReadyOptions = {}) {
-  const { readyAt = kst(9, 10), known = true, introReady = true, photo = 'approved', ...user } = opts;
-  db.addUser({ id, displayName: `실명${id}`, meetingAreas: ['서울'], ...user });
-  await db.galpiState.create({ data: { userId: id, firstMeetingAt: kst(9, 1), knownAt: known ? readyAt : null } });
-  if (introReady) {
-    await db.galpiMessage.create({ data: { userId: id, sender: 'galpi', content: '소개 준비', quickReply: { type: 'intro_ready' }, createdAt: readyAt } });
-  }
-  if (photo !== 'none') await db.photo.create({ data: { userId: id, isMain: true, storageKey: `k/${id}`, reviewStatus: photo } });
-  await db.wikiClaim.create({ data: { userId: id, page: 'now', text: "요즘 주말마다 걷는다" } });
-  await db.pushToken.upsert({ where: { userId: id }, create: { userId: id, token: `tok-${id}` }, update: {} });
-}
-
-const her = (over: ReadyOptions = {}): ReadyOptions => ({ gender: 'female', targetGender: 'male', ...over });
-const him = (over: ReadyOptions = {}): ReadyOptions => ({ gender: 'male', targetGender: 'female', ...over });
-
 function make(db: FakePrisma, opts: { open?: boolean; llm?: MockLlmProvider } = {}) {
   const prisma = db as unknown as PrismaService;
   const llm = opts.llm ?? new MockLlmProvider({ respond: galpiMockRespond });
   const push = new RecordingPush();
   const config = { get: (key: string) => (key === 'INTRODUCTIONS_OPEN' && opts.open !== false ? 'true' : undefined) } as unknown as ConfigService;
-  const service = new IntroductionService(prisma, llm, new GalpiNotifier(prisma, push), new WikiService(prisma), config);
+  const notifier = new GalpiNotifier(prisma, push);
+  const service = new IntroductionService(prisma, llm, notifier, new WikiService(prisma), config, new ConductService(prisma, notifier));
   return { service, llm, push };
 }
 

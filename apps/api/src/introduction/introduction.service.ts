@@ -10,9 +10,10 @@ import { WikiService } from '../galpi/wiki/wiki.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
 import { lapsedOutcome, restoredConnectedAt } from './room-rules';
-import { type Conduct, loadConduct, noShowPaused } from './conduct-facts';
-import { longWaitSince, slowedNow, slowRanges, undelivered } from './conduct-rules';
-import { ageAt, canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
+import { historyOf, loadConduct, noShowPaused, slowedOf } from './conduct-facts';
+import { longWaitSince, undelivered } from './conduct-rules';
+import { ConductService } from './conduct.service';
+import { ageAt, canReceive, kstDayStart, type Member, mutualFit, queueOrder } from './rules';
 import { cancelFutureAppointments } from './appointment-cancel';
 
 const HOUR_MS = 3_600_000;
@@ -31,21 +32,6 @@ interface Candidate extends Member {
   religionAllowed: boolean;
   /** 오래 기다린 사람이 된 때 (무시·노쇼·기다림 설계 6.3) */
   longWaitSince: Date | null;
-}
-
-/** 편지·차단 기록 — 상대가 할 일을 하지 않아 닫힌 편지는 상한과 지난 편지에서 뺀다 (무시·노쇼·기다림 설계 6.1) */
-export function historyOf(conduct: Conduct, now: Date): History & { lastLetterAt: Date | null } {
-  const dayStart = kstDayStart(now);
-  const weekStart = kstWeekStart(now);
-  const received = conduct.facts.filter((f) => !undelivered(f));
-  return {
-    unanswered: conduct.facts.some((f) => f.status === 'open' && f.mine.answer === null),
-    lettersToday: received.filter((f) => f.sentAt >= dayStart).length,
-    lettersThisWeek: received.filter((f) => f.sentAt >= weekStart).length,
-    pairedWith: new Set(conduct.facts.map((f) => f.partnerId)),
-    blockedWith: new Set(conduct.safety.blocks.map((b) => b.partnerId)),
-    lastLetterAt: received.reduce<Date | null>((last, f) => (!last || f.sentAt > last ? f.sentAt : last), null),
-  };
 }
 
 /** 편지가 닫히면 보여 주던 글을 지운다 — 근거 문장 ID 는 설명 요청 대응을 위해 남긴다 (설계 5·8.5장) */
@@ -79,6 +65,7 @@ export class IntroductionService {
     private readonly notifier: GalpiNotifier,
     private readonly wiki: WikiService,
     private readonly config: ConfigService,
+    private readonly conduct: ConductService,
   ) {}
 
   /** 만든 편지 수 */
@@ -88,8 +75,9 @@ export class IntroductionService {
     await this.judgeLapsed(now);
     await this.remind(now);
     await this.askAttendance(now);
-    if (this.config.get<string>('INTRODUCTIONS_OPEN') !== 'true') return 0;
-    return this.match(now);
+    const open = this.config.get<string>('INTRODUCTIONS_OPEN') === 'true';
+    await this.conduct.runHourly(now, open ? await this.eligible(now) : []);
+    return open ? this.match(now) : 0;
   }
 
   async closeExpired(now: Date): Promise<void> {
@@ -239,8 +227,7 @@ export class IntroductionService {
       m.lastLetterAt = histories.get(m.id)!.lastLetterAt;
       m.longWaitSince = longWaitSince(conduct.facts, conduct.wait);
     }
-    const slowed = (m: Candidate) => slowedNow(slowRanges(conducts.get(m.id)!.facts, conducts.get(m.id)!.safety, m.id), now) !== null;
-    const receivers = members.filter((m) => canReceive(m, histories.get(m.id)!, slowed(m) ? now : undefined));
+    const receivers = members.filter((m) => canReceive(m, histories.get(m.id)!, slowedOf(conducts.get(m.id)!, m.id, now) ? now : undefined));
     const lastJudged = await this.lastJudgedToday(receivers.map((m) => m.id), now);
     const taken = new Set<string>();
     let sent = 0;

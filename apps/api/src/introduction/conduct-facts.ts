@@ -1,5 +1,6 @@
 import type { IntroductionWait, NoShowCase, Prisma } from '@prisma/client';
-import { caseStage, type LetterFact, type NoShowStory, type SafetyMark, type SafetyMarks } from './conduct-rules';
+import { caseStage, type LetterFact, type NoShowStory, type SafetyMark, type SafetyMarks, slowedNow, type SlowRange, slowRanges, undelivered } from './conduct-rules';
+import { type History, kstDayStart, kstWeekStart } from './rules';
 
 /** 판정에 쓰는 한 사람의 기록 (무시·노쇼·기다림 설계 9.1) */
 export interface Conduct {
@@ -49,6 +50,26 @@ export async function loadConduct(db: FactsDb, ids: string[]): Promise<Map<strin
   for (const c of cases) map.get(c.userId)?.cases.push(c);
   for (const w of waits) map.get(w.userId)!.wait = w;
   return map;
+}
+
+/** 편지·차단 기록 — 상대가 할 일을 하지 않아 닫힌 편지는 상한과 지난 편지에서 뺀다 (무시·노쇼·기다림 설계 6.1) */
+export function historyOf(conduct: Conduct, now: Date): History & { lastLetterAt: Date | null } {
+  const dayStart = kstDayStart(now);
+  const weekStart = kstWeekStart(now);
+  const received = conduct.facts.filter((f) => !undelivered(f));
+  return {
+    unanswered: conduct.facts.some((f) => f.status === 'open' && f.mine.answer === null),
+    lettersToday: received.filter((f) => f.sentAt >= dayStart).length,
+    lettersThisWeek: received.filter((f) => f.sentAt >= weekStart).length,
+    pairedWith: new Set(conduct.facts.map((f) => f.partnerId)),
+    blockedWith: new Set(conduct.safety.blocks.map((b) => b.partnerId)),
+    lastLetterAt: received.reduce<Date | null>((last, f) => (!last || f.sentAt > last ? f.sentAt : last), null),
+  };
+}
+
+/** 답 없이 지나간 일이 거듭돼 지금 편지가 준 기간 */
+export function slowedOf(conduct: Conduct, me: string, now: Date): SlowRange | null {
+  return slowedNow(slowRanges(conduct.facts, conduct.safety, me), now);
 }
 
 /** 노쇼로 지금 멈춰 있는가 */
