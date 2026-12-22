@@ -10,6 +10,8 @@ import { WikiService } from '../galpi/wiki/wiki.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { judgeMatch, type MatchPerson, type SideText } from './match-llm';
 import { lapsedOutcome, restoredConnectedAt } from './room-rules';
+import { type Conduct, loadConduct, noShowPaused } from './conduct-facts';
+import { longWaitSince, slowedNow, slowRanges, undelivered } from './conduct-rules';
 import { ageAt, canReceive, type History, kstDayStart, kstWeekStart, type Member, mutualFit, queueOrder } from './rules';
 import { cancelFutureAppointments } from './appointment-cancel';
 
@@ -27,6 +29,23 @@ type Tx = Prisma.TransactionClient;
 interface Candidate extends Member {
   displayName: string | null;
   religionAllowed: boolean;
+  /** 오래 기다린 사람이 된 때 (무시·노쇼·기다림 설계 6.3) */
+  longWaitSince: Date | null;
+}
+
+/** 편지·차단 기록 — 상대가 할 일을 하지 않아 닫힌 편지는 상한과 지난 편지에서 뺀다 (무시·노쇼·기다림 설계 6.1) */
+export function historyOf(conduct: Conduct, now: Date): History & { lastLetterAt: Date | null } {
+  const dayStart = kstDayStart(now);
+  const weekStart = kstWeekStart(now);
+  const received = conduct.facts.filter((f) => !undelivered(f));
+  return {
+    unanswered: conduct.facts.some((f) => f.status === 'open' && f.mine.answer === null),
+    lettersToday: received.filter((f) => f.sentAt >= dayStart).length,
+    lettersThisWeek: received.filter((f) => f.sentAt >= weekStart).length,
+    pairedWith: new Set(conduct.facts.map((f) => f.partnerId)),
+    blockedWith: new Set(conduct.safety.blocks.map((b) => b.partnerId)),
+    lastLetterAt: received.reduce<Date | null>((last, f) => (!last || f.sentAt > last ? f.sentAt : last), null),
+  };
 }
 
 /** 편지가 닫히면 보여 주던 글을 지운다 — 근거 문장 ID 는 설명 요청 대응을 위해 남긴다 (설계 5·8.5장) */
@@ -80,7 +99,12 @@ export class IntroductionService {
         const { count } = await tx.introduction.updateMany({ where: { id: intro.id, status: 'open' }, data: { status: 'expired', closedAt: now, closedReason: 'expired' } });
         if (count === 0) return;
         await clearClosedText(tx, intro.id);
-        for (const userId of [intro.userAId, intro.userBId]) await appendGalpiLine(tx, userId, GALPI_COPY.letter.expired, now);
+        const sides = await tx.introductionSide.findMany({ where: { introductionId: intro.id } });
+        for (const mine of sides) {
+          const theirs = sides.find((s) => s.userId !== mine.userId);
+          const silent = theirs && undelivered({ status: 'expired', closedReason: 'expired', mine, theirs });
+          await appendGalpiLine(tx, mine.userId, silent ? GALPI_COPY.letter.partnerSilent : GALPI_COPY.letter.expired, now);
+        }
       });
     }
   }
@@ -204,11 +228,19 @@ export class IntroductionService {
   async match(at: Date): Promise<number> {
     // 분 단위로 맞춘다 — 보낸 시각이 기한·알림의 기준이라, 다음 회차가 몇 ms 이르게 돌아도 한 시간 밀리지 않게
     const now = new Date(Math.floor(at.getTime() / 60_000) * 60_000);
-    const members = await this.eligible(now);
+    const ready = await this.eligible(now);
+    const conducts = await loadConduct(this.prisma, ready.map((m) => m.id));
+    // 노쇼로 멈춘 사람은 받지도, 후보가 되지도 않는다 (무시·노쇼·기다림 설계 5.1)
+    const members = ready.filter((m) => !noShowPaused(conducts.get(m.id)!.cases, now));
     if (members.length < 2) return 0;
-    const histories = await this.histories(members.map((m) => m.id), now);
-    for (const m of members) m.lastLetterAt = histories.get(m.id)!.lastLetterAt;
-    const receivers = members.filter((m) => canReceive(m, histories.get(m.id)!));
+    const histories = new Map(members.map((m) => [m.id, historyOf(conducts.get(m.id)!, now)]));
+    for (const m of members) {
+      const conduct = conducts.get(m.id)!;
+      m.lastLetterAt = histories.get(m.id)!.lastLetterAt;
+      m.longWaitSince = longWaitSince(conduct.facts, conduct.wait);
+    }
+    const slowed = (m: Candidate) => slowedNow(slowRanges(conducts.get(m.id)!.facts, conducts.get(m.id)!.safety, m.id), now) !== null;
+    const receivers = members.filter((m) => canReceive(m, histories.get(m.id)!, slowed(m) ? now : undefined));
     const lastJudged = await this.lastJudgedToday(receivers.map((m) => m.id), now);
     const taken = new Set<string>();
     let sent = 0;
@@ -217,7 +249,8 @@ export class IntroductionService {
       const fits = queueOrder(receivers.filter((c) => !taken.has(c.id) && mutualFit(self, c, histories.get(self.id)!) && mutualFit(c, self, histories.get(c.id)!))) as Candidate[];
       if (!fits.length) continue;
       const judged = lastJudged.get(self.id);
-      if (judged && !fits.some((c) => c.readyAt > judged)) continue;
+      // 다시 묻는 것은 새 후보가 왔거나, 그 뒤 오래 기다린 사람이 됐을 때만
+      if (judged && !fits.some((c) => c.readyAt > judged) && !(self.longWaitSince && self.longWaitSince > judged)) continue;
       // 다시 판단하는 까닭은 새 후보 — 새로 온 사람을 앞에 두어야 다섯 명 안에 들어간다
       const ordered = judged ? [...fits.filter((c) => c.readyAt > judged), ...fits.filter((c) => c.readyAt <= judged)] : fits;
       try {
@@ -271,37 +304,10 @@ export class IntroductionService {
         plan: u.membershipType === 'free' ? 'free' : 'member',
         readyAt: readyAt.get(u.id)!,
         lastLetterAt: null,
+        longWaitSince: null,
         displayName: u.profile?.displayName ?? null,
         religionAllowed: u.consents.find((c) => c.consentType === 'sensitive_info')?.agreed === true,
       }));
-  }
-
-  /** 편지·차단 기록 — 지난 편지 시각(lastLetterAt)도 여기서 채운다 */
-  private async histories(ids: string[], now: Date): Promise<Map<string, History & { lastLetterAt: Date | null }>> {
-    const dayStart = kstDayStart(now);
-    const weekStart = kstWeekStart(now);
-    const [mySides, blocks] = await Promise.all([
-      this.prisma.introductionSide.findMany({ where: { userId: { in: ids } } }),
-      this.prisma.block.findMany({ where: { blockerId: { in: ids } } }),
-    ]);
-    const blocksAgainst = await this.prisma.block.findMany({ where: { blockedId: { in: ids } } });
-    const intros = await this.prisma.introduction.findMany({ where: { id: { in: [...new Set(mySides.map((s) => s.introductionId))] } } });
-    const byId = new Map(intros.map((i) => [i.id, i]));
-    const map = new Map<string, History & { lastLetterAt: Date | null }>();
-    for (const id of ids) map.set(id, { unanswered: false, lettersToday: 0, lettersThisWeek: 0, pairedWith: new Set(), blockedWith: new Set(), lastLetterAt: null });
-    for (const side of mySides) {
-      const intro = byId.get(side.introductionId);
-      const h = map.get(side.userId);
-      if (!intro || !h) continue;
-      h.pairedWith.add(intro.userAId === side.userId ? intro.userBId : intro.userAId);
-      if (intro.status === 'open' && side.answer === null) h.unanswered = true;
-      if (intro.sentAt >= dayStart) h.lettersToday += 1;
-      if (intro.sentAt >= weekStart) h.lettersThisWeek += 1;
-      if (!h.lastLetterAt || intro.sentAt > h.lastLetterAt) h.lastLetterAt = intro.sentAt;
-    }
-    for (const b of blocks) map.get(b.blockerId)?.blockedWith.add(b.blockedId);
-    for (const b of blocksAgainst) map.get(b.blockedId)?.blockedWith.add(b.blockerId);
-    return map;
   }
 
   /** 오늘(한국) 보내지 않음으로 판단받은 마지막 시각 */
@@ -324,11 +330,12 @@ export class IntroductionService {
     }
     const partner = candidates[people.findIndex((p) => p.alias === pick.alias) - 1];
     const lines = await this.prisma.$transaction(async (tx) => {
-      // 갈피가 판단하는 사이(몇 초) 차단하거나 소개를 쉬었으면 보내지 않는다
+      // 갈피가 판단하는 사이(몇 초) 차단하거나 소개를 쉬었거나 노쇼로 멈췄으면 보내지 않는다
       const still = await tx.user.findMany({ where: { id: { in: [self.id, partner.id] }, status: 'active', introductionsPaused: false } });
       const blocked = (await tx.block.findFirst({ where: { blockerId: self.id, blockedId: partner.id } }))
         ?? (await tx.block.findFirst({ where: { blockerId: partner.id, blockedId: self.id } }));
-      if (still.length !== 2 || blocked) return null;
+      const paused = noShowPaused(await tx.noShowCase.findMany({ where: { userId: { in: [self.id, partner.id] } } }), now);
+      if (still.length !== 2 || blocked || paused) return null;
       const [userAId, userBId] = [self.id, partner.id].sort();
       const intro = await tx.introduction.create({
         data: { userAId, userBId, sentAt: now, expiresAt: new Date(now.getTime() + POLICY.introduction.letterExpiryHours * HOUR_MS) },
@@ -379,6 +386,7 @@ export class IntroductionService {
       area: p.meetingAreas.join('·'),
       claims,
       practical: profileLines(practicalFacts).map(clean),
+      ...(p.longWaitSince ? { longWait: true } : {}),
       religion: religionCode ? (decodeChoice('religion', religionCode) ?? null) : null,
     };
   }

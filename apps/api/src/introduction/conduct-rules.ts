@@ -112,7 +112,7 @@ export function slowedNow(ranges: SlowRange[], now: Date): SlowRange | null {
 }
 
 /** 상대가 할 일을 하지 않아 닫힌 편지 — 받은 것으로 치지 않는다 (6.1) */
-export function undelivered(f: LetterFact): boolean {
+export function undelivered(f: Pick<LetterFact, 'status' | 'closedReason' | 'mine' | 'theirs'>): boolean {
   if (f.status !== 'expired' || f.closedReason !== 'expired') return false;
   return (f.mine.sharedAt !== null && f.theirs.sharedAt === null) || (f.mine.answer === 'accept' && f.theirs.answer === null);
 }

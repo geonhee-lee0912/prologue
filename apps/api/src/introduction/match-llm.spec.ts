@@ -130,6 +130,25 @@ describe('judgeMatch', () => {
   });
 });
 
+describe('오래 기다린 사람 (무시·노쇼·기다림 설계 6.3)', () => {
+  it('표시가 없으면 지시문이 지금과 같고, 있으면 고정 지시문 뒤에 규칙이 한 번 붙는다', () => {
+    expect(buildMatchMessages(self, cands).map((m) => m.role)).toEqual(['system', 'user']);
+    const messages = buildMatchMessages(self, [{ ...cands[0], longWait: true }, cands[1]]);
+    expect(messages.map((m) => m.role)).toEqual(['system', 'system', 'user']);
+    expect(messages[0].content).toBe(MATCH_SYSTEM_PROMPT);
+    expect(messages[1].content).toContain('한 가지만');
+    expect(messages[2].content).toContain('[후보1] 나이 31 · 생활권 서울 · 오래 기다림');
+    expect(messages[2].content.match(/오래 기다림/g)).toHaveLength(1);
+  });
+
+  it('기다림이 길었다는 말이 글에 새면 다시 쓴다', async () => {
+    const leaked = answer({ forSelf: side({ why: '이 분은 오래 기다린 분이에요.' }) });
+    const llm = new MockLlmProvider({ responses: [leaked, answer()] });
+    expect(await judgeMatch(llm, 'u1', self, cands)).toMatchObject({ alias: '후보1' });
+    expect(llm.calls).toHaveLength(2);
+  });
+});
+
 describe('buildMatchMessages', () => {
   it('조건(학교·회사·소득·주거)은 글에 쓰지 않고, 이야기는 기록 번호로 답하라고 한다', () => {
     expect(MATCH_SYSTEM_PROMPT).toContain('학교·회사·직급·소득·주거 같은 조건은 글에 쓰지 않는다');

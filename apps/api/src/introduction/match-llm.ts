@@ -15,6 +15,8 @@ export interface MatchPerson {
   practical: string[];
   /** 민감정보 별도 동의가 있을 때만 (CLAUDE.md 10.2b) */
   religion: string | null;
+  /** 오래 기다린 사람 — 그 사람 쪽 기준만 조금 넓힌다 (무시·노쇼·기다림 설계 6.3) */
+  longWait?: boolean;
 }
 
 export interface SideText {
@@ -82,6 +84,7 @@ function problem(side: RawSide): string | null {
   if (forbidden.length) return `쓰지 않는 말(${[...new Set(forbidden)].join(', ')})`;
   if (texts.some((t) => SCORE.test(t))) return '점수·확률 숫자';
   if (texts.some((t) => ALIAS.test(t))) return '별칭(기준·후보)';
+  if (texts.some((t) => /오래 기다/.test(t))) return '기다림이 길었다는 말';
   if (texts.some((t) => scrubForStorage(t).categories.length > 0 || scrubForStorage(t).text !== t)) return '민감정보나 연락처';
   return null;
 }
