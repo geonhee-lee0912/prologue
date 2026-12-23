@@ -79,6 +79,10 @@ section > h2 { margin-bottom: 4px; }
 .board { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 28px 20px; margin-top: 30px; }
 .board a { text-decoration: none; display: block; }
 .thumb { aspect-ratio: 375 / 700; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: #fff; }
+.blank { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; color: #5a5a5a; font-size: 14px; }
+.wide .frame { width: 100%; aspect-ratio: 16 / 10; border-radius: 14px; }
+.screen.wide { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.wide .phone { position: static; }
 .thumb img { width: 100%; display: block; }
 .board a:hover .thumb { border-color: var(--ink); }
 .board strong { display: block; margin-top: 12px; }
@@ -150,7 +154,7 @@ function board(b) {
   return [el('h1', {}, b.title), el('p', { cls: 'lead' }, b.lead),
     el('ol', { cls: 'flow' }, b.flow.map(step => el('li', {}, step))),
     el('div', { cls: 'board' }, b.screens.map(s => el('a', { href: link(s) },
-      el('div', { cls: 'thumb' }, el('img', { src: s.states[0].img, alt: '', loading: 'lazy' })),
+      el('div', { cls: 'thumb' }, s.states[0].img ? el('img', { src: s.states[0].img, alt: '', loading: 'lazy' }) : el('p', { cls: 'blank' }, '글로 정리한 화면')),
       el('strong', {}, s.title), el('span', { cls: 'sub small' }, '상태 ' + s.states.length + '개')))),
     el('div', { cls: 'legend' }, Object.entries(status).map(([key, name]) => el('div', {},
       el('span', { cls: 'tag ' + key }, name), el('div', { cls: 'small sub' }, LEGEND[key])))),
@@ -160,13 +164,13 @@ function board(b) {
 function screenView(b, s, state) {
   const roll = el('div', { cls: 'roll', tabindex: '0', role: 'region', 'aria-label': '화면 사진' });
   const hint = el('p', { cls: 'hint small sub' });
-  const img = el('img', { src: state.img, alt: s.title + ', ' + state.name + ' 화면' });
-  img.addEventListener('load', () => { hint.textContent = roll.scrollHeight - roll.clientHeight > 24 ? '화면 안을 아래로 굴려 끝까지 볼 수 있습니다' : ''; });
-  roll.append(img);
+  const img = state.img && el('img', { src: state.img, alt: s.title + ', ' + state.name + ' 화면' });
+  img?.addEventListener('load', () => { hint.textContent = roll.scrollHeight - roll.clientHeight > 24 ? '화면 안을 아래로 굴려 끝까지 볼 수 있습니다' : ''; });
+  roll.append(img ?? el('p', { cls: 'blank' }, '사진 없이 글로 정리한 화면입니다'));
   const related = asks.map((a, i) => ({ a, i })).filter(({ a }) => a.screen === s.id);
   return [el('p', { cls: 'sub small' }, s.path), el('h1', {}, s.title), el('p', { cls: 'lead' }, s.about),
     el('div', { cls: 'states', role: 'group', 'aria-label': '상태' }, s.states.map(x => el('button', { type: 'button', 'aria-pressed': String(x === state), onclick: () => { location.hash = link(s, x); } }, x.name))),
-    el('div', { cls: 'screen' },
+    el('div', { cls: b.wide ? 'screen wide' : 'screen' },
       el('div', { cls: 'phone' }, el('div', { cls: 'frame' }, roll), hint),
       el('div', {},
         el('div', { cls: 'now' }, el('h2', {}, state.name), el('p', {}, state.note), state.rules && rules(state.rules)),

@@ -4,6 +4,8 @@
  * 규칙의 status: done 앱에 있음(서버까지) · demo 화면만(예시로만 움직임) · todo 아직 · ask 정할 것
  * 숫자는 {introduction.letterExpiryHours} 처럼 정책 이름으로 적는다. shot 은 찍는 법(scripts/spec/capture.mjs)이다.
  */
+import { after } from '../../scripts/spec/shot.mjs';
+
 const V2 = '컨셉 v2';
 const ENGINE = '소개 엔진과 편지 설계';
 const WAIT = '무시·노쇼·기다림 설계';
@@ -17,9 +19,6 @@ const one = () => {
   app.letter = patch => app.set({ letters: app.get().letters.map(l => ({ ...l, ...patch })) });
   app.partner = patch => app.set({ letters: app.get().letters.map(l => ({ ...l, profiles: { b: { ...l.profiles.b, ...patch } } })) });
 };
-/** 브라우저에서 도는 준비 함수를 이어 붙인다 — 찍기는 글로 넘긴다 */
-const after = (...steps) => `(() => { ${steps.map(step => `(${step})();`).join('\n')} })()`;
-
 export default {
   lead: '갈피가 잘 맞는 두 사람을 찾으면, 두 사람에게 같은 순간 편지를 한 통씩 보냅니다. 서로 프로필을 열고, 서로 좋다고 하면 대화가 시작됩니다.',
   flow: ['편지 도착', '소개 이유 읽기', '서로 프로필 공개', '수락 또는 넘기기', '대화 시작'],
