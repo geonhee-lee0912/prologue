@@ -69,7 +69,7 @@ section > h2 { margin-bottom: 4px; }
 .tag { font-size: 13px; line-height: 1.6; padding-top: 2px; font-weight: 600; color: var(--sub); white-space: nowrap; }
 .tag.demo, .tag.todo { font-weight: 500; }
 .tag.done { color: var(--ink); }
-.tag.ask { color: var(--mark); }
+.tag.ask, .tag.fix { color: var(--mark); }
 .from { display: block; margin-top: 2px; font-size: 13px; color: var(--sub); }
 
 .says { margin-top: 10px; display: grid; gap: 14px; }
@@ -84,6 +84,8 @@ section > h2 { margin-bottom: 4px; }
 .screen.wide { grid-template-columns: minmax(0, 1fr); gap: 26px; }
 .wide .phone { position: static; }
 .thumb img { width: 100%; display: block; }
+.board.wide { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+.board.wide .thumb { aspect-ratio: 16 / 10; border-radius: 12px; }
 .board a:hover .thumb { border-color: var(--ink); }
 .board strong { display: block; margin-top: 12px; }
 .flow { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 18px; font-weight: 600; }
@@ -93,8 +95,11 @@ section > h2 { margin-bottom: 4px; }
 .filter { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
 .asks { margin-top: 26px; }
 .asks > li { padding: 26px 0; border-top: 1px solid var(--line); max-width: 760px; }
-.asks h2 { display: flex; gap: 10px; }
-.asks h2 b { color: var(--mark); font-variant-numeric: tabular-nums; }
+.asks h3 { display: flex; gap: 10px; font-size: 18px; line-height: 1.45; }
+.group { font-size: 20px; }
+.fixes { max-width: 760px; margin-top: 22px; }
+.fixes li { grid-template-columns: minmax(0, 1fr); }
+.asks h3 b { color: var(--mark); font-variant-numeric: tabular-nums; }
 .asks dl { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px 14px; margin: 14px 0 0; }
 .asks dt { color: var(--sub); font-size: 14px; line-height: 1.8; }
 .asks dd { margin: 0; }
@@ -126,9 +131,13 @@ section > h2 { margin-bottom: 4px; }
 <script type="application/json" id="data">__DATA__</script>
 <script>
 const { bundles, all, status, madeAt } = JSON.parse(document.getElementById('data').textContent);
-const LEGEND = { done: '서버까지 만들었습니다. 아직 출시 전입니다.', demo: '화면은 있고, 예시로만 움직입니다.', todo: '아직 만들지 않았습니다.', ask: '운영자의 결정이 필요합니다. "정할 것"에 모아 두었습니다.' };
+const LEGEND = { done: '서버까지 만들었습니다. 아직 출시 전입니다.', demo: '화면은 있고, 예시로만 움직입니다.', todo: '아직 만들지 않았습니다.', fix: '정한 것과 앱이 다릅니다. "고칠 것"에 모아 두었습니다.', ask: '운영자의 결정이 필요합니다. "정할 것"에 모아 두었습니다.' };
+const link = (screen, state) => '#' + screen.id + (state ? '--' + state.id : '');
 const main = document.getElementById('main'), nav = document.getElementById('nav'), pick = document.getElementById('pick');
-const asks = bundles.flatMap(b => (b.asks ?? []).map(a => ({ ...a, bundle: b })));
+const asks = bundles.flatMap(b => (b.asks ?? []).map(a => ({ ...a, bundle: b }))).sort((a, b) => a.no - b.no);
+const fixes = bundles.flatMap(b => [...b.policy.flatMap(p => p.rules.map(rule => ({ rule, title: p.title }))),
+  ...b.screens.flatMap(s => [...s.rules.map(rule => ({ rule, title: s.title, href: link(s) })), ...s.states.flatMap(x => (x.rules ?? []).map(rule => ({ rule, title: s.title + ' · ' + x.name, href: link(s, x) })))])])
+  .filter(f => f.rule.status === 'fix' && !f.rule.again);
 let filter = 'all';
 
 /** 글은 늘 글로만 넣는다 */
@@ -142,7 +151,6 @@ function el(tag, props = {}, ...children) {
   node.append(...children.flat().filter(c => c !== undefined && c !== null && c !== false));
   return node;
 }
-const link = (screen, state) => '#' + screen.id + (state ? '--' + state.id : '');
 
 function rules(list) {
   return el('ul', { cls: 'rules' }, list.map(r => el('li', {},
@@ -153,7 +161,7 @@ function rules(list) {
 function board(b) {
   return [el('h1', {}, b.title), el('p', { cls: 'lead' }, b.lead),
     el('ol', { cls: 'flow' }, b.flow.map(step => el('li', {}, step))),
-    el('div', { cls: 'board' }, b.screens.map(s => el('a', { href: link(s) },
+    el('div', { cls: b.wide ? 'board wide' : 'board' }, b.screens.map(s => el('a', { href: link(s) },
       el('div', { cls: 'thumb' }, s.states[0].img ? el('img', { src: s.states[0].img, alt: '', loading: 'lazy' }) : el('p', { cls: 'blank' }, '글로 정리한 화면')),
       el('strong', {}, s.title), el('span', { cls: 'sub small' }, '상태 ' + s.states.length + '개')))),
     el('div', { cls: 'legend' }, Object.entries(status).map(([key, name]) => el('div', {},
@@ -167,7 +175,7 @@ function screenView(b, s, state) {
   const img = state.img && el('img', { src: state.img, alt: s.title + ', ' + state.name + ' 화면' });
   img?.addEventListener('load', () => { hint.textContent = roll.scrollHeight - roll.clientHeight > 24 ? '화면 안을 아래로 굴려 끝까지 볼 수 있습니다' : ''; });
   roll.append(img ?? el('p', { cls: 'blank' }, '사진 없이 글로 정리한 화면입니다'));
-  const related = asks.map((a, i) => ({ a, i })).filter(({ a }) => a.screen === s.id);
+  const related = asks.filter(a => a.screen === s.id);
   return [el('p', { cls: 'sub small' }, s.path), el('h1', {}, s.title), el('p', { cls: 'lead' }, s.about),
     el('div', { cls: 'states', role: 'group', 'aria-label': '상태' }, s.states.map(x => el('button', { type: 'button', 'aria-pressed': String(x === state), onclick: () => { location.hash = link(s, x); } }, x.name))),
     el('div', { cls: b.wide ? 'screen wide' : 'screen' },
@@ -177,7 +185,7 @@ function screenView(b, s, state) {
         s.rules.length > 0 && el('section', {}, el('h2', {}, '이 화면의 규칙'), rules(s.rules)),
         s.says && el('section', {}, el('h2', {}, '갈피가 하는 말'), el('dl', { cls: 'says' }, s.says.map(([when, line]) => el('div', {}, el('dt', {}, when), el('dd', {}, line))))),
         related.length > 0 && el('section', {}, el('h2', {}, '이 화면에서 정할 것'),
-          el('ul', {}, related.map(({ a, i }) => el('li', {}, el('a', { href: '#ask-' + (i + 1), cls: 'go' }, (i + 1) + '. ' + a.q)))))))];
+          el('ul', {}, related.map(a => el('li', {}, el('a', { href: '#ask-' + a.no, cls: 'go' }, a.no + '. ' + a.q)))))))];
 }
 
 function policyView() {
@@ -185,21 +193,27 @@ function policyView() {
   const groups = bundles.flatMap(b => [...b.policy, ...b.screens.map(s => ({ title: s.title + ' 화면', rules: [...s.rules, ...s.states.flatMap(x => x.rules ?? [])] }))]);
   const every = groups.flatMap(g => g.rules);
   return [el('h1', {}, '전체 정책'), el('p', { cls: 'lead' }, '주제별 규칙과 화면별 규칙을 모두 모았습니다. 숫자는 앱이 실제로 쓰는 값입니다.' + (bundles.length < all.length ? ' 지금은 "' + bundles.map(b => b.title).join(', ') + '" 묶음만 들어 있습니다.' : '')),
-    el('div', { cls: 'filter', role: 'group', 'aria-label': '진행 상태로 고르기' }, [['all', '전체'], ...Object.entries(status)].map(([key, name]) =>
+    el('div', { cls: 'filter', role: 'group', 'aria-label': '진행 상태로 고르기' }, [['all', '전체'], ...Object.entries(status).filter(([key]) => key !== 'ask')].map(([key, name]) =>
       el('button', { type: 'button', 'aria-pressed': String(filter === key), onclick: () => { filter = key; draw(false); } }, name + ' ' + (key === 'all' ? every.length : every.filter(r => r.status === key).length)))),
     groups.filter(g => g.rules.some(shown)).map(g => el('section', { style: 'max-width:760px' }, el('h2', {}, g.title), rules(g.rules.filter(shown))))];
 }
 
 function asksView() {
   const find = id => bundles.flatMap(b => b.screens).find(s => s.id === id);
-  return [el('h1', {}, '정할 것'), el('p', { cls: 'lead' }, '번호로 답하면 됩니다. 예: "1번은 추천대로, 4번은 출시 전에 만들자"'),
-    el('ol', { cls: 'asks' }, asks.map((a, i) => {
+  return [el('h1', {}, '정할 것'), el('p', { cls: 'lead' }, '번호로 답하면 됩니다. 예: "1번은 추천대로, 11번은 직접 적게 하자". 번호는 바뀌지 않습니다.'),
+    [[true, '출시 전에 꼭 정할 것'], [false, '천천히 정해도 되는 것']].map(([first, title]) => el('section', {}, el('h2', { cls: 'group' }, title), el('ol', { cls: 'asks' }, asks.filter(a => !!a.first === first).map(a => {
       const s = find(a.screen);
-      return el('li', { id: 'ask-' + (i + 1) }, el('h2', {}, el('b', {}, String(i + 1)), a.q),
+      return el('li', { id: 'ask-' + a.no }, el('h3', {}, el('b', {}, String(a.no)), a.q),
         el('dl', {}, el('dt', {}, '지금'), el('dd', {}, a.now), el('dt', {}, '고를 안'), el('dd', {}, el('ul', {}, a.options.map(o => el('li', {}, o)))),
           el('dt', {}, '추천'), el('dd', {}, el('strong', {}, a.pick))),
         el('a', { cls: 'go', href: link(s, s.states.find(x => x.id === a.state)) }, '"' + s.title + '" 화면 보기'));
-    }))];
+    }))))];
+}
+
+function fixesView() {
+  return [el('h1', {}, '고칠 것'), el('p', { cls: 'lead' }, '이미 정한 것과 앱이 다르게 움직이는 곳입니다. 코드를 읽어 찾았고 아직 고치지 않았습니다. 정하실 것은 없습니다.'),
+    el('ul', { cls: 'rules fixes' }, fixes.map(({ rule, title, href }) => el('li', {}, el('div', {}, rule.text,
+      el('span', { cls: 'from' }, href ? el('a', { href }, title) : title, rule.when ? ' · ' + rule.when : '')))))];
 }
 
 function drawNav(current) {
@@ -209,9 +223,9 @@ function drawNav(current) {
       const b = bundles.find(x => x.id === id);
       return b ? el('div', {}, item('#bundle-' + id, title), el('div', { cls: 'in' }, b.screens.map(s => item(link(s), s.title))))
         : el('div', { cls: 'off' }, el('span', {}, title), el('span', {}, '준비 중'));
-    }), el('hr'), item('#policy', '전체 정책'), item('#asks', '정할 것', asks.length));
+    }), el('hr'), item('#policy', '전체 정책'), item('#fixes', '고칠 것', fixes.length), item('#asks', '정할 것', asks.length));
   pick.replaceChildren(...bundles.map(b => el('optgroup', { label: b.title }, el('option', { value: '#bundle-' + b.id }, b.title + ' 한눈에'), b.screens.map(s => el('option', { value: link(s) }, s.title)))),
-    el('optgroup', { label: '모아 보기' }, el('option', { value: '#policy' }, '전체 정책'), el('option', { value: '#asks' }, '정할 것 ' + asks.length)));
+    el('optgroup', { label: '모아 보기' }, el('option', { value: '#policy' }, '전체 정책'), el('option', { value: '#fixes' }, '고칠 것 ' + fixes.length), el('option', { value: '#asks' }, '정할 것 ' + asks.length)));
   pick.value = current;
 }
 
@@ -224,6 +238,7 @@ function draw(moved = true) {
   let view, current;
   if (s) { view = screenView(b, s, s.states.find(x => x.id === stateId) ?? s.states[0]); current = link(s); }
   else if (hash === '#policy') { view = policyView(); current = hash; }
+  else if (hash === '#fixes') { view = fixesView(); current = hash; }
   else if (hash === '#asks' || hash.startsWith('#ask-')) { view = asksView(); current = '#asks'; }
   else { const home = bundles.find(x => hash === '#bundle-' + x.id) ?? bundles[0]; view = board(home); current = '#bundle-' + home.id; }
   main.replaceChildren(...view.flat().filter(Boolean));

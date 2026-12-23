@@ -18,7 +18,7 @@ test('상태·근거가 빠진 규칙과 추천이 없는 정할 것을 찾는�
 
 const POLICY = { introduction: { letterExpiryHours: 72 } };
 const COPY = { letter: { arrived: '편지 한 통 가져왔어요.' } };
-const bundle = () => ({ id: 'letters', title: '소개 편지', lead: '', flow: [], policy: [], asks: [{ q: '{introduction.letterExpiryHours}시간?', now: '', options: [], pick: 'p', from: 'f', screen: 's' }],
+const bundle = () => ({ id: 'letters', title: '소개 편지', lead: '', flow: [], policy: [], asks: [{ q: '{introduction.letterExpiryHours}시간?', now: '', options: [], pick: 'p', from: 'f', screen: 's', no: 1 }],
   screens: [{ id: 's', title: 'S', about: '', path: '', rules: [], says: [['올 때', 'letter.arrived']],
     states: [{ id: 'one', name: '하나', note: '기한 {introduction.letterExpiryHours}시간', shot: { setup: 'window.app' } }] }] });
 
@@ -41,4 +41,10 @@ test('사진이 없거나 정할 것이 없는 화면을 가리키면 멈춘다'
 test('내용에 태그가 있어도 페이지의 스크립트를 끊지 못한다', () => {
   assert.ok(!embed([{ t: '</script><b>' }]).includes('<'));
   assert.deepEqual(JSON.parse(embed([{ t: '</script>' }])), [{ t: '</script>' }]);
+});
+
+test('정할 것의 번호는 고정이다 — 빠지거나 겹치면 멈춘다', () => {
+  const twice = bundle();
+  twice.asks = [{ ...twice.asks[0], no: 1 }, { ...twice.asks[0], no: 1 }, { ...twice.asks[0], no: undefined }];
+  assert.throws(() => pageData([twice], { policy: POLICY, copy: COPY, hasShot: () => true }), /번호가 겹친다: 1[\s\S]*번호가 없다/);
 });

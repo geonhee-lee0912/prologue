@@ -11,8 +11,8 @@ export const BUNDLES = [
   ['conduct', '무시·노쇼·기다림'], ['shop', '상점·설정·안전'], ['admin', '운영 도구'],
 ];
 
-/** 앱에 있음(서버까지) · 화면만(예시로만 움직임) · 아직 · 정할 것 */
-export const STATUS = { done: '앱에 있음', demo: '화면만', todo: '아직', ask: '정할 것' };
+/** 앱에 있음(서버까지) · 화면만(예시로만 움직임) · 아직 · 고칠 것(정한 것과 앱이 다름) · 정할 것 */
+export const STATUS = { done: '앱에 있음', demo: '화면만', todo: '아직', fix: '고칠 것', ask: '정할 것' };
 
 export const shotName = (screen, state) => `${screen.id}-${state.id}.jpg`;
 
@@ -55,7 +55,12 @@ export function pageData(bundles, { policy, copy, hasShot }) {
   const fill = value => typeof value === 'string' ? fillPolicy(value, policy)
     : Array.isArray(value) ? value.map(fill)
       : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)])) : value;
+  // 운영자가 번호로 답한다 — 순서가 바뀌어도 같은 번호가 같은 물음을 가리켜야 한다
+  const numbers = new Set();
   for (const b of bundles) for (const ask of b.asks ?? []) {
+    if (!ask.no) problems.push(`정할 것 "${ask.q}": 번호가 없다`);
+    else if (numbers.has(ask.no)) problems.push(`정할 것 번호가 겹친다: ${ask.no}`);
+    numbers.add(ask.no);
     const target = screens.get(ask.screen);
     if (!target || (ask.state && !target.states.some(s => s.id === ask.state))) problems.push(`정할 것 "${ask.q}": 없는 화면을 가리킨다`);
   }

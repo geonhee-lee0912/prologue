@@ -90,7 +90,8 @@ async function shoot(browser, { screen, state }) {
 }
 
 const only = process.argv.slice(2);
-const bundles = (await loadBundles()).filter(b => !only.length || only.includes(b.id));
+// 운영 도구(넓은 화면)는 capture-admin.mjs 가 찍는다
+const bundles = (await loadBundles()).filter(b => !b.wide && (!only.length || only.includes(b.id)));
 const jobs = bundles.flatMap(b => b.screens.flatMap(screen => screen.states.filter(s => s.shot).map(state => ({ screen, state }))));
 mkdirSync(OUT, { recursive: true });
 const stopApp = await startApp();
