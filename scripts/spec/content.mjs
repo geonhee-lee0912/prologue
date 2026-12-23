@@ -1,0 +1,80 @@
+/** 동적 기획서의 내용 읽기 — 묶음 순서, 정책 숫자 채우기, 빠진 것 찾기 */
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const DIR = join(dirname(fileURLToPath(import.meta.url)), '../../docs/기획서');
+
+/** 설계 5장의 순서. 내용 파일이 아직 없는 묶음은 "다음에 채울 묶음"으로 보인다 */
+export const BUNDLES = [
+  ['join', '가입과 프로필'], ['home', '홈과 갈피'], ['letters', '소개 편지'], ['rooms', '대화와 약속'],
+  ['conduct', '무시·노쇼·기다림'], ['shop', '상점·설정·안전'], ['admin', '운영 도구'],
+];
+
+/** 앱에 있음(서버까지) · 화면만(예시로만 움직임) · 아직 · 정할 것 */
+export const STATUS = { done: '앱에 있음', demo: '화면만', todo: '아직', ask: '정할 것' };
+
+export const shotName = (screen, state) => `${screen.id}-${state.id}.jpg`;
+
+export async function loadBundles() {
+  const found = BUNDLES.filter(([id]) => existsSync(join(DIR, `${id}.mjs`)));
+  return Promise.all(found.map(async ([id, title]) => ({ id, title, ...(await import(pathToFileURL(join(DIR, `${id}.mjs`)).href)).default })));
+}
+
+/** `{introduction.letterExpiryHours}` 자리를 앱이 쓰는 정책 값으로 채운다. 없는 값이면 멈춘다 */
+export function fillPolicy(text, policy) {
+  return text.replace(/\{([\w.]+)\}/g, (_, path) => {
+    const value = path.split('.').reduce((at, key) => at?.[key], policy);
+    if (typeof value !== 'number' && typeof value !== 'string') throw new Error(`정책 값이 없다: ${path}`);
+    return String(value);
+  });
+}
+
+/** 규칙마다 상태와 근거가 있어야 하고, 정할 것에는 추천이 있어야 한다 */
+export function checkBundle(bundle) {
+  const problems = [];
+  const rules = (where, list = []) => list.forEach((r, i) => {
+    if (!STATUS[r.status]) problems.push(`${where} 규칙 ${i + 1}: 상태가 없다`);
+    if (!r.from) problems.push(`${where} 규칙 ${i + 1}: 근거가 없다`);
+  });
+  rules(`${bundle.id} 정책`, bundle.policy?.flatMap(p => p.rules));
+  for (const screen of bundle.screens) {
+    rules(screen.id, screen.rules);
+    const ids = screen.states.map(s => s.id);
+    if (new Set(ids).size !== ids.length) problems.push(`${screen.id}: 상태 이름이 겹친다`);
+    for (const state of screen.states) rules(`${screen.id}/${state.id}`, state.rules);
+  }
+  for (const ask of bundle.asks ?? []) if (!ask.pick || !ask.from) problems.push(`${bundle.id} 정할 것 "${ask.q}": 추천이나 근거가 없다`);
+  return problems;
+}
+
+/** 페이지에 실을 내용 — 숫자와 갈피의 말을 채우고, 찍는 법은 빼고, 어긋난 것이 있으면 멈춘다 */
+export function pageData(bundles, { policy, copy, hasShot }) {
+  const problems = bundles.flatMap(checkBundle);
+  const screens = new Map(bundles.flatMap(b => b.screens.map(s => [s.id, s])));
+  const fill = value => typeof value === 'string' ? fillPolicy(value, policy)
+    : Array.isArray(value) ? value.map(fill)
+      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v)])) : value;
+  for (const b of bundles) for (const ask of b.asks ?? []) {
+    const target = screens.get(ask.screen);
+    if (!target || (ask.state && !target.states.some(s => s.id === ask.state))) problems.push(`정할 것 "${ask.q}": 없는 화면을 가리킨다`);
+  }
+  const data = bundles.map(b => ({ ...b, screens: b.screens.map(screen => ({
+    ...screen,
+    says: screen.says?.map(([when, path]) => {
+      const line = path.split('.').reduce((at, key) => at?.[key], copy);
+      if (typeof line !== 'string') problems.push(`${screen.id}: 갈피의 말이 없다 ${path}`);
+      return [when, line];
+    }),
+    states: screen.states.map(({ shot, ...state }) => {
+      const file = shotName(screen, state);
+      if (shot && !hasShot(file)) problems.push(`${screen.id}/${state.id}: 사진이 없다`);
+      return { ...state, img: shot ? `shots/${file}` : undefined };
+    }),
+  })) }));
+  if (problems.length) throw new Error(problems.join('\n'));
+  return fill(data);
+}
+
+/** 페이지 안에 넣는 JSON — 태그로 읽히지 않게 */
+export const embed = data => JSON.stringify(data).replace(/</g, '\\u003c');
