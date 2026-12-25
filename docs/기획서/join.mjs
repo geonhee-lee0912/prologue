@@ -38,23 +38,15 @@ export default {
       about: '로고가 잠깐 보인 뒤 갈 곳을 정합니다. 이 휴대폰에서 로그인한 적이 없거나 로그아웃했으면 서비스 소개로, 가입하다 멈췄으면 멈춘 단계로, 가입을 마쳤으면 홈으로 갑니다.',
       rules: [
         { text: '가입하다 앱을 닫아도 다시 켜면 남은 단계부터 이어집니다.', status: 'done', from: `${SIGNUP} 6.4` },
-        { text: '앱을 15분 넘게 쉬었다가 켜면 매번 "다시 로그인해 주세요"가 나옵니다. 로그인은 30일 동안 이어지게 만들어 두었는데, 앱을 켤 때 로그인을 이어 주는 일이 빠졌습니다.', status: 'fix', when: '출시 전에 꼭 고칠 것', from: '코드 확인(첫 화면은 로그인 갱신을 하지 않음)' },
+        { text: '이 화면에서 멈춰 세우지 않습니다. 로그인이 끝났거나 이용이 정지된 계정이면 로그인 화면으로, 탈퇴한 계정이면 가입 화면으로 보냅니다.', status: 'done', from: '운영자 2026-12-25' },
+        { text: '로그인은 마지막으로 앱을 쓴 날부터 30일 동안 이어집니다. 그 안에 켜면 다시 로그인하지 않습니다.', status: 'done', from: '운영자 2026-12-25, 코드 확인' },
         { text: '프로필을 다 읽지 못해도 홈에는 들어갑니다. 기기에 남아 있던 내용을 먼저 보여 줍니다.', status: 'done', from: '코드 확인' },
       ],
       states: [
         { id: 'logo', name: '로고', note: '1초 남짓 보입니다.',
           shot: { setup: after(() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...a) => ms === 1200 ? 0 : real(fn, ms, ...a); }), go: '/a01-splash', fixed: true } },
-        { id: 'expired', name: '로그인이 끝남', note: '이 휴대폰에서 로그인한 적이 있는데 그 로그인이 더는 통하지 않을 때 나옵니다. 이미 가입한 사람이라 서비스 소개로 보내지 않습니다. 다시 로그인하면 멈춘 단계부터 이어집니다.', shot: { go: '/a01-splash?entry=login', expect: '다시 로그인해 주세요' } },
-        { id: 'suspended', name: '정지된 계정', note: '정지된 사람이 앱을 켜거나, 로그인하거나, 다른 계정으로 다시 가입하려 할 때 나옵니다. 까닭은 적지 않습니다.',
-          shot: { go: '/a01-splash?entry=suspended', expect: '이용이 정지된 계정이에요' },
-          rules: [
-            { text: '정지됐다는 사실과 문의할 곳을 알립니다. 까닭을 적으면 누가 신고했는지 짐작할 수 있어 적지 않습니다.', status: 'done', from: '운영자 2026-12-25(정할 것 14번)' },
-            { text: '"문의하기"를 누르면 문의 쓰는 화면이 열립니다. 쓴 글이 실제로 전송되는 일은 정할 것 6번을 정한 뒤 만듭니다.', status: 'demo', when: '정할 것 6번 뒤', from: '코드 확인' },
-          ] },
-        { id: 'denied', name: '탈퇴한 계정', note: '다른 휴대폰에서 탈퇴한 직후처럼, 로그인이 남은 채 탈퇴한 계정으로 켤 때만 드물게 나옵니다.',
-          shot: { setup: after(signedIn, () => { const { api, ApiError } = window.app.find('lib/api.ts'); api.getOnboardingStatus = async () => { throw new ApiError('ACCOUNT_WITHDRAWN', '', 403); }; }), go: '/a01-splash?entry=login', expect: '계정 접근을 확인해 주세요' } },
-        { id: 'failed', name: '연결 실패', note: '로그인은 되어 있는데 인터넷이 끊겼거나, 서버가 12초 안에 답하지 않거나, 서버에 오류가 났을 때 나옵니다. 가입한 사람인지 아직 모르는 상태라 서비스 소개로 보내지 않습니다. 로그인한 적이 없으면 인터넷이 끊겨도 서비스 소개로 갑니다.',
-          shot: { setup: after(signedIn, () => { window.app.find('lib/api.ts').api.getOnboardingStatus = async () => { throw new TypeError('offline'); }; }), go: '/a01-splash?entry=login', expect: '가입 상태를 불러오지 못했어요' } },
+        { id: 'offline', name: '연결 실패', note: '로그인은 되어 있는데 인터넷이 끊겼거나, 서버가 12초 안에 답하지 않거나, 서버에 오류가 났을 때입니다. 로고 위에 짧은 알림만 띄우고 4초마다 다시 연결합니다. 연결되면 저절로 넘어갑니다.',
+          shot: { setup: after(signedIn, () => { window.app.find('lib/api.ts').api.getOnboardingStatus = async () => { throw new TypeError('offline'); }; }), go: '/a01-splash?entry=login', expect: '다시 연결하고 있어요' } },
       ],
     },
     {
@@ -78,12 +70,19 @@ export default {
         { text: '고른 계정으로 먼저 로그인해 보고, 가입한 적이 없을 때만 약관으로 갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
         { text: '한 사람은 계정 하나만 가집니다. 다른 계정으로 다시 가입하려 하면 "이미 가입한 계정이 있어요"라고 알리고 원래 계정으로 들어갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
         { text: '카카오와 Apple에 실제로 연결하는 일은 남았습니다. 지금은 개발용 테스트 계정을 고릅니다.', status: 'todo', when: '업체 등록 뒤', from: 'BACKLOG 5·6·12' },
+        { text: '탈퇴한 사람은 바로 다시 가입할 수 있습니다. 이용이 정지된 사람은 탈퇴해도 {privacy.rejoinBlockYears}년 동안 막고, 확인 중인 신고가 있으면 끝날 때까지 "아직 다시 가입할 수 없어요"라고 알립니다. 신고가 있다는 말은 하지 않습니다.', status: 'done', from: '운영자 2026-12-25' },
         { text: '카카오 버튼의 말풍선 그림이 임시 그림입니다. 카카오가 나눠 주는 공식 그림으로 바꿔야 합니다.', status: 'fix', when: '출시 전', from: 'BACKLOG 12' },
       ],
       states: [
         { id: 'signup', name: '가입', shot: { go: '/a03-login?mode=signup', expect: '카카오로 계속하기' }, note: '어느 계정으로 가입해도 상대에게는 보이지 않습니다.' },
         { id: 'back', name: '로그인', shot: { go: '/a03-login?mode=login', expect: '로그인이 어려우세요?' }, note: '가입할 때 고른 계정으로 들어갑니다.' },
         { id: 'help', name: '로그인 도움말', shot: { go: '/a03-login?mode=login&help=1', expect: '어떤 계정으로 가입했는지 모르겠어요' }, note: '어느 계정으로 가입했는지 잊은 사람을 돕습니다.' },
+        { id: 'suspended', name: '정지된 계정', shot: { go: '/a03-login?mode=login&notice=suspended', expect: '이용이 정지된 계정이에요' }, note: '정지된 사람이 앱을 켜거나, 로그인하거나, 다른 계정으로 다시 가입하려 할 때 이 안내가 붙습니다.',
+          rules: [
+            { text: '정지됐다는 사실과 문의할 곳을 알립니다. 까닭을 적으면 누가 신고했는지 짐작할 수 있어 적지 않습니다.', status: 'done', from: '운영자 2026-12-25' },
+            { text: '"문의하기"를 누르면 문의 쓰는 화면이 열립니다. 쓴 글이 실제로 전송되는 일은 정할 것 6번을 정한 뒤 만듭니다.', status: 'demo', when: '정할 것 6번 뒤', from: '코드 확인' },
+          ] },
+        { id: 'withdrawn', name: '탈퇴한 계정', shot: { go: '/a03-login?mode=signup&notice=withdrawn', expect: '탈퇴한 계정이에요' }, note: '다른 휴대폰에서 탈퇴한 직후처럼, 로그인이 남은 채 켤 때만 드물게 나옵니다. 그다음에 켜면 서비스 소개부터 시작합니다.' },
       ],
     },
     {
@@ -215,6 +214,7 @@ export default {
       about: '가입할 때 한 본인인증과 추가 인증의 결과를 봅니다.',
       rules: [
         { text: '본인인증을 마치면 편지에 "신원 인증"이 붙습니다.', status: 'done', from: '코드 확인(서버의 편지 응답)' },
+        { text: '앱을 켜 둔 채 15분이 지나면 이 화면에서 "다시 로그인해 주세요"가 나옵니다. 첫 화면은 고쳤고 여기는 남았습니다.', status: 'fix', when: '출시 전', from: '코드 확인' },
         { text: '얼굴 인증은 줄만 있고 앱에서 할 수 있는 곳이 없습니다. 대표 사진과 셀피를 견주는 방식은 정해졌고 업체 연결이 남았습니다.', status: 'todo', when: '업체 계약 뒤', from: '결정 2026-11-29 에이픽' },
       ],
       states: [
@@ -268,8 +268,8 @@ export default {
       pick: '새로 만들기. 첫인상을 정하는 네 장이라 한 벌로 보이는 편이 낫습니다. 급하지 않으니 출시 전에 합니다.', from: 'BACKLOG 12' },
     { no: 32, first: true, q: '앱 아이콘은 어떤 모양으로 할까요?', screen: 'splash', state: 'logo', on: ['login'],
       now: '글자 로고는 11월에 확정했습니다. 휴대폰 바탕에 놓일 아이콘은 정하지 않아 앱에 등록된 것이 없습니다. 스토어에 올리려면 있어야 합니다.',
-      options: ['책갈피 P(로고의 P 끝이 책갈피처럼 갈라짐)', '갈피 얼굴', '두 장이 만나는 첫 장', '책갈피 한 장', '갈피의 편지', '넘기는 첫 장'],
-      pick: '책갈피 P와 갈피 얼굴을 먼저 만들어 비교하기. 책갈피 P는 로고와 갈피를 한 번에 담고 작은 크기에서도 읽힙니다. 갈피 얼굴은 다른 앱과 가장 잘 구별됩니다. 여섯 모양의 스케치를 12월 25일에 보내 드렸습니다. 두 가지를 고르시면 힉스필드로 재질을 입힙니다.', from: '결정 2026-11-07 앱 아이콘과 로고 후보' },
+      options: ['볼을 맞댄 두 사람', '하트로 펼친 첫 장', '하트로 봉한 소개 편지', '기대앉은 두 사람', '책갈피 리본 하트', '하트 편지를 안은 갈피'],
+      pick: '하트로 봉한 소개 편지. 소개팅 앱인 것이 바로 읽히고, "좋은 사람이 나타나면 편지가 온다"는 프롤로그의 방식도 보입니다. 다음은 책갈피 리본 하트입니다. 첫 번째 여섯 모양은 모두 거절하셨고, 이것은 두 번째 후보입니다. 고르신 모양을 힉스필드로 다듬습니다.', from: '결정 2026-11-07 앱 아이콘과 로고 후보' },
     { no: 33, q: '사진에서 외모 취향을 배우는 일을 언제, 어떻게 할까요?', screen: 'write-profile', state: 'edit', on: ['letter'],
       now: '사진은 아직 짝을 고르는 데 쓰지 않습니다. 쓰려면 사진 분석 동의를 따로 받고 사진을 밖의 AI 업체에 보내야 합니다. 후보로 본 업체가 소개팅에 쓰는 것을 허락하는지도 확인하지 못했습니다.',
       options: ['출시 뒤로 미루고, 넘긴 이유를 말로만 배우기', '업체 조건을 확인해 출시 전에 넣기'],

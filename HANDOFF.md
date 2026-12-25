@@ -5,7 +5,7 @@
 
 ## 지금 상태
 - 이 브랜치(`claude/spec-fixes`)는 `claude/living-spec` 위에 있다. 운영자가 기획서를 화면별로 보며 주는 요청을 앱·서버와 기획서에 함께 반영한다
-- 첫 화면(12-25): 정지된 계정 안내를 앱·서버에 넣었다. 재가입은 방향만 정했고 기간·신고 처리 중·이어 둘 기록(정할 것 7·37·38)을 기다린다. 앱 아이콘은 모양 후보 여섯(`docs/previews/brand/2026-12-25-app-icon-ideas.png`) 중 고르기를 기다린다
+- 첫 화면(12-25): 멈춰 서는 화면을 없앴다 — 끝난 로그인·정지는 로그인, 탈퇴는 가입, 연결 실패는 토스트와 자동 재시도. 켤 때 로그인을 이어 준다. 재가입(정지 3년·신고 처리 중 보류·차단과 노쇼 이어 두기)을 서버에 만들었다: `docs/superpowers/specs/2026-12-25-조사-재가입-제한-기간.md`. 앱 아이콘은 두 번째 후보(`docs/previews/brand/2026-12-25-app-icon-ideas-2.png`) 중 고르기를 기다린다
 - 아래 `claude/living-spec` 은 `claude/no-show-wait`(PR 29, 머지 전) 위에 있다 — 무시·노쇼 화면이 거기 있다. PR 은 29번이 머지된 뒤 연다
 - 일곱 묶음을 모두 채웠다: 화면 57, 상태 201, 정할 것 37, 고칠 것 24, 운영자가 할 일 12. 내용 `docs/기획서/*.mjs`, 찍기·만들기 `scripts/spec/`
 - 다시 만들기: `pnpm --filter @prologue/shared build` → `node scripts/spec/capture.mjs [묶음…]`(앱, 전부 약 1분 30초) · `node scripts/spec/capture-admin.mjs [화면-상태…]`(운영 도구, 약 40초, 가짜 응답) → `node scripts/spec/build.mjs` → `out/spec` 을 비공개 페이지로 새로 고친다
@@ -14,7 +14,9 @@
 - 정할 것·고칠 것·할 일(`duties.mjs`)은 걸리는 화면마다 내용이 그대로 보인다. 다른 화면에도 보이려면 `on: ['화면 id']` 를 적는다. 보일 화면이 없는 고칠 것, 물음이 없는 `ask` 규칙은 만들기가 멈춘다
 
 ## 다음 할 일
-- [어디서든] 첫 화면이 15분 지난 로그인을 갱신하지 않아 매번 다시 로그인하게 된다(`a01-splash.tsx` 는 `refreshAccessToken` 을 쓰지 않는다). 운영자에게 고칠지 물어 둔 상태
+- [로컬에서] 운영자 승인 뒤 마이그레이션 `20261225000000_rejoin` 과 `supabase/policies/rejoin_blocks.sql` 을 dev DB 에 적용한다. 적용 전에는 이 브랜치의 서버를 dev 에 올리지 않는다(새 칸을 읽는다)
+- [어디서든] 재가입은 되돌리기 어려운 일(DB·로그인·탈퇴)이다. PR 을 열면 반대편 리뷰와 `/code-review` 를 모두 받는다
+- [어디서든] "내 인증"과 "회원 탈퇴"는 켜 둔 채 15분이 지나면 다시 로그인하라고 한다(`readSessionEntry` 처럼 `renewSession` 을 쓰지 않음)
 - [어디서든] 운영자가 "정할 것"에 답하면 내용 파일의 `asks` 와 규칙을 고치고 페이지를 새로 고친다
 - [어디서든] "고칠 것"은 운영자가 고치라고 한 것부터 이 브랜치에서 고친다. 먼저 볼 것: 갈피 대화에 남은 상대 이름이 가려지지 않고 AI로 감(`apps/api/src/galpi/reply-llm.ts` loadReplyInput, `galpi/wiki/ingest.service.ts`), 동의 전 편지의 차단·신고
 - [어디서든] PR 29 가 머지되면 `origin/main` 을 이 브랜치에 머지하고 PR 을 연다. 마지막 커밋에서 이 파일을 지우고 `ROADMAP.md` 줄을 "끝남"으로 옮긴다

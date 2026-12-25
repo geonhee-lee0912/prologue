@@ -4,7 +4,7 @@
  */
 export default [
   { title: '변호사 확인', what: '환불 규칙, 무시했을 때 연결권을 쓰는 조건, 민감정보 동의를 꼭 받는 것, 기록 보관 기간을 묻습니다. 물을 것은 환불 조사 문서 끝에 모아 두었습니다.',
-    why: '답에 따라 약관과 결제 화면이 달라집니다. 정할 것 7번과 30번도 이 답이 필요합니다.', when: '결제를 만들기 전', on: ['membership', 'consent', 'withdraw', 'slowed'], from: 'BACKLOG 8, 환불 조사' },
+    why: '답에 따라 약관과 결제 화면이 달라집니다. 정지된 사람의 재가입을 3년 막는 것과 정할 것 30번도 이 답이 필요합니다.', when: '결제를 만들기 전', on: ['membership', 'consent', 'withdraw', 'slowed'], from: 'BACKLOG 8, 환불 조사' },
   { title: '약관과 개인정보 처리방침 확정', what: '초안은 제가 씁니다. 읽고 확정해 주셔야 합니다. 국외 AI 업체에 맡기는 것과 AI가 소개를 정하는 기준도 들어갑니다.',
     why: '지금 받는 동의는 "초안"이라고 남습니다. 처리방침 없이는 실제 AI를 켜지 않기로 했습니다.', when: '실제 AI를 켜기 전', on: ['consent', 'consent-document', 'help'], from: 'BACKLOG 10·12' },
   { title: '본인인증 업체 계약', what: '포트원으로 휴대폰 본인인증을 신청하고 인증 업체를 고릅니다.',
