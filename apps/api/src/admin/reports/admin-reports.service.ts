@@ -3,6 +3,7 @@ import { ReportStatus, type Prisma } from '@prisma/client';
 import { ErrorCode } from '@prologue/shared';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
+import { suspendUser } from '../../users/rejoin';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
 import type { ResolveReportAction, ResolveReportDto } from './dto/resolve-report.dto';
 
@@ -200,10 +201,7 @@ export class AdminReportsService {
         },
       });
       if (shouldSuspend) {
-        await tx.user.update({
-          where: { id: report.targetUserId },
-          data: { status: 'suspended' },
-        });
+        await suspendUser(tx, report.targetUserId, new Date());
       }
       await tx.adminAuditLog.create({
         data: {

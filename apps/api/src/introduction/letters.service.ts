@@ -27,6 +27,7 @@ import { advanceLastUserMessageAt, orderedAt } from '../galpi/messages';
 import { GalpiNotifier } from '../galpi/notifier';
 import { profileLines } from '../galpi/prompt/reply-prompt';
 import { PrismaService } from '../prisma/prisma.service';
+import { currentUserId } from '../users/rejoin';
 import { ConductService } from './conduct.service';
 import { appendGalpiLine, clearClosedText } from './introduction.service';
 import { signLetterPhoto, verifyLetterPhoto } from './letter-photo-token';
@@ -171,8 +172,11 @@ export class LettersService {
   async block(userId: string, id: string, now = new Date()): Promise<LetterDto> {
     await this.prisma.$transaction(async (tx) => {
       const { intro } = await this.load(tx, userId, id);
-      const blockedId = intro.userAId === userId ? intro.userBId : intro.userAId;
-      if (!(await tx.block.findFirst({ where: { blockerId: userId, blockedId } }))) await tx.block.create({ data: { blockerId: userId, blockedId } });
+      const partnerId = intro.userAId === userId ? intro.userBId : intro.userAId;
+      // 상대가 탈퇴하고 다시 가입했으면 지금 계정도 함께 막는다
+      for (const blockedId of new Set([partnerId, await currentUserId(tx, partnerId)])) {
+        if (!(await tx.block.findFirst({ where: { blockerId: userId, blockedId } }))) await tx.block.create({ data: { blockerId: userId, blockedId } });
+      }
     });
     this.logger.log(`letter block: ${id} (blocker=${userId})`);
     return this.reload(userId, id, now);

@@ -88,6 +88,7 @@ function signupDb() {
       },
       create: async ({ data }: Row) => { db.auths.push(data); return data; },
     },
+    rejoinBlock: { findUnique: async () => null },
     userConsent: { createMany: async ({ data }: Row) => { db.consents.push(...data); return { count: data.length }; } },
   };
   prisma.$transaction = async (fn: (tx: Row) => Promise<unknown>) => fn(prisma);

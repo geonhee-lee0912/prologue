@@ -15,6 +15,7 @@ import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { AppException } from '../common/exceptions/app.exception';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { carryOver, rejoinVerdict } from '../users/rejoin';
 import { AppleIdentityService } from './apple-identity.service';
 import type { CompleteIdentityDto, ConsentItemDto } from './dto/complete-identity.dto';
 import type { LoginAppleDto } from './dto/login-apple.dto';
@@ -315,7 +316,17 @@ export class AuthService {
     let user;
     let isNewUser = false;
 
-    if (existing) {
+    // 탈퇴한 계정이면 새로 가입한다 — 정지된 사람은 막고, 처리 중인 신고가 있으면 미룬다 (운영자 2026-12-25)
+    const left = existing?.user.status === 'withdrawn' ? existing.user : null;
+    if (!existing || left) {
+      const verdict = await rejoinVerdict(this.prisma, result.ciHash, left?.id ?? null, new Date());
+      if (verdict === 'blocked') this.checkAccountStatus('suspended');
+      if (verdict === 'held') {
+        throw new AppException(ErrorCode.REJOIN_ON_HOLD, '지금은 다시 가입할 수 없어요. 확인이 끝나면 가입할 수 있어요.', HttpStatus.FORBIDDEN);
+      }
+    }
+
+    if (existing && !left) {
       // 같은 사람이 다른 계정으로 왔다 — 기존 계정으로 로그인만 하고 새 계정을 잇지 않는다 (가입 연결 설계 6.1)
       user = existing.user;
       this.checkAccountStatus(user.status);
@@ -340,6 +351,8 @@ export class AuthService {
       const userId = randomUUID();
       const consents = dto.consents ?? [];
       user = await this.prisma.$transaction(async (tx) => {
+        // 본인인증 해시는 한 계정에만 — 새 계정이 이어받는다
+        if (left) await tx.userAuth.update({ where: { userId: left.id }, data: { identityCiHash: null } });
         const newUser = await tx.user.create({
           data: {
             id: userId,
@@ -353,6 +366,7 @@ export class AuthService {
             targetGender: result.gender === 'male' ? 'female' : 'male',
             region1: '미설정',
             status: 'pending',
+            rejoinedFromId: left?.id,
           },
         });
         await tx.userAuth.create({
@@ -375,6 +389,7 @@ export class AuthService {
             version: c.version,
           })),
         });
+        if (left) await carryOver(tx, left.id, newUser.id);
         return newUser;
       });
       isNewUser = true;

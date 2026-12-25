@@ -82,19 +82,22 @@ export function noShowPaused(cases: NoShowCase[], now: Date): boolean {
   return cases.some((c) => caseStage(c, now)?.stage === 'paused');
 }
 
-/** 상대가 "나오지 않았어요"라고 답한 약속 — 그 답을 받은 사람마다 */
-export async function loadNoShowStories(db: Pick<Prisma.TransactionClient, 'appointment' | 'appointmentSide' | 'introduction'>): Promise<Map<string, NoShowStory[]>> {
+/** 상대가 "나오지 않았어요"라고 답한 약속 — 그 답을 받은 사람마다. 탈퇴하고 다시 가입했으면 지금 계정으로 모은다 */
+export async function loadNoShowStories(db: Pick<Prisma.TransactionClient, 'appointment' | 'appointmentSide' | 'introduction' | 'user'>): Promise<Map<string, NoShowStory[]>> {
   const told = await db.appointmentSide.findMany({ where: { attendance: 'noShow' } });
   const appointments = await db.appointment.findMany({ where: { id: { in: [...new Set(told.map((s) => s.appointmentId))] } } });
   const intros = await db.introduction.findMany({ where: { id: { in: [...new Set(appointments.map((a) => a.introductionId))] } } });
   const appointmentById = new Map(appointments.map((a) => [a.id, a]));
   const introById = new Map(intros.map((i) => [i.id, i]));
+  const rejoined = await db.user.findMany({ where: { rejoinedFromId: { not: null } }, select: { id: true, rejoinedFromId: true } });
+  const nextOf = new Map(rejoined.map((u) => [u.rejoinedFromId, u.id]));
   const map = new Map<string, NoShowStory[]>();
   for (const side of told) {
     const appointment = appointmentById.get(side.appointmentId);
     const intro = appointment && introById.get(appointment.introductionId);
     if (!appointment || !intro || !side.answeredAt) continue;
-    const about = intro.userAId === side.userId ? intro.userBId : intro.userAId;
+    let about = intro.userAId === side.userId ? intro.userBId : intro.userAId;
+    for (let next = nextOf.get(about); next; next = nextOf.get(about)) about = next;
     map.set(about, [...(map.get(about) ?? []), { appointmentId: appointment.id, partnerId: side.userId, when: appointment.when, at: side.answeredAt }]);
   }
   return map;

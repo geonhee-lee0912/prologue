@@ -3,6 +3,7 @@ import { UserStatus, type Prisma } from '@prisma/client';
 import { ErrorCode } from '@prologue/shared';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
+import { suspendUser } from '../../users/rejoin';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
 
 export interface AdminUserListItem {
@@ -227,9 +228,11 @@ export class AdminUsersService {
       );
     }
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({ where: { id: userId }, data: { status } }),
-      this.prisma.adminAuditLog.create({
+    await this.prisma.$transaction(async (tx) => {
+      if (status === 'suspended') await suspendUser(tx, userId, new Date());
+      // 그 사이 탈퇴했으면 되살리지 않는다
+      else await tx.user.updateMany({ where: { id: userId, status: { not: 'withdrawn' } }, data: { status } });
+      await tx.adminAuditLog.create({
         data: {
           adminId: admin.adminId,
           action: status === 'suspended' ? 'suspend_user' : 'reactivate_user',
@@ -239,8 +242,8 @@ export class AdminUsersService {
           ipAddress: meta.ip,
           userAgent: meta.userAgent,
         },
-      }),
-    ]);
+      });
+    });
 
     this.logger.log(`user ${userId} ${status} by admin ${admin.adminId}`);
     return this.getDetail(userId);

@@ -305,6 +305,8 @@ export const POLICY = {
     messageRetentionAfterReportDays: 90,
     /** 탈퇴한 사람의 약속·참석·소명 기록과, 결정이 난 소명 글을 지우기까지 (일) — 법무 확인 전의 임시 값 (무시·노쇼·기다림 설계 8장) */
     meetingRecordRetentionDays: 180,
+    /** 이용이 정지된 사람이 탈퇴한 뒤 다시 가입하지 못하는 기간 (년) — 운영자 2026-12-25, 출시 전 법률 확인 */
+    rejoinBlockYears: 3,
   } as const,
 } as const;
 

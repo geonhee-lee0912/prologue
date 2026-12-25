@@ -83,6 +83,11 @@ model User {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   withdrawnAt DateTime? @map("withdrawn_at")
 
+  // 탈퇴한 뒤 다시 가입한 사람의 바로 앞 계정 — 차단·신고·노쇼 기록과 무료 체험을 쓴 사실을 잇는다 (운영자 2026-12-25)
+  rejoinedFromId String? @unique @map("rejoined_from_id") @db.Uuid
+  rejoinedFrom   User?   @relation("Rejoined", fields: [rejoinedFromId], references: [id], onDelete: SetNull)
+  rejoinedAs     User?   @relation("Rejoined")
+
   // 관계
   consents                    UserConsent[]
   auth                        UserAuth?
@@ -141,6 +146,17 @@ model VerifiedVenueVisit {
   @@id([reviewerId, appointmentId])
   @@index([venueId, useForRecommendations, reviewerId, visitedAt], map: "verified_venue_feedback_summary_idx")
   @@map("verified_venue_visits")
+}
+
+// 이용이 정지된 채 탈퇴한 사람의 재가입을 막는 기록 — 까닭·신고·번호는 담지 않고 사용자 표와 잇지 않는다.
+// 기간이 지나면 매일 새벽에 지운다 (docs/superpowers/specs/2026-12-25-조사-재가입-제한-기간.md)
+model RejoinBlock {
+  ciHash String   @id @map("ci_hash")
+  since  DateTime
+  until  DateTime
+
+  @@index([until])
+  @@map("rejoin_blocks")
 }
 
 model RefreshToken {

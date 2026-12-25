@@ -33,6 +33,12 @@ export interface FakeUserInput {
   introductionsPaused?: boolean;
   leadWithStory?: boolean;
   withdrawnAt?: Date | null;
+  rejoinedFromId?: string | null;
+  phoneHash?: string;
+  kakaoId?: string | null;
+  appleId?: string | null;
+  /** 본인인증 해시 — 주면 userAuth 행도 만든다 */
+  ciHash?: string;
   membershipType?: 'free' | 'plus' | 'trust_plus';
 }
 
@@ -295,6 +301,10 @@ export class FakePrisma {
   llmUsages: Row[] = [];
   pushTokens: Row[] = [];
   galpiSchedules: Row[] = [];
+  userAuths: Row[] = [];
+  userConsents: Row[] = [];
+  refreshTokens: Row[] = [];
+  rejoinBlocks: Row[] = [];
 
   /** 기본은 본인인증과 갈피 동의를 마친 활성 사용자 */
   addUser(input: FakeUserInput): void {
@@ -315,8 +325,13 @@ export class FakePrisma {
       introductionsPaused: input.introductionsPaused ?? false,
       leadWithStory: input.leadWithStory ?? false,
       withdrawnAt: input.withdrawnAt ?? null,
+      rejoinedFromId: input.rejoinedFromId ?? null,
+      phoneHash: input.phoneHash ?? `phone-${input.id}`,
+      kakaoId: input.kakaoId ?? null,
+      appleId: input.appleId ?? null,
       membershipType: input.membershipType ?? 'free',
     });
+    if (input.ciHash) this.userAuths.push({ userId: input.id, identityCiHash: input.ciHash });
   }
 
   /** 사용자 행 → Prisma 가 돌려주는 모양 (관계는 auth·profile·consents 만) */
@@ -331,10 +346,27 @@ export class FakePrisma {
   }
 
   user = {
-    findUnique: async (args: { where: { id: string }; select?: Row }) => {
+    /** where 는 유일 키 하나 (id·phoneHash·kakaoId·appleId·rejoinedFromId) */
+    findUnique: async (args: { where: Row; select?: Row }) => {
       checkArgs('user.findUnique', args, ['where']);
-      const u = this.users.find((x) => x.id === args.where.id);
+      const keys = Object.keys(args.where);
+      if (keys.length !== 1 || !['id', 'phoneHash', 'kakaoId', 'appleId', 'rejoinedFromId'].includes(keys[0])) unsupported('user.findUnique where');
+      const u = this.users.find((x) => x[keys[0]] === args.where[keys[0]]);
       return u ? this.userView(u) : null;
+    },
+    create: async (args: { data: Row }) => {
+      checkArgs('user.create', args, ['data']);
+      for (const key of ['id', 'phoneHash', 'kakaoId', 'appleId', 'rejoinedFromId']) {
+        if (args.data[key] != null && this.users.some((u) => u[key] === args.data[key])) throw new Error(`Unique constraint failed on the fields: (${key})`);
+      }
+      this.addUser(args.data as FakeUserInput);
+      return this.userView(this.users[this.users.length - 1]);
+    },
+    updateMany: async (args: { where: Where; data: Row }) => {
+      checkArgs('user.updateMany', args, ['where', 'data']);
+      const rows = filterRows(this.users, args.where);
+      rows.forEach((r) => applyData(r, args.data));
+      return { count: rows.length };
     },
     /** where 는 사용자 행의 평평한 칸만 (identityVerified·displayName 포함) */
     findMany: async (args: { where?: Where; select?: Row } = {}) => {
@@ -349,6 +381,45 @@ export class FakePrisma {
       return this.userView(u);
     },
   };
+
+  userAuth = {
+    /** include 는 { user: true } 만 */
+    findUnique: async (args: { where: Row; include?: { user: true } }) => {
+      checkArgs('userAuth.findUnique', args, ['where', 'include']);
+      const [[key, value]] = Object.entries(args.where);
+      if (key !== 'userId' && key !== 'identityCiHash') unsupported(`userAuth.findUnique key "${key}"`);
+      const row = this.userAuths.find((a) => a[key] === value);
+      if (!row) return null;
+      return clone({ ...row, ...(args.include ? { user: this.users.find((u) => u.id === row.userId) } : {}) }) as Row;
+    },
+    create: async (args: { data: Row }) => {
+      checkArgs('userAuth.create', args, ['data']);
+      if (this.userAuths.some((a) => a.userId === args.data.userId || a.identityCiHash === args.data.identityCiHash)) {
+        throw new Error('Unique constraint failed on the fields: (identity_ci_hash)');
+      }
+      this.userAuths.push({ ...args.data });
+      return clone(args.data);
+    },
+    update: async (args: { where: { userId: string }; data: Row }) => {
+      checkArgs('userAuth.update', args, ['where', 'data']);
+      const row = this.userAuths.find((a) => a.userId === args.where.userId);
+      if (!row) throw new Error('Record to update not found: user_auths');
+      applyData(row, args.data);
+      return clone(row);
+    },
+  };
+
+  userConsent = {
+    createMany: async (args: { data: Row[] }) => {
+      checkArgs('userConsent.createMany', args, ['data']);
+      this.userConsents.push(...args.data);
+      return { count: args.data.length };
+    },
+  };
+
+  refreshToken = simpleTable('refreshToken', this.refreshTokens, () => ({ id: randomUUID(), revokedAt: null }), []);
+
+  rejoinBlock = simpleTable('rejoinBlock', this.rejoinBlocks, () => ({}), [['ciHash']]);
 
   galpiState = {
     findUnique: async (args: { where: { userId: string } }) => {

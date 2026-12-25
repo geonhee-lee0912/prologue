@@ -3,14 +3,15 @@ import type { PrismaService } from '../prisma/prisma.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type Db = Pick<PrismaService, 'user' | 'introduction' | 'report' | 'noShowCase' | '$transaction'>;
+type Db = Pick<PrismaService, 'user' | 'introduction' | 'report' | 'noShowCase' | 'rejoinBlock' | '$transaction'>;
 
 /**
  * 만남 기록 지우기 (무시·노쇼·기다림 설계 8장) — 탈퇴하고 180일이 지난 사람이 낀 약속의 장소와 본인 답·안내 기록,
  * 결정하고 180일이 지난 사정 글. 처리되지 않은 신고가 있는 상대와의 기록은 처리될 때까지 둔다.
- * 상대의 참석 답·후기와 두 사람이 직접 쓴 글은 건드리지 않는다
+ * 상대의 참석 답·후기와 두 사람이 직접 쓴 글은 건드리지 않는다. 기간이 끝난 재가입 막기 기록도 여기서 지운다
  */
 export async function purgeMeetingRecords(db: Db, now: Date, onError: (userId: string, error: unknown) => void): Promise<void> {
+  await db.rejoinBlock.deleteMany({ where: { until: { lte: now } } });
   const before = new Date(now.getTime() - POLICY.privacy.meetingRecordRetentionDays * DAY_MS);
   // 신고를 읽는 데 필요할 수 있어, 처리되지 않은 신고에 걸린 사람의 사정 글은 처리될 때까지 둔다
   const open = await db.report.findMany({ where: { status: { in: ['pending', 'reviewing'] } } });
