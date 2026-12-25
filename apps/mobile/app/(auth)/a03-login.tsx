@@ -56,6 +56,8 @@ export default function A03Login() {
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
   const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
 
+  const toSuspended = () => router.replace({ pathname: '/a01-splash', params: { entry: 'suspended' } });
+
   function onSocial(provider: SocialProvider) {
     if (isDevBuild()) return setPicker(provider);
     void continueWith(provider);
@@ -71,6 +73,7 @@ export default function A03Login() {
         if (signup) notify(...ALREADY_JOINED);
         return toSplash();
       }
+      if (next.kind === 'suspended') return toSuspended();
       pendingCredential = credential;
       sessionId.current = null;
       router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
@@ -116,6 +119,7 @@ export default function A03Login() {
       if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
       sessionId.current = null;
       setIdentityStage('closed');
+      if (result.kind === 'suspended') return toSuspended();
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
       if (result.kind === 'expired') return notify('본인인증 시간이 지났어요', '다시 시작해 주세요.');
       notify('가입하지 못했어요', '잠시 뒤 다시 시도해 주세요.');

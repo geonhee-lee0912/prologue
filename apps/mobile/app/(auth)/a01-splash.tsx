@@ -34,6 +34,8 @@ export default function A01Splash() {
   } });
 
   useFocusEffect(useCallback(() => {
+    // 로그인하다가 정지된 계정임을 알았다 — 토큰이 없으니 서버에 다시 묻지 않는다
+    if (entry === 'suspended') return setState({ kind: 'suspended' });
     let active = true;
     setState(null);
     const controller = new AbortController();
@@ -65,19 +67,20 @@ export default function A01Splash() {
   }, [attempt, entry, returnTo, router]));
 
   if (state) {
-    const expired = state.kind === 'expired';
-    const title = expired ? '다시 로그인해 주세요' : state.kind === 'denied' ? '계정 접근을 확인해 주세요' : '가입 상태를 불러오지 못했어요';
+    const expired = state.kind === 'expired', suspended = state.kind === 'suspended';
+    const title = expired ? '다시 로그인해 주세요' : suspended ? '이용이 정지된 계정이에요' : state.kind === 'denied' ? '계정 접근을 확인해 주세요' : '가입 상태를 불러오지 못했어요';
     const hint = expired ? '가입한 계정으로 다시 로그인하면 진행 중인 단계부터 이어져요.'
+      : suspended ? '지금은 이 계정으로 프롤로그를 쓸 수 없어요. 다시 확인이 필요하면 문의해 주세요. 운영팀이 읽고 답해 드려요.'
       : state.kind === 'denied' ? '현재 이 계정으로 서비스를 열 수 없어요.' : '연결 상태를 확인하고 다시 시도해 주세요.';
     return <Screen edges={['top', 'bottom']}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
         <Ionicons name="alert-circle-outline" color={t.sub} size={30} />
         <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>{title}</Text>
         <Text style={[TYPE.supporting, { color: t.sub }]}>{hint}</Text>
-        <View style={styles.action}><Button label={expired ? '로그인' : '가입 상태 다시 확인'}
-          onPress={expired ? () => login() : retry} /></View>
-        <Pressable accessibilityRole="button" style={styles.help} onPress={() => login(true)}>
-          <Text style={[TYPE.action, { color: t.sub }]}>계정 접근 도움말</Text>
+        <View style={styles.action}><Button label={expired ? '로그인' : suspended ? '문의하기' : '가입 상태 다시 확인'}
+          onPress={expired ? () => login() : suspended ? () => router.push('/my/inquiry?kind=account') : retry} /></View>
+        <Pressable accessibilityRole="button" style={styles.help} onPress={() => login(!suspended)}>
+          <Text style={[TYPE.action, { color: t.sub }]}>{suspended ? '다른 계정으로 로그인' : '계정 접근 도움말'}</Text>
         </Pressable>
       </ScrollView>
     </Screen>;

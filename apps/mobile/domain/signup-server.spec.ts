@@ -70,6 +70,14 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
     await expect(startSignup(d, { provider: 'kakao', token: 't' })).rejects.toThrow('Network');
   });
 
+  it('정지된 계정은 로그인할 때도, 다른 계정으로 다시 가입하려 할 때도 suspended', async () => {
+    const refuse = async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403); };
+    const { d, calls } = deps({ loginKakao: refuse, identityComplete: refuse });
+    expect(await startSignup(d, { provider: 'kakao', token: 't' })).toEqual({ kind: 'suspended' });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'suspended' });
+    expect(calls.order).toEqual([]);
+  });
+
   it('19세 미만은 underage', async () => {
     const { d } = deps({ identityComplete: async () => { throw new ApiError(ErrorCode.AGE_NOT_ELIGIBLE, '', 403); } });
     expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'underage' });

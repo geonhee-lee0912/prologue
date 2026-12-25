@@ -1,3 +1,4 @@
+import { ErrorCode } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type OnboardingStep } from '../lib/api';
 import { readSessionEntry, routeForStep, stepLabels } from '../lib/onboarding-route';
@@ -36,6 +37,11 @@ describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
     expect(await readSessionEntry(stored, fetch)).toEqual({ kind: 'error' });
     expect(await readSessionEntry(stored, fetch)).toEqual({ kind: 'ready', destination: '/friends' });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it('정지된 계정은 다른 접근 제한과 구분한다 — 정지 사실과 문의할 곳을 알리려고', async () => {
+    const refused = (code: string) => readSessionEntry(stored, async () => { throw new ApiError(code, '', 403); });
+    expect(await refused(ErrorCode.ACCOUNT_SUSPENDED)).toEqual({ kind: 'suspended' });
+    expect(await refused(ErrorCode.ACCOUNT_WITHDRAWN)).toEqual({ kind: 'denied' });
   });
   it('로그인 계정이 그대로일 때만 확인한 소개문 한 필드를 저장하고 재확인할 수 있다', async () => {
     const controller = new AbortController();

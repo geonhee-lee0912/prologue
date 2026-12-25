@@ -1,3 +1,4 @@
+import { ErrorCode } from '@prologue/shared';
 import { ApiError, sessionReadFailure, type OnboardingStatus, type OnboardingStep } from './api';
 
 type PendingStep = Exclude<OnboardingStep, 'completed'>;
@@ -16,7 +17,8 @@ export function routeForStep(step: OnboardingStep, returnTo?: string) {
 export type SessionEntry =
   | { kind: 'ready'; destination: '/friends' | '/my/j03-verifications' }
   | { kind: 'pending'; step: PendingStep }
-  | { kind: 'guest' | 'expired' | 'denied' | 'error' };
+  /** suspended — 정지된 계정. denied — 그 밖의 접근 제한(탈퇴한 계정) */
+  | { kind: 'guest' | 'expired' | 'suspended' | 'denied' | 'error' };
 
 export async function readSessionEntry(readToken: () => Promise<string | null>,
   fetchStatus: (token: string) => Promise<Pick<OnboardingStatus, 'nextStep'>>, returnTo?: string): Promise<SessionEntry> {
@@ -28,6 +30,7 @@ export async function readSessionEntry(readToken: () => Promise<string | null>,
     if (typeof step === 'string' && Object.hasOwn(stepLabels, step)) return { kind: 'pending', step };
     return { kind: 'error' };
   } catch (error) {
+    if (error instanceof ApiError && error.code === ErrorCode.ACCOUNT_SUSPENDED) return { kind: 'suspended' };
     return { kind: error instanceof ApiError && error.status === 403 ? 'denied' : sessionReadFailure(error) };
   }
 }

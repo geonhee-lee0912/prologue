@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ErrorCode } from '@prologue/shared';
 import type { PrismaService } from '../prisma/prisma.service';
 import { computeNextStep, OnboardingService } from './onboarding.service';
 
@@ -43,6 +44,12 @@ describe('가입 단계 (가입 연결 설계 6.4)', () => {
 
   it('active 여도 필수 항목이 없으면 basic_profile — 상태가 아니라 데이터로 본다', async () => {
     expect(await service({ status: 'active', facts: [], photos: 1 }).nextStepFor('u1')).toBe('basic_profile');
+  });
+
+  it('정지·탈퇴한 계정에는 가입 상태 대신 그 사실을 알린다 — 남은 토큰으로 앱에 들어가지 못한다', async () => {
+    const done = { facts: COMPLETE_FACTS, photos: 1 };
+    await expect(service({ ...done, status: 'suspended' }).getStatus('u1')).rejects.toMatchObject({ code: ErrorCode.ACCOUNT_SUSPENDED });
+    await expect(service({ ...done, status: 'withdrawn' }).getStatus('u1')).rejects.toMatchObject({ code: ErrorCode.ACCOUNT_WITHDRAWN });
   });
 
   it('갈피가 들은 칸만으로는 채워지지 않는다', async () => {
