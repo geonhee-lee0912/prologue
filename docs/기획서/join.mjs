@@ -46,7 +46,7 @@ export default {
         { id: 'expired', name: '로그인이 끝남', note: '다시 로그인하면 멈춘 단계부터 이어집니다.', shot: { go: '/a01-splash?entry=login', expect: '다시 로그인해 주세요' } },
         { id: 'denied', name: '쓸 수 없는 계정', note: '정지되거나 탈퇴한 계정입니다.',
           shot: { setup: after(signedIn, () => { const { api, ApiError } = window.app.find('lib/api.ts'); api.getOnboardingStatus = async () => { throw new ApiError('ACCOUNT_SUSPENDED', '', 403); }; }), go: '/a01-splash?entry=login', expect: '계정 접근을 확인해 주세요' },
-          rules: [{ text: '정지와 탈퇴를 구분해 알려 주지 않고, 까닭이나 문의할 곳도 보이지 않습니다.', status: 'fix', again: true, from: '코드 확인' }] },
+          rules: [{ text: '정지와 탈퇴를 구분해 알려 주지 않고, 까닭이나 문의할 곳도 보이지 않습니다.', status: 'ask', from: '코드 확인' }] },
         { id: 'failed', name: '연결 실패', note: '연결이 안 되면 다시 확인하는 버튼을 둡니다.',
           shot: { setup: after(signedIn, () => { window.app.find('lib/api.ts').api.getOnboardingStatus = async () => { throw new TypeError('offline'); }; }), go: '/a01-splash?entry=login', expect: '가입 상태를 불러오지 못했어요' } },
       ],
@@ -72,6 +72,7 @@ export default {
         { text: '고른 계정으로 먼저 로그인해 보고, 가입한 적이 없을 때만 약관으로 갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
         { text: '한 사람은 계정 하나만 가집니다. 다른 계정으로 다시 가입하려 하면 "이미 가입한 계정이 있어요"라고 알리고 원래 계정으로 들어갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
         { text: '카카오와 Apple에 실제로 연결하는 일은 남았습니다. 지금은 개발용 테스트 계정을 고릅니다.', status: 'todo', when: '업체 등록 뒤', from: 'BACKLOG 5·6·12' },
+        { text: '카카오 버튼의 말풍선 그림이 임시 그림입니다. 카카오가 나눠 주는 공식 그림으로 바꿔야 합니다.', status: 'fix', when: '출시 전', from: 'BACKLOG 12' },
       ],
       states: [
         { id: 'signup', name: '가입', shot: { go: '/a03-login?mode=signup', expect: '카카오로 계속하기' }, note: '어느 계정으로 가입해도 상대에게는 보이지 않습니다.' },
@@ -141,7 +142,7 @@ export default {
         { text: '나이와 성별은 본인인증 결과를 쓰고 고칠 수 없습니다.', status: 'done', from: `${SIGNUP} 5.1` },
         { text: '소개받고 싶은 성별은 가입할 때 묻지 않고 반대 성별로 둡니다. 나중에 소개 설정이나 프로필 편집에서 바꿉니다.', status: 'done', from: `${SIGNUP} 5.1` },
         { text: '미혼은 인증하지 않고 본인이 적은 대로 받습니다.', status: 'done', from: `${V2} 6` },
-        { text: '편지에 쓸 이름은 가입할 때 묻지 않습니다. 첫 편지를 준비할 때 갈피가 닉네임을 권하기로 했는데 아직 만들지 않았습니다. 프로필 편집에서 직접 적지 않은 사람은 상대에게 이름 없이 보입니다.', status: 'fix', from: '최종 사용자 정보 설계표, 코드 확인' },
+        { text: '편지에 쓸 이름은 가입할 때 묻지 않습니다. 첫 편지를 준비할 때 갈피가 닉네임을 권하기로 했는데 아직 만들지 않았습니다. 프로필 편집에서 직접 적지 않은 사람은 상대에게 이름 없이 보입니다.', status: 'fix', on: ['letter'], from: '최종 사용자 정보 설계표, 코드 확인' },
         { text: '올린 사진을 검사하는 장치가 아직 없습니다. 어떤 사진이든 바로 쓰입니다.', status: 'todo', from: '코드 확인, BACKLOG 9' },
       ],
       states: [
@@ -163,7 +164,7 @@ export default {
           note: '편집에서는 소개용 이름, 원하는 상대, 정치 성향, 취미, 직접 적는 조건, 이메일이 더 열립니다.',
           rules: [
             { text: '직접 적은 항목마다 편지에 공개할지 따로 고릅니다. 처음에는 꺼져 있습니다.', status: 'done', from: `${SIGNUP} 5.3` },
-            { text: '공개를 켜도 로그인한 계정의 편지에는 학교, 연봉, 주거, 회사 네 가지만 실립니다. 직급, 전공, 학력 구분, 체형, 취미, 추가 활동, 정치 성향은 켜도 가지 않습니다. 미리보기에는 가는 것처럼 보입니다.', status: 'fix', from: `${SIGNUP} 5.3, 코드 확인` },
+            { text: '공개를 켜도 로그인한 계정의 편지에는 학교, 연봉, 주거, 회사 네 가지만 실립니다. 직급, 전공, 학력 구분, 체형, 취미, 추가 활동, 정치 성향은 켜도 가지 않습니다. 미리보기에는 가는 것처럼 보입니다.', status: 'fix', on: ['letter-preview', 'letter'], from: `${SIGNUP} 5.3, 코드 확인` },
             { text: '정치 성향은 "이번 앱 실행 동안만 보관해요"라고 안내하지만, 로그인한 계정에서는 서버에 저장합니다. 안내를 고쳐야 합니다.', status: 'fix', from: '코드 확인' },
           ] },
         { id: 'save-failed', name: '저장 실패', note: '적은 내용은 그대로 두고 까닭을 한 줄로 알린 뒤 버튼을 "다시 시도"로 바꿉니다. 사진 올리기 실패, 빠진 항목, 로그인 끝남, 연결 불안정을 나누어 말합니다. 서버가 있어야 나오는 상태라 사진은 없습니다.' },
@@ -174,7 +175,7 @@ export default {
       about: '내가 적은 모습을 보고, 프로필 편집과 내 이야기, 편지 미리보기로 갑니다.',
       rules: [
         { text: '이 화면은 나만 봅니다. 다른 사람이 내 프로필을 찾아 들어오는 길은 없습니다.', status: 'done', from: `${RULES} 하드룰 1` },
-        { text: '로그인한 계정에서도 이름 자리에 예시 이름 "지은"이 나옵니다. 홈, 설정, 편지도 같습니다.', status: 'fix', from: 'BACKLOG 13, 코드 확인' },
+        { text: '로그인한 계정에서도 이름 자리에 예시 이름 "지은"이 나옵니다. 홈, 설정, 편지도 같습니다.', status: 'fix', on: ['home', 'my-settings', 'letter'], from: 'BACKLOG 13, 코드 확인' },
       ],
       states: [
         { id: 'empty', name: '비었을 때', shot: { setup: after(scenario('waiting')), go: '/me/profile', expect: '프로필 편집' }, note: '사진 자리가 비어 있습니다.' },
@@ -236,7 +237,7 @@ export default {
       { text: '생활권, 나이, 하는 일, 키, 흡연·음주, 혼인·자녀, MBTI, 연애 속도, 내 소개는 두 사람이 모두 공개에 동의하면 늘 보입니다.', status: 'done', from: `${SIGNUP} 5.3` },
       { text: '회사, 학교, 연봉, 주거 같은 조건은 본인이 켠 것만 보입니다.', status: 'done', from: `${RULES} 하드룰 2` },
       { text: '내 소개에 적은 연락처는 편지에서 지웁니다.', status: 'done', from: `${RULES} 10.1` },
-      { text: '갈피가 대화에서 들은 값은 본인이 확인하기 전에 편지에 싣지 않기로 했습니다. 지금은 결혼 의향과 자녀 의향처럼 늘 보이는 항목이 확인 없이 실립니다.', status: 'fix', from: `${SIGNUP} 5.3, 코드 확인` },
+      { text: '갈피가 대화에서 들은 값은 본인이 확인하기 전에 편지에 싣지 않기로 했습니다. 지금은 결혼 의향과 자녀 의향처럼 늘 보이는 항목이 확인 없이 실립니다.', status: 'fix', on: ['write-profile', 'letter'], from: `${SIGNUP} 5.3, 코드 확인` },
       { text: '이메일은 나만 봅니다.', status: 'done', from: `${SIGNUP} 5.3` },
     ] },
     { title: '조건 정보', rules: [
@@ -247,7 +248,7 @@ export default {
     ] },
   ],
   asks: [
-    { no: 3, first: true, q: '인증하지 않은 회사명과 연봉을 편지에 실을까요?', screen: 'write-profile', state: 'edit',
+    { no: 3, first: true, q: '인증하지 않은 회사명과 연봉을 편지에 실을까요?', screen: 'write-profile', on: ['conditions', 'letter-preview'], state: 'edit',
       now: '프로필에 직접 적은 회사명과 연봉은 공개를 켜면 인증 없이 편지에 실립니다. 조건 정보에서 인증하면 단계와 인증한 달이 실리게 되어 있어, 같은 것을 두 곳에서 다르게 말합니다.',
       options: ['인증한 것만 싣고 직접 적는 칸은 빼기', '둘 다 싣고 "직접 적음"과 "인증"을 구분해 보이기'],
       pick: '인증한 것만 싣기. 연봉을 부풀려 적는 일을 막고, 조건을 한 곳에서만 다룹니다. 학교와 주거는 인증할 방법이 없으니 "직접 적음"으로 둡니다.', from: 'BACKLOG 12, 컨셉 v2 5.6·6' },
@@ -259,5 +260,13 @@ export default {
       now: '다른 장은 입체 그림인데 세 번째만 평면 그림입니다.',
       options: ['지금 그림을 그대로 쓰기', '다른 장과 같은 화풍으로 새로 만들기(생성 비용 승인 필요)'],
       pick: '새로 만들기. 첫인상을 정하는 네 장이라 한 벌로 보이는 편이 낫습니다. 급하지 않으니 출시 전에 합니다.', from: 'BACKLOG 12' },
+    { no: 32, first: true, q: '앱 아이콘은 어떤 모양으로 할까요?', screen: 'splash', state: 'logo', on: ['login'],
+      now: '글자 로고는 11월에 확정했습니다. 휴대폰 바탕에 놓일 아이콘은 정하지 않아 앱에 등록된 것이 없습니다. 스토어에 올리려면 있어야 합니다.',
+      options: ['글자 로고의 "P" 한 글자', '갈피의 얼굴', '두 장이 만나는 그림(11월 후보)'],
+      pick: '글자 로고의 "P". 앱을 열었을 때 보이는 로고와 이어지고, 작은 크기에서도 읽힙니다. 고르시기 전에 세 가지를 휴대폰 바탕에 놓은 그림으로 보여 드리겠습니다.', from: '결정 2026-11-07 앱 아이콘과 로고 후보' },
+    { no: 33, q: '사진에서 외모 취향을 배우는 일을 언제, 어떻게 할까요?', screen: 'write-profile', state: 'edit', on: ['letter'],
+      now: '사진은 아직 짝을 고르는 데 쓰지 않습니다. 쓰려면 사진 분석 동의를 따로 받고 사진을 밖의 AI 업체에 보내야 합니다. 후보로 본 업체가 소개팅에 쓰는 것을 허락하는지도 확인하지 못했습니다.',
+      options: ['출시 뒤로 미루고, 넘긴 이유를 말로만 배우기', '업체 조건을 확인해 출시 전에 넣기'],
+      pick: '출시 뒤로 미루기. 넘김이 쌓이기 전에는 배울 것이 적고, 얼굴 사진을 밖으로 보내는 일은 법률 확인이 먼저입니다.', from: '결정 2026-11-29 프로필 사진과 개인별 외모 취향, BACKLOG 13' },
   ],
 };

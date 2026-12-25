@@ -97,9 +97,15 @@ section > h2 { margin-bottom: 4px; }
 .asks > li { padding: 26px 0; border-top: 1px solid var(--line); max-width: 760px; }
 .asks h3 { display: flex; gap: 10px; font-size: 18px; line-height: 1.45; }
 .group { font-size: 20px; }
+.open { color: var(--mark); }
+.marks { display: block; font-size: 13px; font-weight: 600; color: var(--mark); }
+.asks.here { margin-top: 10px; }
+.asks.here > li { padding: 18px 0; }
+.fixes strong + p { margin-top: 2px; }
 .fixes { max-width: 760px; margin-top: 22px; }
-.fixes li { grid-template-columns: minmax(0, 1fr); }
-.asks h3 b { color: var(--mark); font-variant-numeric: tabular-nums; }
+.rules.fixes li { grid-template-columns: minmax(0, 1fr); }
+section > .fixes { margin-top: 4px; }
+.asks h3 b { flex: none; color: var(--mark); font-variant-numeric: tabular-nums; }
 .asks dl { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px 14px; margin: 14px 0 0; }
 .asks dt { color: var(--sub); font-size: 14px; line-height: 1.8; }
 .asks dd { margin: 0; }
@@ -130,14 +136,13 @@ section > h2 { margin-bottom: 4px; }
 </div>
 <script type="application/json" id="data">__DATA__</script>
 <script>
-const { bundles, all, status, madeAt } = JSON.parse(document.getElementById('data').textContent);
-const LEGEND = { done: '서버까지 만들었습니다. 아직 출시 전입니다.', demo: '화면은 있고, 예시로만 움직입니다.', todo: '아직 만들지 않았습니다.', fix: '정한 것과 앱이 다릅니다. "고칠 것"에 모아 두었습니다.', ask: '운영자의 결정이 필요합니다. "정할 것"에 모아 두었습니다.' };
+const { bundles, fixes, duties, all, status, madeAt, shotAt } = JSON.parse(document.getElementById('data').textContent);
+const LEGEND = { done: '서버까지 만들었습니다. 아직 출시 전입니다.', demo: '화면은 있고, 예시로만 움직입니다.', todo: '아직 만들지 않았습니다.', fix: '정한 것과 앱이 다릅니다. 화면마다 적고 "고칠 것"에 모았습니다.', ask: '운영자의 결정이 필요합니다. 화면마다 적고 "정할 것"에 모았습니다.' };
 const link = (screen, state) => '#' + screen.id + (state ? '--' + state.id : '');
 const main = document.getElementById('main'), nav = document.getElementById('nav'), pick = document.getElementById('pick');
 const asks = bundles.flatMap(b => (b.asks ?? []).map(a => ({ ...a, bundle: b }))).sort((a, b) => a.no - b.no);
-const fixes = bundles.flatMap(b => [...b.policy.flatMap(p => p.rules.map(rule => ({ rule, title: p.title }))),
-  ...b.screens.flatMap(s => [...s.rules.map(rule => ({ rule, title: s.title, href: link(s) })), ...s.states.flatMap(x => (x.rules ?? []).map(rule => ({ rule, title: s.title + ' · ' + x.name, href: link(s, x) })))])])
-  .filter(f => f.rule.status === 'fix' && !f.rule.again);
+const screens = new Map(bundles.flatMap(b => b.screens.map(s => [s.id, s])));
+const inScreen = id => el('a', { href: link(screens.get(id)) }, screens.get(id).title);
 let filter = 'all';
 
 /** 글은 늘 글로만 넣는다 */
@@ -148,7 +153,7 @@ function el(tag, props = {}, ...children) {
     if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
     else node.setAttribute(key === 'cls' ? 'class' : key, value);
   }
-  node.append(...children.flat().filter(c => c !== undefined && c !== null && c !== false));
+  node.append(...children.flat(3).filter(c => c !== undefined && c !== null && c !== false));
   return node;
 }
 
@@ -158,15 +163,45 @@ function rules(list) {
     el('div', {}, r.text, el('span', { cls: 'from' }, (r.when ? r.when + ' · ' : '') + '근거 ' + r.from)))));
 }
 
+/** 정할 것과 고칠 것은 따로 모아 보이므로 규칙 줄에서는 뺀다 */
+const settled = list => (list ?? []).filter(r => r.status !== 'ask' && r.status !== 'fix');
+const between = (nodes, mark) => nodes.flatMap((n, i) => i ? [mark, n] : [n]);
+
+function askCard(a, places) {
+  return el('li', places ? { id: 'ask-' + a.no } : {}, el('h3', {}, el('b', {}, String(a.no)), a.q),
+    el('dl', {}, el('dt', {}, '지금'), el('dd', {}, a.now), el('dt', {}, '고를 안'), el('dd', {}, el('ul', {}, a.options.map(o => el('li', {}, o)))),
+      el('dt', {}, '추천'), el('dd', {}, el('strong', {}, a.pick)),
+      places && [el('dt', {}, '화면'), el('dd', {}, between([a.screen, ...(a.on ?? [])].map(inScreen), ', '))]));
+}
+
+function dutyCard(d, places) {
+  return el('li', {}, el('div', {}, el('strong', {}, d.title), el('p', {}, d.what), el('p', { cls: 'sub small' }, d.why),
+    el('span', { cls: 'from' }, d.when, places && d.on?.length > 0 && [' · ', between(d.on.map(inScreen), ', ')])));
+}
+
+/** 화면 한 장에 걸린 정할 것·고칠 것·운영자가 할 일을 그 자리에서 다 읽게 한다 */
+function openItems(s) {
+  if (!s.asks.length && !s.fixes.length && !s.duties.length) return [el('section', {}, el('p', { cls: 'sub' }, '이 화면에는 정할 것과 고칠 것이 없습니다.'))];
+  return [
+    s.asks.length > 0 && el('section', {}, el('h2', { cls: 'open' }, '이 화면에서 정할 것 ' + s.asks.length), el('ol', { cls: 'asks here' }, s.asks.map(no => askCard(asks.find(a => a.no === no))))),
+    s.fixes.length > 0 && el('section', {}, el('h2', { cls: 'open' }, '이 화면에서 고칠 것 ' + s.fixes.length), el('ul', { cls: 'rules fixes' }, s.fixes.map(i => {
+      const f = fixes[i], state = f.on[0] === s.id && s.states.find(x => x.id === f.state);
+      return el('li', {}, el('div', {}, f.text, (state || f.when) && el('span', { cls: 'from' }, state && el('a', { href: link(s, state) }, '"' + state.name + '" 상태'), state && f.when && ' · ', f.when)));
+    }))),
+    s.duties.length > 0 && el('section', {}, el('h2', {}, '이 화면에 필요한 운영자의 일 ' + s.duties.length), el('ul', { cls: 'rules fixes' }, s.duties.map(i => dutyCard(duties[i])))),
+  ];
+}
+
 function board(b) {
   return [el('h1', {}, b.title), el('p', { cls: 'lead' }, b.lead),
     el('ol', { cls: 'flow' }, b.flow.map(step => el('li', {}, step))),
     el('div', { cls: b.wide ? 'board wide' : 'board' }, b.screens.map(s => el('a', { href: link(s) },
       el('div', { cls: 'thumb' }, s.states[0].img ? el('img', { src: s.states[0].img, alt: '', loading: 'lazy' }) : el('p', { cls: 'blank' }, '글로 정리한 화면')),
-      el('strong', {}, s.title), el('span', { cls: 'sub small' }, '상태 ' + s.states.length + '개')))),
+      el('strong', {}, s.title), el('span', { cls: 'sub small' }, '상태 ' + s.states.length + '개'),
+      (s.asks.length || s.fixes.length) > 0 && el('span', { cls: 'marks' }, [s.asks.length && '정할 것 ' + s.asks.length, s.fixes.length && '고칠 것 ' + s.fixes.length].filter(Boolean).join(' · '))))),
     el('div', { cls: 'legend' }, Object.entries(status).map(([key, name]) => el('div', {},
       el('span', { cls: 'tag ' + key }, name), el('div', { cls: 'small sub' }, LEGEND[key])))),
-    el('p', { cls: 'small sub', style: 'margin-top:16px' }, madeAt + '에 앱에서 찍었습니다. 예시 계정의 웹 화면이라 실제 폰과 조금 다를 수 있습니다.')];
+    el('p', { cls: 'small sub', style: 'margin-top:16px' }, shotAt + '에 앱에서 찍었습니다. 예시 계정의 웹 화면이라 실제 폰과 조금 다를 수 있습니다.')];
 }
 
 function screenView(b, s, state) {
@@ -175,17 +210,16 @@ function screenView(b, s, state) {
   const img = state.img && el('img', { src: state.img, alt: s.title + ', ' + state.name + ' 화면' });
   img?.addEventListener('load', () => { hint.textContent = roll.scrollHeight - roll.clientHeight > 24 ? '화면 안을 아래로 굴려 끝까지 볼 수 있습니다' : ''; });
   roll.append(img ?? el('p', { cls: 'blank' }, '사진 없이 글로 정리한 화면입니다'));
-  const related = asks.filter(a => a.screen === s.id);
+  const own = settled(state.rules), common = settled(s.rules);
   return [el('p', { cls: 'sub small' }, s.path), el('h1', {}, s.title), el('p', { cls: 'lead' }, s.about),
     el('div', { cls: 'states', role: 'group', 'aria-label': '상태' }, s.states.map(x => el('button', { type: 'button', 'aria-pressed': String(x === state), onclick: () => { location.hash = link(s, x); } }, x.name))),
     el('div', { cls: b.wide ? 'screen wide' : 'screen' },
       el('div', { cls: 'phone' }, el('div', { cls: 'frame' }, roll), hint),
       el('div', {},
-        el('div', { cls: 'now' }, el('h2', {}, state.name), el('p', {}, state.note), state.rules && rules(state.rules)),
-        s.rules.length > 0 && el('section', {}, el('h2', {}, '이 화면의 규칙'), rules(s.rules)),
-        s.says && el('section', {}, el('h2', {}, '갈피가 하는 말'), el('dl', { cls: 'says' }, s.says.map(([when, line]) => el('div', {}, el('dt', {}, when), el('dd', {}, line))))),
-        related.length > 0 && el('section', {}, el('h2', {}, '이 화면에서 정할 것'),
-          el('ul', {}, related.map(a => el('li', {}, el('a', { href: '#ask-' + a.no, cls: 'go' }, a.no + '. ' + a.q)))))))];
+        el('div', { cls: 'now' }, el('h2', {}, state.name), el('p', {}, state.note), own.length > 0 && rules(own)),
+        openItems(s),
+        common.length > 0 && el('section', {}, el('h2', {}, '이 화면의 규칙'), rules(common)),
+        s.says && el('section', {}, el('h2', {}, '갈피가 하는 말'), el('dl', { cls: 'says' }, s.says.map(([when, line]) => el('div', {}, el('dt', {}, when), el('dd', {}, line)))))))];
 }
 
 function policyView() {
@@ -199,21 +233,20 @@ function policyView() {
 }
 
 function asksView() {
-  const find = id => bundles.flatMap(b => b.screens).find(s => s.id === id);
-  return [el('h1', {}, '정할 것'), el('p', { cls: 'lead' }, '번호로 답하면 됩니다. 예: "1번은 추천대로, 11번은 직접 적게 하자". 번호는 바뀌지 않습니다.'),
-    [[true, '출시 전에 꼭 정할 것'], [false, '천천히 정해도 되는 것']].map(([first, title]) => el('section', {}, el('h2', { cls: 'group' }, title), el('ol', { cls: 'asks' }, asks.filter(a => !!a.first === first).map(a => {
-      const s = find(a.screen);
-      return el('li', { id: 'ask-' + a.no }, el('h3', {}, el('b', {}, String(a.no)), a.q),
-        el('dl', {}, el('dt', {}, '지금'), el('dd', {}, a.now), el('dt', {}, '고를 안'), el('dd', {}, el('ul', {}, a.options.map(o => el('li', {}, o)))),
-          el('dt', {}, '추천'), el('dd', {}, el('strong', {}, a.pick))),
-        el('a', { cls: 'go', href: link(s, s.states.find(x => x.id === a.state)) }, '"' + s.title + '" 화면 보기'));
-    }))))];
+  return [el('h1', {}, '정할 것'), el('p', { cls: 'lead' }, '번호로 답하면 됩니다. 예: "1번은 추천대로, 11번은 직접 적게 하자". 번호는 바뀌지 않습니다. 같은 내용이 화면마다 들어 있습니다.'),
+    [[true, '출시 전에 꼭 정할 것'], [false, '천천히 정해도 되는 것']].map(([first, title]) => el('section', {}, el('h2', { cls: 'group' }, title),
+      el('ol', { cls: 'asks' }, asks.filter(a => !!a.first === first).map(a => askCard(a, true)))))];
 }
 
 function fixesView() {
-  return [el('h1', {}, '고칠 것'), el('p', { cls: 'lead' }, '이미 정한 것과 앱이 다르게 움직이는 곳입니다. 코드를 읽어 찾았고 아직 고치지 않았습니다. 정하실 것은 없습니다.'),
-    el('ul', { cls: 'rules fixes' }, fixes.map(({ rule, title, href }) => el('li', {}, el('div', {}, rule.text,
-      el('span', { cls: 'from' }, href ? el('a', { href }, title) : title, rule.when ? ' · ' + rule.when : '')))))];
+  return [el('h1', {}, '고칠 것'), el('p', { cls: 'lead' }, '정한 것과 앱이 다르게 움직이거나, 사용자에게 잘못 보이는 곳입니다. 코드와 화면으로 찾았고 아직 고치지 않았습니다. 정하실 것은 없습니다.'),
+    el('ul', { cls: 'rules fixes' }, fixes.map(f => el('li', {}, el('div', {}, f.text,
+      el('span', { cls: 'from' }, between(f.on.map(inScreen), ', '), f.when && ' · ' + f.when)))))];
+}
+
+function dutiesView() {
+  return [el('h1', {}, '운영자가 할 일'), el('p', { cls: 'lead' }, '계약, 등록, 법률 확인처럼 운영자가 직접 해야 하는 일입니다. 오래 걸리는 것부터 적었습니다.'),
+    el('ul', { cls: 'rules fixes' }, duties.map(d => dutyCard(d, true)))];
 }
 
 function drawNav(current) {
@@ -223,9 +256,9 @@ function drawNav(current) {
       const b = bundles.find(x => x.id === id);
       return b ? el('div', {}, item('#bundle-' + id, title), el('div', { cls: 'in' }, b.screens.map(s => item(link(s), s.title))))
         : el('div', { cls: 'off' }, el('span', {}, title), el('span', {}, '준비 중'));
-    }), el('hr'), item('#policy', '전체 정책'), item('#fixes', '고칠 것', fixes.length), item('#asks', '정할 것', asks.length));
+    }), el('hr'), item('#policy', '전체 정책'), item('#fixes', '고칠 것', fixes.length), item('#asks', '정할 것', asks.length), item('#duties', '운영자가 할 일', duties.length));
   pick.replaceChildren(...bundles.map(b => el('optgroup', { label: b.title }, el('option', { value: '#bundle-' + b.id }, b.title + ' 한눈에'), b.screens.map(s => el('option', { value: link(s) }, s.title)))),
-    el('optgroup', { label: '모아 보기' }, el('option', { value: '#policy' }, '전체 정책'), el('option', { value: '#fixes' }, '고칠 것 ' + fixes.length), el('option', { value: '#asks' }, '정할 것 ' + asks.length)));
+    el('optgroup', { label: '모아 보기' }, el('option', { value: '#policy' }, '전체 정책'), el('option', { value: '#fixes' }, '고칠 것 ' + fixes.length), el('option', { value: '#asks' }, '정할 것 ' + asks.length), el('option', { value: '#duties' }, '운영자가 할 일 ' + duties.length)));
   pick.value = current;
 }
 
@@ -239,9 +272,10 @@ function draw(moved = true) {
   if (s) { view = screenView(b, s, s.states.find(x => x.id === stateId) ?? s.states[0]); current = link(s); }
   else if (hash === '#policy') { view = policyView(); current = hash; }
   else if (hash === '#fixes') { view = fixesView(); current = hash; }
+  else if (hash === '#duties') { view = dutiesView(); current = hash; }
   else if (hash === '#asks' || hash.startsWith('#ask-')) { view = asksView(); current = '#asks'; }
   else { const home = bundles.find(x => hash === '#bundle-' + x.id) ?? bundles[0]; view = board(home); current = '#bundle-' + home.id; }
-  main.replaceChildren(...view.flat().filter(Boolean));
+  main.replaceChildren(...view.flat(2).filter(Boolean));
   drawNav(current);
   // 같은 화면에서 상태만 바꾸면 보던 자리를 지킨다
   if (moved && current !== last) window.scrollTo(0, 0);

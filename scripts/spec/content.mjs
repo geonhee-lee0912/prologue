@@ -16,6 +16,9 @@ export const STATUS = { done: '앱에 있음', demo: '화면만', todo: '아직'
 
 export const shotName = (screen, state) => `${screen.id}-${state.id}.jpg`;
 
+/** 운영자가 직접 할 일 — 화면이 아니라 계약·등록·법률 확인 */
+export const loadDuties = async () => (await import(pathToFileURL(join(DIR, 'duties.mjs')).href)).default;
+
 export async function loadBundles() {
   const found = BUNDLES.filter(([id]) => existsSync(join(DIR, `${id}.mjs`)));
   return Promise.all(found.map(async ([id, title]) => ({ id, title, ...(await import(pathToFileURL(join(DIR, `${id}.mjs`)).href)).default })));
@@ -49,7 +52,7 @@ export function checkBundle(bundle) {
 }
 
 /** 페이지에 실을 내용 — 숫자와 갈피의 말을 채우고, 찍는 법은 빼고, 어긋난 것이 있으면 멈춘다 */
-export function pageData(bundles, { policy, copy, hasShot }) {
+export function pageData(bundles, { policy, copy, hasShot, duties = [] }) {
   const problems = bundles.flatMap(checkBundle);
   const screens = new Map(bundles.flatMap(b => b.screens.map(s => [s.id, s])));
   const fill = value => typeof value === 'string' ? fillPolicy(value, policy)
@@ -64,8 +67,32 @@ export function pageData(bundles, { policy, copy, hasShot }) {
     const target = screens.get(ask.screen);
     if (!target || (ask.state && !target.states.some(s => s.id === ask.state))) problems.push(`정할 것 "${ask.q}": 없는 화면을 가리킨다`);
   }
+  // 고칠 것은 적힌 화면과 on 으로 가리킨 화면 모두에 보인다. 정책에 적은 것은 on 이 있어야 갈 곳이 생긴다
+  const known = (what, on = []) => on.filter(id => !screens.has(id)).forEach(id => problems.push(`${what}: 없는 화면을 가리킨다 ${id}`));
+  const fixesOf = b => [...b.policy.flatMap(p => p.rules.map(rule => ({ rule, home: [] }))),
+    ...b.screens.flatMap(s => [...s.rules.map(rule => ({ rule, home: [s.id] })), ...s.states.flatMap(x => (x.rules ?? []).map(rule => ({ rule, home: [s.id], state: x.id })))])]
+    .filter(({ rule }) => rule.status === 'fix')
+    .map(({ rule, home, state }) => {
+      known(`고칠 것 "${rule.text}"`, rule.on);
+      const on = [...new Set([...home, ...(rule.on ?? [])])];
+      if (!on.length) problems.push(`고칠 것 "${rule.text}": 보일 화면이 없다`);
+      return { text: rule.text, when: rule.when, from: rule.from, state, on };
+    });
+  const fixes = bundles.flatMap(fixesOf);
+  const asks = bundles.flatMap(b => b.asks ?? []);
+  for (const ask of asks) known(`정할 것 "${ask.q}"`, ask.on);
+  for (const duty of duties) {
+    known(`할 일 "${duty.title}"`, duty.on);
+    if (!duty.what || !duty.why || !duty.when || !duty.from) problems.push(`할 일 "${duty.title}": 무엇을·왜·언제·근거가 있어야 한다`);
+  }
+  const at = (list, id) => list.flatMap((item, i) => item.on?.includes(id) ? [i] : []);
+  const asksAt = id => asks.filter(a => a.screen === id || a.on?.includes(id)).map(a => a.no).sort((a, b) => a - b);
+  for (const [id, s] of screens) {
+    if ([...s.rules, ...s.states.flatMap(x => x.rules ?? [])].some(r => r.status === 'ask') && !asksAt(id).length) problems.push(`${id}: 정할 것이라 적었는데 물음이 없다`);
+  }
   const data = bundles.map(b => ({ ...b, screens: b.screens.map(screen => ({
     ...screen,
+    asks: asksAt(screen.id), fixes: at(fixes, screen.id), duties: at(duties, screen.id),
     says: screen.says?.map(([when, path]) => {
       const line = path.split('.').reduce((at, key) => at?.[key], copy);
       if (typeof line !== 'string') problems.push(`${screen.id}: 갈피의 말이 없다 ${path}`);
@@ -78,7 +105,7 @@ export function pageData(bundles, { policy, copy, hasShot }) {
     }),
   })) }));
   if (problems.length) throw new Error(problems.join('\n'));
-  return fill(data);
+  return fill({ bundles: data, fixes, duties });
 }
 
 /** 페이지 안에 넣는 JSON — 태그로 읽히지 않게 */
