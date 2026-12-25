@@ -5,7 +5,7 @@
 
 ## 지금 상태
 - 이 브랜치(`claude/spec-fixes`)는 `claude/living-spec` 위에 있다. 운영자가 기획서를 화면별로 보며 주는 요청을 앱·서버와 기획서에 함께 반영한다
-- 첫 화면(12-25): 멈춰 서는 화면을 없앴다 — 끝난 로그인·정지는 로그인, 탈퇴는 가입, 연결 실패는 토스트와 자동 재시도. 켤 때 로그인을 이어 준다. 재가입(정지 3년·신고 처리 중 보류·차단과 노쇼 이어 두기)을 서버에 만들었다: `docs/superpowers/specs/2026-12-25-조사-재가입-제한-기간.md`. 앱 아이콘은 첫 화면의 색과 결로 일곱을 다시 그렸다(`docs/previews/brand/2026-12-25-app-icon-ideas-7.png`). 추천은 N2. 고르기를 기다린다
+- 첫 화면(12-25): 멈춰 서는 화면을 없앴다 — 끝난 로그인·정지는 로그인, 탈퇴는 가입, 연결 실패는 토스트와 자동 재시도. 켤 때 로그인을 이어 준다. 재가입(정지 3년·신고 처리 중 보류·차단과 노쇼 이어 두기)을 서버에 만들었다: `docs/superpowers/specs/2026-12-25-조사-재가입-제한-기간.md`. 앱 아이콘은 일곱을 하늘빛 바탕과 옅은 바탕으로 그렸다(`docs/previews/brand/2026-12-25-app-icon-ideas-8.png`). 추천은 하늘빛 바탕의 N2. 모양과 바탕 고르기를 기다린다
 - 아래 `claude/living-spec` 은 `claude/no-show-wait`(PR 29, 머지 전) 위에 있다 — 무시·노쇼 화면이 거기 있다. PR 은 29번이 머지된 뒤 연다
 - 일곱 묶음을 모두 채웠다: 화면 57, 상태 201, 정할 것 37, 고칠 것 24, 운영자가 할 일 12. 내용 `docs/기획서/*.mjs`, 찍기·만들기 `scripts/spec/`
 - 다시 만들기: `pnpm --filter @prologue/shared build` → `node scripts/spec/capture.mjs [묶음…]`(앱, 전부 약 1분 30초) · `node scripts/spec/capture-admin.mjs [화면-상태…]`(운영 도구, 약 40초, 가짜 응답) → `node scripts/spec/build.mjs` → `out/spec` 을 비공개 페이지로 새로 고친다
