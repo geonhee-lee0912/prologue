@@ -30,7 +30,7 @@ describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
     expect(await readSessionEntry(stored, async () => null as never)).toEqual({ kind: 'error' });
   });
   it('만료·접근 제한과 일시적 실패를 구분하며 재확인은 서버만 다시 조회한다', async () => {
-    for (const [status, kind] of [[401, 'expired'], [403, 'denied'], [503, 'error']] as const) {
+    for (const [status, kind] of [[401, 'expired'], [403, 'expired'], [503, 'error']] as const) {
       expect(await readSessionEntry(stored, async () => { throw new ApiError('mock', '', status); })).toEqual({ kind });
     }
     const fetch = vi.fn(completed).mockRejectedValueOnce(new Error('offline'));
@@ -41,7 +41,22 @@ describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
   it('정지된 계정은 다른 접근 제한과 구분한다 — 정지 사실과 문의할 곳을 알리려고', async () => {
     const refused = (code: string) => readSessionEntry(stored, async () => { throw new ApiError(code, '', 403); });
     expect(await refused(ErrorCode.ACCOUNT_SUSPENDED)).toEqual({ kind: 'suspended' });
-    expect(await refused(ErrorCode.ACCOUNT_WITHDRAWN)).toEqual({ kind: 'denied' });
+    expect(await refused(ErrorCode.ACCOUNT_WITHDRAWN)).toEqual({ kind: 'withdrawn' });
+  });
+  it('쉬었다 켜서 401 이면 로그인을 새로 이어 한 번 더 묻는다 — 15분마다 다시 로그인하지 않게', async () => {
+    const asked: string[] = [];
+    const fetch = async (token: string) => { asked.push(token); if (token === 'sample-session') throw new ApiError('UNAUTHORIZED', '', 401); return { nextStep: 'completed' as const }; };
+    expect(await readSessionEntry(stored, fetch, undefined, async () => 'fresh')).toEqual({ kind: 'ready', destination: '/friends' });
+    expect(asked).toEqual(['sample-session', 'fresh']);
+  });
+  it('이어 주지 못한 까닭대로 가른다 — 끝난 로그인·정지·연결 문제', async () => {
+    const stale = async () => { throw new ApiError('UNAUTHORIZED', '', 401); };
+    const after = (refresh: () => Promise<string | null>) => readSessionEntry(stored, stale, undefined, refresh);
+    expect(await after(async () => null)).toEqual({ kind: 'expired' });
+    expect(await after(stale)).toEqual({ kind: 'expired' });
+    expect(await after(async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403); })).toEqual({ kind: 'suspended' });
+    expect(await after(async () => { throw new TypeError('offline'); })).toEqual({ kind: 'error' });
+    expect(await after(async () => 'still-stale')).toEqual({ kind: 'expired' });
   });
   it('로그인 계정이 그대로일 때만 확인한 소개문 한 필드를 저장하고 재확인할 수 있다', async () => {
     const controller = new AbortController();

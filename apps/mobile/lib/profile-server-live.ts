@@ -14,18 +14,17 @@ async function toUpload(uri: string): Promise<UploadAsset> {
   return { uri, mimeType: type, file: new File([blob], `photo.${type.split('/')[1] ?? 'jpg'}`, { type }) };
 }
 
-/** 접근 토큰 새로 받기 — 한 번에 하나만(갈피 홈 가져오기도 같이 쓴다) */
-export const refreshAccessToken = onlyOneAtATime(async (): Promise<string | null> => {
+/** 접근 토큰 새로 받기 — 한 번에 하나만. 실패하면 까닭(정지·만료·연결)이 담긴 오류를 그대로 던진다 */
+export const renewSession = onlyOneAtATime(async (): Promise<string | null> => {
   const refreshToken = await authStorage.getRefreshToken();
   if (!refreshToken) return null;
-  try {
-    const next = await api.refreshTokens(refreshToken);
-    await authStorage.setTokens(next.accessToken, next.refreshToken);
-    return next.accessToken;
-  } catch {
-    return null;
-  }
+  const next = await api.refreshTokens(refreshToken);
+  await authStorage.setTokens(next.accessToken, next.refreshToken);
+  return next.accessToken;
 });
+
+/** 실패를 가리지 않는 곳(프로필·갈피)에서 쓴다 */
+export const refreshAccessToken = (): Promise<string | null> => renewSession().catch(() => null);
 
 export const liveProfileDeps: ProfileServerDeps = { getAccessToken: authStorage.getAccessToken, refresh: refreshAccessToken, api, toUpload };
 

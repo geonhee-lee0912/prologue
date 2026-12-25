@@ -78,6 +78,12 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
     expect(calls.order).toEqual([]);
   });
 
+  it('확인이 끝나지 않아 재가입이 미뤄지면 onHold', async () => {
+    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError(ErrorCode.REJOIN_ON_HOLD, '', 403); } });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'onHold' });
+    expect(calls.order).toEqual([]);
+  });
+
   it('19세 미만은 underage', async () => {
     const { d } = deps({ identityComplete: async () => { throw new ApiError(ErrorCode.AGE_NOT_ELIGIBLE, '', 403); } });
     expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'underage' });

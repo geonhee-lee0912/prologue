@@ -20,7 +20,7 @@ export default function Inquiry() {
   const router = useRouter();
   const [body, setBody] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  const close = () => router.canGoBack() ? router.back() : router.replace(account ? '/a01-splash?entry=suspended' : '/my/help');
+  const close = () => router.canGoBack() ? router.back() : router.replace(account ? '/a03-login?mode=login&notice=suspended' : '/my/help');
   return <SettingsPage title={title} back={close}>
     {submitted ? <View style={styles.body}>
       <Ionicons name="checkmark-circle-outline" size={32} color={COLORS.mark} />

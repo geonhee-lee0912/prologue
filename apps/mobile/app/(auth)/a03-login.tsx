@@ -38,7 +38,7 @@ const ALREADY_JOINED = ['이미 가입한 계정이 있어요', '그 계정으�
  */
 export default function A03Login() {
   const router = useRouter();
-  const { mode, step, returnTo, help } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string }>();
+  const { mode, step, returnTo, help, notice } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string; notice?: string }>();
   const signup = mode === 'signup';
   const [showHelp, setShowHelp] = useState(help === '1');
   const [picker, setPicker] = useState<SocialProvider | null>(null);
@@ -55,8 +55,7 @@ export default function A03Login() {
 
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
   const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
-
-  const toSuspended = () => router.replace({ pathname: '/a01-splash', params: { entry: 'suspended' } });
+  const toSuspended = () => router.replace({ pathname: '/a03-login', params: { mode: 'login', notice: 'suspended' } });
 
   function onSocial(provider: SocialProvider) {
     if (isDevBuild()) return setPicker(provider);
@@ -120,6 +119,7 @@ export default function A03Login() {
       sessionId.current = null;
       setIdentityStage('closed');
       if (result.kind === 'suspended') return toSuspended();
+      if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
       if (result.kind === 'expired') return notify('본인인증 시간이 지났어요', '다시 시작해 주세요.');
       notify('가입하지 못했어요', '잠시 뒤 다시 시도해 주세요.');
@@ -160,6 +160,18 @@ export default function A03Login() {
           <Text style={styles.subtitle}>
             {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
           </Text>
+          {notice === 'suspended' && <View accessibilityRole="alert" style={styles.helpBody}>
+            <Text style={styles.helpTitle}>이용이 정지된 계정이에요</Text>
+            <Text style={styles.helpText}>다시 확인이 필요하면 문의해 주세요. 운영팀이 읽고 답해 드려요.</Text>
+            <Pressable accessibilityRole="button" style={styles.inquiry} onPress={() => router.push('/my/inquiry?kind=account')}>
+              <Text style={styles.helpTitle}>문의하기</Text>
+              <Ionicons name="chevron-forward" size={16} color={COLORS.ink} />
+            </Pressable>
+          </View>}
+          {notice === 'withdrawn' && <View accessibilityRole="alert" style={styles.helpBody}>
+            <Text style={styles.helpTitle}>탈퇴한 계정이에요</Text>
+            <Text style={styles.helpText}>다시 가입하면 새 프로필로 시작해요.</Text>
+          </View>}
           {!signup && showHelp && <View style={styles.helpBody}>
             <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
             <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
@@ -219,6 +231,7 @@ const styles = StyleSheet.create({
   helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill },
   helpTitle: { ...TYPE.action, color: COLORS.ink },
   helpText: { ...TYPE.supporting, color: COLORS.sub },
+  inquiry: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, alignSelf: 'flex-start' },
   footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
   social: {
     minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',

@@ -44,7 +44,7 @@ export async function startSignup(deps: SignupDeps, credential: SocialCredential
   }
 }
 
-export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'underage' | 'suspended' | 'expired' | 'network' | 'failed' };
+export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'underage' | 'suspended' | 'onHold' | 'expired' | 'network' | 'failed' };
 
 /** 본인인증 결과로 가입을 끝낸다. 실패해도 같은 sessionId 로 다시 부르면 된다 — 서버는 같은 세션에 같은 결과를 준다 */
 export async function finishIdentity(
@@ -61,6 +61,7 @@ export async function finishIdentity(
     if (!(e instanceof ApiError)) return { kind: 'network' };
     if (e.code === ErrorCode.AGE_NOT_ELIGIBLE) return { kind: 'underage' };
     if (e.code === ErrorCode.ACCOUNT_SUSPENDED) return { kind: 'suspended' };
+    if (e.code === ErrorCode.REJOIN_ON_HOLD) return { kind: 'onHold' };
     if (e.code === ErrorCode.OTP_INVALID) return { kind: 'expired' };
     return { kind: 'failed' };
   }
