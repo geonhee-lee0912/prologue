@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { POLICY } from '@prologue/shared';
 import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -9,7 +10,7 @@ interface AccessTokenInput {
 }
 
 const ACCESS_TOKEN_TTL = '15m';
-const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const REFRESH_TOKEN_TTL_MS = POLICY.security.refreshTokenTtlDays * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class JwtIssuerService {
@@ -46,7 +47,7 @@ export class JwtIssuerService {
 
   /**
    * Refresh token 발행: 평문은 클라이언트에만 전달, 서버는 SHA-256 만 저장.
-   * 30일 TTL. 회전 시 replacedById 로 추적.
+   * 기간은 POLICY.security.refreshTokenTtlDays. 회전 시 replacedById 로 추적.
    */
   async issueRefreshToken(userId: string): Promise<string> {
     const raw = randomBytes(32).toString('hex');

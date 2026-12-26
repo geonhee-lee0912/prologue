@@ -294,7 +294,8 @@ export const POLICY = {
   security: {
     bcryptRounds: 12,
     accessTokenTtl: '15m',
-    refreshTokenTtl: '30d',
+    /** 로그인이 이어지는 기간(일). 앱을 쓸 때마다 다시 센다 (운영자 2026-12-26, 30 → 90) */
+    refreshTokenTtlDays: 90,
   } as const,
 
   /** 개인정보 보관 */
