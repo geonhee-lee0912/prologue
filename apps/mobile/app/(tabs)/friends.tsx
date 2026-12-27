@@ -13,6 +13,7 @@ import { localDateKey } from '../../domain/time';
 import { GalpiAvatar } from '../../components/GalpiAvatar';
 import { HomeBanner } from '../../components/HomeBanner';
 import { HomeGuideCard } from '../../components/HomeGuideCard';
+import { Button } from '../../components/ds';
 import { Screen } from '../../components/ui';
 import { Photo } from '../../components/Photo';
 import { buildChatList, firstGreetingText } from '../../domain/chat-list';
@@ -24,7 +25,7 @@ import { refreshGalpiHome, stopGalpiHomeRefresh } from '../../lib/galpi-home';
 import type { GalpiRow as GalpiRowModel } from '../../domain/chat-list';
 import { connectedFriendProfile } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
-import { TYPE, SPACE } from '../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 const questionKeys = newsQuestions.map(q => 'question:' + q.id);
@@ -149,7 +150,7 @@ export default function FriendsTab() {
               <Feather name="clock" size={22} color={t.sub} />
             </View>
             <Text style={[styles.flex, TYPE.label, { color: t.ink }]}>지난 대화</Text>
-            <Feather name="chevron-right" size={16} color={t.sub} />
+            <Feather name="chevron-right" size={16} color={t.placeholder} />
           </Pressable>}
         </> : null}
         {section === '친구' && <>
@@ -166,7 +167,7 @@ export default function FriendsTab() {
                     {profile.selfIntroduction?.trim() || `${profile.age}세 · ${profile.area}`}
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={16} color={t.sub} />
+                <Feather name="chevron-right" size={16} color={t.placeholder} />
               </Pressable>
             );
           })}
@@ -189,12 +190,12 @@ export default function FriendsTab() {
                     {count ? `답변 ${count}개 보기` : '첫 답변 남기기'}{answered ? ' · 내가 답한 질문' : ''}
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={16} color={t.sub} />
+                <Feather name="chevron-right" size={16} color={t.placeholder} />
               </Pressable>;
             })}
           </View>
           {tasteCard && (
-            <View style={[styles.taste, { borderColor: t.line }]}>
+            <View style={[styles.taste, { backgroundColor: t.fill }]}>
               <Text accessibilityRole="header" style={[TYPE.label, { color: t.ink }]}>오늘의 취향 카드</Text>
               {tasteCard.picked === null ? <TasteCardView card={tasteCard} onPick={choice => state.pickTasteCard(tasteCard.id, choice)} />
                 : <Pressable accessibilityRole="button" accessibilityLabel="내 이야기 기록 보기"
@@ -203,7 +204,7 @@ export default function FriendsTab() {
                       <Text accessibilityLiveRegion="polite" style={[TYPE.body, { color: t.ink }]}>{tasteCard.options[tasteCard.picked]}</Text>
                       <Text style={[TYPE.caption, { color: t.sub }]}>내 이야기 기록에 담았어요</Text>
                     </View>
-                    <Feather name="chevron-right" size={16} color={t.sub} />
+                    <Feather name="chevron-right" size={16} color={t.placeholder} />
                   </Pressable>}
             </View>
           )}
@@ -256,10 +257,7 @@ function FirstGreeting({ text }: { text: string }) {
         <AiFriendName name="갈피" />
       </View>
       <Text style={[TYPE.body, { color: t.ink }]}>{text}</Text>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/galpi/chat')}
-        style={[styles.greetingReply, { backgroundColor: t.mark }]}>
-        <Text style={[TYPE.primaryButton, { color: t.onMark }]}>갈피에게 답장하기</Text>
-      </Pressable>
+      <Button size={48} display="full" label="갈피에게 답장하기" onPress={() => router.push('/galpi/chat')} />
     </View>
   );
 }
@@ -277,7 +275,7 @@ function GalpiRow({ subtitle, event, at, focusMessageId, unreadCount = 0, friend
     <Pressable style={styles.friend} accessibilityRole="button" accessibilityLabel="갈피의 방 보기" onPress={openProfile}>
       {avatar}
       <View style={styles.friendContent}>{description}</View>
-      <Feather name="chevron-right" size={16} color={t.sub} />
+      <Feather name="chevron-right" size={16} color={t.placeholder} />
     </Pressable>
   );
   return (
@@ -292,37 +290,36 @@ function GalpiRow({ subtitle, event, at, focusMessageId, unreadCount = 0, friend
 }
 
 const styles = StyleSheet.create({
-  greeting: { marginHorizontal: SPACE.l, marginVertical: SPACE.s, padding: SPACE.l, gap: SPACE.l, borderRadius: 16, borderWidth: 1 },
+  greeting: { marginHorizontal: GUTTER.screen, marginVertical: SPACE.s, padding: SPACE.lx, gap: SPACE.l, borderRadius: RADIUS.l, borderWidth: 1 },
   greetingSender: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
-  greetingReply: { minHeight: 44, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   flex: { flex: 1 },
-  questions: { marginHorizontal: SPACE.l, marginVertical: SPACE.s },
+  questions: { marginHorizontal: GUTTER.screen, marginVertical: SPACE.s },
   question: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth },
   scroll: { paddingBottom: SPACE.xl },
   me: {
     flexDirection: 'row', alignItems: 'center', gap: SPACE.xs,
-    marginHorizontal: SPACE.l, paddingTop: SPACE.s, paddingBottom: SPACE.m,
+    marginHorizontal: GUTTER.screen, paddingTop: SPACE.s, paddingBottom: SPACE.m,
   },
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
   photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52, paddingLeft: SPACE.l, paddingRight: 6 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingLeft: GUTTER.screen, paddingRight: SPACE.s },
   brand: { width: 104, height: 29 },
-  taste: { marginHorizontal: SPACE.l, padding: SPACE.m, borderWidth: 1, borderRadius: 12 },
+  taste: { marginHorizontal: GUTTER.screen, padding: SPACE.lx, borderRadius: RADIUS.l },
   tasteResult: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: SPACE.s, marginTop: SPACE.s },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
   shopGlyph: { transform: [{ translateX: 4 }] },
   action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   editIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   meSub: { ...TYPE.supporting, marginTop: 2 },
-  tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: SPACE.l, marginTop: SPACE.m, marginBottom: SPACE.xs },
+  tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: GUTTER.screen, marginTop: SPACE.m, marginBottom: SPACE.xs },
   tabsBeforeBanner: { marginTop: 0, marginBottom: SPACE.m },
   bannerAfterTabs: { marginBottom: SPACE.s },
   chipTarget: { minHeight: 44, justifyContent: 'center' },
   chip: { minHeight: 34, minWidth: 56, borderRadius: 17, borderWidth: 1, paddingHorizontal: SPACE.m, paddingVertical: 4, gap: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   history: { marginTop: SPACE.s, paddingTop: SPACE.m, borderTopWidth: StyleSheet.hairlineWidth },
   unknownAvatar: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  friend: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: SPACE.l, paddingVertical: SPACE.s },
+  friend: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.s },
   friendContent: { flex: 1, minHeight: 46, justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   aiChip: { borderRadius: 10, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: '#E4F2FF' },

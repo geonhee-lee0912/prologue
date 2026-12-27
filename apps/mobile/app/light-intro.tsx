@@ -5,14 +5,15 @@
  */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../components/AppText';
 import { Photo } from '../components/Photo';
-import { Button, GalpiText, Header, Screen } from '../components/ui';
+import { Button, Chips, Divider } from '../components/ds';
+import { GalpiText, Header, Screen } from '../components/ui';
 import { PreferenceRow } from '../components/SettingsList';
 import { currentLightIntro } from '../domain/light-intros';
 import { useAppStore } from '../state/app-store';
-import { TYPE, RADIUS, SPACE } from '../theme/tokens';
+import { GUTTER, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 
 const REASONS = ['분위기가 달라요', '사진만으론 모르겠어요', '생활권이 멀어요'] as const;
@@ -39,9 +40,10 @@ export default function LightIntroSheet() {
   return (
     <Screen edges={['top', 'bottom']}>
       <Header title="가벼운 소개" onBack={close} />
-      <View style={styles.preference}><PreferenceRow title="가벼운 소개에 참여" value={settings.lightIntroExposure}
+      <PreferenceRow title="가벼운 소개에 참여" value={settings.lightIntroExposure}
         hint="참여하면 내 사진과 짧은 소개를 같은 방식에 동의한 한 분에게 보여줄 수 있어요."
-        onChange={value => { setSetting('lightIntroExposure', value); setPassing(false); }} /></View>
+        onChange={value => { setSetting('lightIntroExposure', value); setPassing(false); }} />
+      <Divider />
       {settings.pauseLetters ? (
         <View style={styles.pad}>
           <Text style={[TYPE.label, { color: t.ink }]}>새 소개를 쉬고 있어요</Text>
@@ -78,25 +80,14 @@ export default function LightIntroSheet() {
           {passing ? (
             <View style={styles.gap}>
               <Text style={[styles.caption, { color: t.sub }]}>한마디 남길까요? 상대에게는 전달되지 않아요</Text>
-              <View style={styles.chips}>
-                {REASONS.map((r) => (
-                  <Pressable
-                    key={r}
-                    accessibilityRole="button"
-                    onPress={() => pass(r)}
-                    style={[styles.chip, { borderColor: t.line, backgroundColor: t.bg }]}
-                  >
-                    <Text style={{ color: t.ink }}>{r}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <Chips options={REASONS} selected={[]} onSelect={pass} />
               <View style={styles.row}>
-                <Button variant="secondary" label="그냥 넘길게요" onPress={() => pass()} />
+                <Button kind="secondary" label="그냥 넘길게요" onPress={() => pass()} />
               </View>
             </View>
           ) : (
             <View style={styles.row}>
-              <Button variant="secondary" label="넘기기" onPress={() => setPassing(true)} />
+              <Button kind="secondary" label="넘기기" onPress={() => setPassing(true)} />
               <Button label="이야기 나눠볼게요" onPress={() => answerLightIntro(current.id, 'accept')} />
             </View>
           )}
@@ -107,12 +98,9 @@ export default function LightIntroSheet() {
 }
 
 const styles = StyleSheet.create({
-  preference: { marginHorizontal: SPACE.l, paddingVertical: SPACE.s, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: '#EBEBEB' },
-  pad: { padding: SPACE.l, gap: SPACE.m },
+  pad: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l, gap: SPACE.m },
   gap: { gap: SPACE.s },
   row: { flexDirection: 'row', gap: SPACE.s },
   caption: TYPE.supporting,
   meta: TYPE.label,
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
-  chip: { borderWidth: 1, borderRadius: RADIUS.chip, paddingVertical: SPACE.s, paddingHorizontal: SPACE.m },
 });

@@ -1,12 +1,12 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
+import { CheckCircle } from '../../components/ds';
 import { Header, Screen } from '../../components/ui';
 import { saveChatTheme, useChatTheme } from '../../state/chat-theme';
 import { CHAT_THEMES, type ChatTheme } from '../../theme/chat-colors';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 export default function ChatSettingsScreen() {
   const router = useRouter();
@@ -36,7 +36,7 @@ export default function ChatSettingsScreen() {
                 <View style={[styles.bubble, styles.outgoing, { backgroundColor: theme.colors.outgoing }]} />
               </View>
               <Text style={styles.label}>{theme.label}</Text>
-              {selected === theme.id && <Ionicons name="checkmark" size={22} color={COLORS.ink} />}
+              <CheckCircle checked={selected === theme.id} />
             </Pressable>
           ))}
         </View>
@@ -47,13 +47,13 @@ export default function ChatSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: SPACE.l, paddingTop: SPACE.xl },
+  content: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl },
   heading: { ...TYPE.heading, color: COLORS.ink },
   detail: { ...TYPE.supporting, color: COLORS.sub, marginTop: SPACE.xs, marginBottom: SPACE.m },
-  row: { flexDirection: 'row', gap: SPACE.m, alignItems: 'center', paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
-  swatch: { width: 60, height: 42, borderRadius: 10, justifyContent: 'center', paddingHorizontal: SPACE.s, gap: 3 },
+  row: { flexDirection: 'row', gap: SPACE.l, alignItems: 'center', minHeight: 64, paddingVertical: SPACE.s },
+  swatch: { width: 60, height: 42, borderRadius: RADIUS.s, justifyContent: 'center', paddingHorizontal: SPACE.s, gap: 3 },
   bubble: { width: 24, height: 10, borderRadius: 5, borderTopLeftRadius: 2 },
   outgoing: { alignSelf: 'flex-end', borderTopLeftRadius: 5, borderTopRightRadius: 2 },
-  label: { ...TYPE.label, color: COLORS.ink, flex: 1 },
+  label: { ...TYPE.body, color: COLORS.ink, flex: 1 },
   error: { ...TYPE.supporting, color: COLORS.danger, marginTop: SPACE.m },
 });

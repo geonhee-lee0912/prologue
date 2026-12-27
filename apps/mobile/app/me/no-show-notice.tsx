@@ -3,15 +3,16 @@ import { POLICY } from '@prologue/shared/policy';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../components/AppText';
-import { Button, Header, Screen } from '../../components/ui';
+import { Text } from '../../components/AppText';
+import { Button, TextField } from '../../components/ds';
+import { Header, Screen } from '../../components/ui';
 import { letterActionFailureText } from '../../domain/letter-action';
 import { appealTooLate } from '../../domain/standing';
 import { untilLabel } from '../../domain/time';
 import { refreshServerLetters, sendNoShowAppealOn } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
 import { useNoShowView } from '../../state/use-standing';
-import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 /**
@@ -64,12 +65,12 @@ export default function NoShowNotice() {
           <Text style={[TYPE.label, { color: t.ink }]}>사정이 있었다면 알려 주세요</Text>
           <Text style={[TYPE.supporting, { color: t.sub }]}>{untilLabel(new Date(status.pauseFrom))} 한 번 보낼 수 있어요. 갈피가 아니라 사람이 직접 읽고 판단해요. 결과가 나올 때까지 소개는 멈추지 않아요.</Text>
           <Text style={[TYPE.supporting, { color: t.sub }]}>{CONDUCT_COPY.appealHint}</Text>
-          <TextInput value={draft} onChangeText={setDraft} multiline maxLength={POLICY.conduct.noShowAppealMaxChars}
+          <TextField value={draft} onChangeText={setDraft} multiline maxLength={POLICY.conduct.noShowAppealMaxChars}
             accessibilityLabel="사정 적기" placeholder="예: 약속 날 갑자기 일이 생겨 미리 알리지 못했어요."
-            placeholderTextColor={t.sub} style={[TYPE.body, styles.input, { color: t.ink, borderColor: t.line, backgroundColor: t.bg }]} />
+            style={[styles.input, { backgroundColor: t.bg }]} />
           <Text style={[TYPE.caption, styles.count, { color: t.sub }]}>{draft.length}/{POLICY.conduct.noShowAppealMaxChars}</Text>
-          <View style={styles.row}><Button label="사정 보내기" disabled={!draft.trim() || sending} onPress={() => void submit()} /></View>
-          {failure && <Text style={[TYPE.supporting, { color: t.sub }]} accessibilityLiveRegion="polite">{failure}</Text>}
+          <View style={styles.row}><Button size={48} label="사정 보내기" loading={sending} disabled={!draft.trim()} onPress={() => void submit()} /></View>
+          {failure && <Text style={[TYPE.supporting, { color: t.danger }]} accessibilityLiveRegion="polite">{failure}</Text>}
         </View>}
       </>}
       {status.kind === 'reviewing' && <>
@@ -78,8 +79,8 @@ export default function NoShowNotice() {
         {__DEV__ && !serverLetters && <View style={[styles.box, { backgroundColor: t.fill }]}>
           <Text style={[TYPE.label, { color: t.ink }]}>모의 검토 결과</Text>
           <View style={styles.row}>
-            <Button label="멈춤" variant="secondary" onPress={() => decide('rejected')} />
-            <Button label="받아들임" onPress={() => decide('accepted')} />
+            <Button size={48} label="멈춤" kind="secondary" onPress={() => decide('rejected')} />
+            <Button size={48} label="받아들임" onPress={() => decide('accepted')} />
           </View>
         </View>}
       </>}
@@ -97,9 +98,9 @@ export default function NoShowNotice() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, gap: SPACE.m },
-  box: { padding: SPACE.l, gap: SPACE.s, borderRadius: RADIUS.card, marginTop: SPACE.s },
-  input: { minHeight: 120, borderWidth: 1, borderRadius: RADIUS.chip, padding: SPACE.m, textAlignVertical: 'top' },
+  content: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl, gap: SPACE.m },
+  box: { padding: SPACE.lx, gap: SPACE.s, borderRadius: RADIUS.l, marginTop: SPACE.s },
+  input: { minHeight: 120 },
   count: { alignSelf: 'flex-end' },
   row: { flexDirection: 'row', gap: SPACE.s },
 });

@@ -1,4 +1,4 @@
-import { Alert, Platform } from 'react-native';
+import { alertDialog } from '../components/ds/Overlay';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import { api } from './api';
 import { authStorage } from './auth-storage';
@@ -35,7 +35,5 @@ export const liveProfileDeps: ProfileServerDeps = { getAccessToken: authStorage.
 export async function syncCriteria(criteria: IntroductionCriteria | null): Promise<void> {
   if (!criteria || !(await authStorage.getAccessToken())) return;
   if (await saveCriteriaToServer(liveProfileDeps, criteria) === 'ok') return;
-  const [title, message] = ['저장하지 못했어요', '다시 시도해 주세요.'];
-  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-  else Alert.alert(title, message);
+  void alertDialog('저장하지 못했어요', '다시 시도해 주세요.');
 }
