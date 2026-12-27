@@ -13,6 +13,7 @@ import { useIntroductionDelivery } from '../mock/use-introduction-delivery';
 import { useLetterNotificationRoute } from '../lib/use-letter-notification-route';
 import { startGalpiReadPersistence } from '../lib/galpi-home';
 import { startRoomReadPersistence } from '../lib/room-reads';
+import { OverlayHost } from '../components/ds';
 
 export default function RootLayout() {
   // 갈피 대화방 시안은 화면이 열리기 전에 놓는다 — 열린 뒤에 바꾸면 대화 끝으로 내려가지 않는다
@@ -247,6 +248,7 @@ export default function RootLayout() {
         <Stack.Screen name="me/letter-preview" options={{ presentation: 'modal' }} />
         <Stack.Screen name="chat/[id]" />
       </Stack>
+      <OverlayHost />
     </>
   );
 
