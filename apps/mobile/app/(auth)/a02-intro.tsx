@@ -29,8 +29,8 @@ const PAGES = [
     imageLabel: '코랄색 니트를 입은 사람이 손을 들자 맞은편 사람이 미소로 인사하는 모습',
   },
   {
-    title: '만나고 나면, 어땠는지\n갈피에게 들려주세요',
-    body: '편했던 순간도, 아쉬웠던 점도\n갈피에게만 이야기할 수 있어요.\n상대에게는 전해지지 않고,\n다음 소개에만 반영돼요.',
+    title: '소개받고 나면, 어땠는지\n갈피에게 들려주세요',
+    body: '소개 편지에서 마음이 가지 않은 이유도,\n만나서 편했던 순간도\n갈피에게만 이야기할 수 있어요.\n상대에게는 전해지지 않고,\n다음 소개에만 반영돼요.',
     image: require('../../assets/onboarding/after-the-meeting.png'),
     imageLabel: '코랄색 소매를 입은 사람이 머그잔 옆에서 휴대폰에 이야기를 적는 모습',
   },
@@ -49,7 +49,8 @@ export default function A02Intro() {
   const [width, setWidth] = useState(0);
   const [reduceMotion, setReduceMotion] = useState(false);
   const last = page === PAGES.length - 1;
-  const imageSize = height < 700 ? 160 : 200;
+  // 가장 작은 화면(568)에서도 다섯 줄짜리 본문이 잘리지 않게 그림을 더 줄인다
+  const imageSize = height < 600 ? 120 : height < 700 ? 160 : 200;
 
   useEffect(() => {
     let active = true;
