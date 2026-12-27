@@ -7,6 +7,10 @@
 - 이 브랜치(`claude/design-system`)는 `claude/spec-fixes`(머지 전) 위에 있다. 그 아래 `claude/living-spec` → `claude/no-show-wait`(PR 29)
 - 운영자가 2026-12-27 시안을 보고 고를 것 11개를 모두 추천안으로 정했다. 정한 규격은 `docs/agent/design-system.md`
 - 순서: 기초 값·공통 부품 → 화면 묶음별 바꿔 끼우기(첫 화면·가입 → 설정·고객센터 → 프로필 → 대화·약속 → 편지·소식) → 기획서 사진 다시 찍기와 숫자 직접 적기 막는 시험
+- 끝남: 기초 값(`theme/tokens.ts`·`theme/ds.ts`)과 공통 부품(`components/ds/`). 예전 Button·Header·IconButton·Toggle·Empty·Card·설정 목록·입력 부품은 새 부품으로 그린다. 확인창·토스트는 앱 뿌리의 `OverlayHost` 가 그린다(`confirm()`·`alertDialog()`·`showToast()`)
+- 끝남: 묶음 1 첫 화면·가입(첫 화면·서비스 소개·계정 고르기·약관 동의·약관 상세·본인인증 안내·이미 가입·개발용 화면). 운영자에게 앞뒤 사진을 보여 줄 차례
+- 공통 부품 때문에 이미 달라진 화면: 설정 목록(구역 사이 회색 띠·좌우 24), 입력 칸(회색 바탕), 선택지(알약 막대·칩), 스위치, 올라오는 창(MBTI·종교·지역)
+- 묶음 2에서 손볼 것: 설정의 로그아웃 확인(줄 안 확인 → 확인창), 회원 탈퇴(위험 약한 버튼 + 확인창, '예정된 약속' 줄 여백), 차단하기(위험 약한 버튼 + 확인창), 가벼운 소개 스위치 줄 여백. Alert.alert 남은 곳: introduction-settings·report·chats·MeetingPlace, profile-server-live 의 window.alert
 
 ## 다음 할 일
 - [어디서든] 위 순서대로 진행하고 묶음마다 앞뒤 사진을 운영자에게 보여 준다
