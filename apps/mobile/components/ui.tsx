@@ -28,10 +28,10 @@ export function TabTitle({ title, right }: { title: string; right?: ReactNode })
   );
 }
 
-export function Header({ title, onBack, right }: { title: string; onBack?: () => void; right?: ReactNode }) {
+export function Header({ title, onBack, right, divider = true }: { title: string; onBack?: () => void; right?: ReactNode; divider?: boolean }) {
   const t = useTheme();
   return (
-    <View style={[styles.header, { borderBottomColor: t.line }]}>
+    <View style={[styles.header, { borderBottomColor: t.line }, !divider && styles.noDivider]}>
       <View style={styles.headerSide}>
         {onBack ? <IconButton name="chevron-back" label="뒤로" onPress={onBack} /> : null}
       </View>
@@ -178,6 +178,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  noDivider: { borderBottomWidth: 0 },
   headerSide: { width: 64, flexDirection: 'row', alignItems: 'center' },
   headerRight: { justifyContent: 'flex-end' },
   headerTitle: { ...TYPE.heading, flex: 1, textAlign: 'center' },

@@ -10,7 +10,9 @@ import {
   type IdentityVerificationProvider,
   type IdentityVerificationStartResult,
   type SmsProvider,
+  toSuspensionReason,
 } from '@prologue/shared';
+import type { User } from '@prisma/client';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { AppException } from '../common/exceptions/app.exception';
 import { OnboardingService } from '../onboarding/onboarding.service';
@@ -116,7 +118,7 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    this.checkAccountStatus(user.status);
+    this.checkAccountStatus(user);
 
     const accessToken = this.jwtIssuer.issueAccessToken({ sub: user.id });
     const refreshToken = await this.jwtIssuer.issueRefreshToken(user.id);
@@ -166,7 +168,7 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    this.checkAccountStatus(stored.user.status);
+    this.checkAccountStatus(stored.user);
 
     const newRefreshToken = await this.jwtIssuer.rotateRefreshToken(stored.id, stored.userId);
     const newAccessToken = this.jwtIssuer.issueAccessToken({ sub: stored.userId });
@@ -188,7 +190,7 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    this.checkAccountStatus(user.status);
+    this.checkAccountStatus(user);
 
     const accessToken = this.jwtIssuer.issueAccessToken({ sub: user.id });
     const refreshToken = await this.jwtIssuer.issueRefreshToken(user.id);
@@ -213,7 +215,7 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
-    this.checkAccountStatus(user.status);
+    this.checkAccountStatus(user);
     return this.issueFor(user.id, false);
   }
 
@@ -301,7 +303,7 @@ export class AuthService {
       if (!user) {
         throw new AppException(ErrorCode.UNAUTHORIZED, '계정을 찾을 수 없습니다.', HttpStatus.UNAUTHORIZED);
       }
-      this.checkAccountStatus(user.status);
+      this.checkAccountStatus(user);
       return this.issueFor(session.completed.userId, session.completed.isNewUser);
     }
 
@@ -320,7 +322,7 @@ export class AuthService {
     const left = existing?.user.status === 'withdrawn' ? existing.user : null;
     if (!existing || left) {
       const verdict = await rejoinVerdict(this.prisma, result.ciHash, left?.id ?? null, new Date());
-      if (verdict === 'blocked') this.checkAccountStatus('suspended');
+      if (verdict === 'blocked') this.refuseSuspended(left);
       if (verdict === 'held') {
         throw new AppException(ErrorCode.REJOIN_ON_HOLD, '지금은 다시 가입할 수 없어요. 확인이 끝나면 가입할 수 있어요.', HttpStatus.FORBIDDEN);
       }
@@ -328,13 +330,14 @@ export class AuthService {
 
     if (existing && !left) {
       user = existing.user;
-      this.checkAccountStatus(user.status);
+      this.checkAccountStatus(user);
       // 같은 사람이 다른 계정으로 왔다 — 막고 가입한 쪽을 알려 준다 (운영자 2026-12-27). 본인인증을 마친 본인에게만 알린다
       const joinedWith = user.kakaoId ?? user.appleId;
       const cameWith = session.kakaoId ?? session.appleId;
       if (joinedWith && cameWith && joinedWith !== cameWith) {
         throw new AppException(ErrorCode.ALREADY_JOINED, '이미 가입한 계정이 있어요.', HttpStatus.CONFLICT, {
           provider: user.kakaoId ? 'kakao' : 'apple',
+          inquiryPass: this.jwtIssuer.issueInquiryPass(user.id, 'login'),
         });
       }
     } else {
@@ -407,21 +410,26 @@ export class AuthService {
     return this.issueFor(user.id, isNewUser);
   }
 
-  private checkAccountStatus(status: string): void {
-    if (status === 'withdrawn') {
+  private checkAccountStatus(user: Pick<User, 'id' | 'status' | 'suspensionReason'>): void {
+    if (user.status === 'withdrawn') {
       throw new AppException(
         ErrorCode.ACCOUNT_WITHDRAWN,
         '탈퇴한 계정입니다.',
         HttpStatus.FORBIDDEN,
       );
     }
-    if (status === 'suspended') {
-      throw new AppException(
-        ErrorCode.ACCOUNT_SUSPENDED,
-        '제재 중인 계정입니다.',
-        HttpStatus.FORBIDDEN,
-      );
-    }
+    if (user.status === 'suspended') this.refuseSuspended(user);
+  }
+
+  /**
+   * 정지된 사람 — 사유의 큰 갈래와 문의할 때 쓸 확인표를 준다 (운영자 2026-12-27).
+   * 신고가 있었는지, 누가·언제·무슨 말이었는지는 담지 않는다. 정지된 채 탈퇴한 사람은 사유를 남기지 않아 '그 밖'이 된다
+   */
+  private refuseSuspended(user: Pick<User, 'id' | 'suspensionReason'> | null): never {
+    throw new AppException(ErrorCode.ACCOUNT_SUSPENDED, '제재 중인 계정입니다.', HttpStatus.FORBIDDEN, {
+      reason: toSuspensionReason(user?.suspensionReason),
+      ...(user && { inquiryPass: this.jwtIssuer.issueInquiryPass(user.id, 'account') }),
+    });
   }
 
   /** 앱이 보낸 required 표시는 믿지 않는다 — 서버 목록의 필수 셋에 동의했는지만 본다 (가입 연결 설계 6.2) */

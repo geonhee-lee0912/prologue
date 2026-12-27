@@ -14,6 +14,27 @@ const at = (key, go, extra) => ({ setup: after(scenario(key)), go, ...extra });
 /** 연결된 상대가 있는 예시 계정에서 그 대화방의 번호로 연다 */
 const room = (path, extra) => ({ setup: after(scenario('connected'), `() => window.app.go(${JSON.stringify(path)}.replace('ROOM', window.app.get().connections[0].id))`), ...extra });
 const member = () => { const { app } = window; app.set({ galpiChatAccess: 'member', trialEndsAt: null, shopLedger: { order: null, membership: { startedAt: new Date(Date.now() - 6 * 86400000).toISOString(), months: 1, period: 0, renews: false } } }); };
+/** 정지된 계정으로 로그인하려다 거절당한 것처럼 — 서버 대신 예시 확인표를 준다 */
+const refused = () => {
+  window.app.find('lib/inquiry.ts').holdInquiryPass({ kind: 'account', reason: 'profile', pass: 'example' });
+  window.app.find('lib/api.ts').api.sendSignedOutInquiry = async () => undefined;
+};
+const late = () => {
+  const { api, ApiError } = window.app.find('lib/api.ts');
+  api.sendSignedOutInquiry = async () => { throw new ApiError('UNAUTHORIZED', '', 401); };
+};
+/** 문의 화면이 열리면 글과 이메일을 채운다 */
+const written = () => {
+  const timer = setInterval(() => {
+    const [body, email] = ['문의 내용', '답을 받을 이메일'].map(label => document.querySelector(`[aria-label="${label}"]`));
+    if (!body || !email) return;
+    clearInterval(timer);
+    for (const [el, value] of [[body, '프로필 사진은 제가 맞아요. 다시 확인해 주세요.'], [email, 'name@example.com']]) {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }, 100);
+};
 
 export default {
   lead: '돈을 받는 것, 계정을 관리하는 것, 위험에서 지키는 것을 모았습니다. 결제는 아직 붙지 않았고 상점은 모두 예시로만 움직입니다.',
@@ -115,17 +136,27 @@ export default {
     },
     {
       id: 'inquiry', title: '문의와 설명 요청', path: '고객센터 › 문의',
-      about: '이용 문의와 "왜 이 소개를 받았는지"를 묻는 요청을 받습니다.',
+      about: '이용 문의, "왜 이 소개를 받았는지"를 묻는 요청, 로그인하지 못한 사람과 정지된 사람의 문의를 받습니다. 운영자가 읽고 이메일로 답합니다.',
       rules: [
-        { text: '보내도 운영팀에 가지 않습니다. 화면만 있습니다.', status: 'demo', from: CODE },
-        { text: '소개 결정에 대한 설명 요청에는 사람이 답합니다. 법에서 정한 창구입니다.', status: 'todo', from: `${RULES} 10.2d` },
+        { text: '보낸 글은 운영 도구의 "문의"에 모입니다. 답은 적어 준 이메일로 사람이 보냅니다. 설명 요청은 법에서 정한 창구입니다.', status: 'done', from: `운영자 2026-12-27, ${RULES} 10.2d` },
+        { text: '로그인하지 못한 사람도 보낼 수 있습니다. 로그인을 거절하면서 {inquiry.passMinutes}분 동안 쓸 수 있는 확인표를 주어 누구의 문의인지 이어집니다. 시간이 지나면 다시 로그인해 보라고 알립니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
+        { text: '글은 {inquiry.maxChars}자까지, 한 사람이 하루에 {inquiry.maxPerDay}번까지 보냅니다. 보내지 못하면 쓴 글을 지우지 않고 이유를 알립니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
+        { text: '건강 같은 민감한 말과 연락처는 가려서 저장합니다. 이메일은 답할 때만 쓰고, 답한 지 {privacy.inquiryRetentionDays}일이 지나면 문의를 통째로 지웁니다. 이 기간은 임시 값입니다.', status: 'done', from: `${RULES} 10.2b, 정할 것 30번` },
+        { text: '이메일을 받는다는 것과 보관 기간을 개인정보 처리방침에 적어야 합니다.', status: 'todo', when: '출시 전 법률 확인과 함께', from: 'BACKLOG 8' },
         { text: '설명할 수 있게 소개마다 갈피가 근거로 삼은 기억을 남겨 둡니다.', status: 'done', from: `${ENGINE} 4` },
       ],
       states: [
-        { id: 'write', name: '문의 쓰기', shot: at('waiting', '/my/inquiry', { fixed: true, expect: '어떤 도움이 필요하신가요?' }), note: '연락처나 상대방 정보는 적지 말라고 알립니다.' },
-        { id: 'account', name: '계정 정지 문의', shot: at('waiting', '/my/inquiry?kind=account', { fixed: true, expect: '어떤 점을 다시 확인할까요?' }), note: '정지된 사람이 로그인하려 할 때 뜨는 알림창에서 "문의하기"를 누르면 열립니다.' },
-        { id: 'login', name: '가입·로그인 문의', shot: at('waiting', '/my/inquiry?kind=login', { fixed: true, expect: '어떤 점이 어려우세요?' }), note: '이미 가입한 사람이 "카카오 계정을 쓸 수 없나요?"를 누르면 열립니다.' },
-        { id: 'explain', name: '설명 요청', shot: at('waiting', '/my/inquiry?kind=explanation', { fixed: true, expect: '어떤 소개에 대해 궁금하신가요?' }), note: '언제 받은 소개인지 적게 합니다.' },
+        { id: 'write', name: '문의 쓰기', shot: at('waiting', '/my/inquiry', { fixed: true, expect: '무엇을 도와드릴까요?' }), note: '연락처나 상대방 정보는 적지 말라고 알립니다.' },
+        { id: 'account', name: '계정 정지 문의', shot: at('waiting', '/my/inquiry?kind=account', { setup: after(scenario('waiting'), refused), fixed: true, expect: '정지 사유' }), note: '정지된 사람이 로그인하려 할 때 뜨는 알림창에서 "문의하기"를 누르면 열립니다.',
+          rules: [
+            { text: '정지 사유는 다섯 갈래 가운데 하나로만 알립니다. 대화, 프로필, 싱글 여부, 금전·광고, 그 밖입니다. 운영자가 정지할 때 고릅니다.', status: 'done', from: '운영자 2026-12-27' },
+            { text: '신고가 있었는지, 누가 언제 무슨 말을 했는지는 알리지 않습니다.', status: 'done', from: `${RULES} 10.2` },
+            { text: '정지된 채 탈퇴한 사람은 사유를 남기지 않아, 다시 가입하려 할 때 "이용 약속을 지키지 않았어요."만 보입니다.', status: 'done', from: '조사 2026-12-25 재가입' },
+          ] },
+        { id: 'login', name: '가입·로그인 문의', shot: at('waiting', '/my/inquiry?kind=login', { fixed: true, expect: '어디에서 막혔나요?' }), note: '이미 가입한 사람이 "카카오 계정을 쓸 수 없나요?"를 누르면 열립니다.' },
+        { id: 'explain', name: '설명 요청', shot: at('waiting', '/my/inquiry?kind=explanation', { fixed: true, expect: '어떤 소개가 궁금하세요?' }), note: '언제 받은 소개인지 적게 합니다.' },
+        { id: 'expired', name: '보내지 못했을 때', shot: at('waiting', '/my/inquiry?kind=account', { setup: after(scenario('waiting'), refused, late, written), fixed: true, tap: ['보내기'], expect: '시간이 지났어요' }), note: '쓴 글이 그대로 남아 있습니다. 하루 수를 넘었거나 연결이 끊긴 때도 버튼 위에 이유가 보입니다.' },
+        { id: 'sent', name: '보낸 뒤', shot: at('waiting', '/my/inquiry?kind=account', { setup: after(scenario('waiting'), refused, written), fixed: true, tap: ['보내기'], expect: '문의를 보냈어요' }), note: '"확인"을 누르면 온 곳으로 돌아갑니다.' },
       ],
     },
     {
@@ -223,10 +254,6 @@ export default {
     ] },
   ],
   asks: [
-    { no: 6, first: true, q: '문의와 설명 요청을 어디로 받을까요?', screen: 'inquiry', on: ['help', 'admin-dashboard'], state: 'write',
-      now: '앱에 쓰는 칸은 있지만 어디로도 가지 않습니다. 설명 요청은 법에서 정한 창구라 출시 전에 있어야 합니다. 정지된 사람과 가입·로그인에서 막힌 사람은 앱에 들어올 수 없어 답을 받을 다른 길도 필요합니다.',
-      options: ['앱에서 받아 운영 도구에 모으기', '이메일 주소로 받기'],
-      pick: '앱에서 받아 운영 도구에 모으기. 누가 어떤 소개를 묻는지 바로 이어져서, 갈피가 남긴 근거를 찾아 답하기 쉽습니다.', from: 'AGENTS.md 10.2d, BACKLOG 8' },
     { no: 19, q: '신고한 사람에게 결과를 알려 줄까요?', screen: 'report', on: ['admin-report'], state: 'done',
       now: '접수됐다고만 알리고 그다음은 알리지 않습니다.',
       options: ['확인을 마쳤다는 사실만 알리기', '알리지 않기'],
@@ -240,7 +267,7 @@ export default {
       options: ['회사 저장소의 결정 카드대로 확정', '실제 AI 비용을 잰 뒤 다시 보기'],
       pick: '실제 AI 비용을 잰 뒤 확정. 구독료가 갈피 대화 비용을 덮는지 먼저 봐야 합니다. 금액은 공개되는 이 저장소에 적지 않습니다.', from: '컨셉 v2 머리글, BACKLOG 12' },
     { no: 30, first: true, q: '신고된 대화와 탈퇴한 사람의 기록을 얼마 동안 보관할까요?', screen: 'withdraw', state: 'review', on: ['report', 'admin-report', 'admin-appeal'],
-      now: '끝난 대화와 신고된 대화의 보관 기간이 없습니다. 만남 기록과 사정 글은 180일 뒤 지우는데 임시 값입니다. 탈퇴한 사람이 다녀온 장소 기록과, 다시 가입했을 때 차단과 노쇼를 이어 줄 본인인증 식별값을 언제 지울지도 정하지 않았습니다.',
+      now: '끝난 대화와 신고된 대화의 보관 기간이 없습니다. 만남 기록과 사정 글, 답한 문의는 180일 뒤 지우는데 임시 값입니다. 탈퇴한 사람이 다녀온 장소 기록과, 다시 가입했을 때 차단과 노쇼를 이어 줄 본인인증 식별값을 언제 지울지도 정하지 않았습니다.',
       options: ['모두 180일로 맞추고 변호사에게 확인받기', '종류마다 다르게 정하기'],
       pick: '180일로 맞추고 확인받기. 사용자에게 설명하기 쉽고, 노쇼를 세는 기간과도 같습니다. 처리되지 않은 신고가 있으면 끝날 때까지 둡니다.', from: 'BACKLOG 8·13, 무시·노쇼·기다림 설계 8' },
     { no: 34, q: '제가 대신 정해 둔 값을 그대로 둘까요?', screen: 'membership', state: 'free', on: ['news', 'conditions', 'room'],

@@ -38,8 +38,12 @@ const users = [user('ex-04', 'female', 1997, '미설정', '23T12:40', { status: 
   user('ex-02', 'male', 1993, '서울 성동구', '19T22:18', { loginProvider: 'apple', reportsReceivedCount: 2 }), user('ex-03', 'male', 1990, '경기 성남시', '18T09:30', { status: 'suspended', reportsReceivedCount: 1 })];
 const userDetail = u => ({ ...u, profile: { intro: null, jobCategory: null, lifestyleTags: [], completionScore: 0 },
   verification: { identityVerifiedAt: u.createdAt, faceVerifiedAt: null, ageVerified: true, mannerPledgeAgreed: false, singlePledgeAgreed: false, employmentVerificationStatus: 'not_submitted' },
-  relationshipPreference: null, withdrawnAt: null, lastReports: u.reportsReceivedCount ? [{ id: 'r1', reportType: 'rude_message', status: 'pending', createdAt: at('23T14:10'), isReporter: false }] : [] });
+  relationshipPreference: null, withdrawnAt: null, suspensionReason: u.status === 'suspended' ? 'profile' : null, lastReports: u.reportsReceivedCount ? [{ id: 'r1', reportType: 'rude_message', status: 'pending', createdAt: at('23T14:10'), isReporter: false }] : [] });
 const photos = [{ id: 'p1', userId: 'ex-01', photoType: 'profile', isMain: true, moderationFlags: ['예시: 얼굴 없음'], signedUrl: `http://localhost:${API}/photo`, createdAt: at('23T13:00'), user: { gender: 'female', birthYear: 1995, region1: '서울 마포구' } }];
+const inquiry = (id, kind, day, userId, body, extra = {}) => ({ id, kind, createdAt: at(day), answeredAt: null, body, email: 'name@example.com', memo: null, userId, ...extra });
+const inquiries = [inquiry('q1', 'account', '22T18:20', 'ex-03', '프로필 사진은 제가 맞아요. 다시 확인해 주세요.'), inquiry('q2', 'explanation', '23T09:05', 'ex-01', '이번 주에 받은 소개의 이유가 궁금해요.'), inquiry('q3', 'login', '23T11:40', 'ex-02', '가입한 카카오 계정을 더 쓸 수 없어요.')];
+const answered = inquiry('q4', 'service', '19T20:10', 'ex-02', '연결권이 어떻게 쓰였는지 궁금해요.', { answeredAt: at('20T10:30'), memo: '이메일로 답함. 연결권이 쓰이는 때를 설명함.' });
+const inquiryDetail = ({ userId, ...q }) => ({ ...q, user: { id: userId, status: users.find(u => u.id === userId).status, suspensionReason: userId === 'ex-03' ? 'profile' : null } });
 let empty = false;
 const page = items => ({ items: empty ? [] : items, total: empty ? 0 : items.length });
 
@@ -50,6 +54,8 @@ function answer(method, url) {
   if (p.startsWith('/reports/')) return detail([...reports, doneReport].find(r => r.id === p.split('/')[2]));
   if (p === '/no-show-appeals') return page(s === 'decided' ? decided : s === 'all' ? [...appeals, ...decided] : appeals);
   if (p.startsWith('/no-show-appeals/')) return appealDetail([...appeals, ...decided].find(r => r.id === p.split('/')[2]));
+  if (p === '/inquiries') return page(s === 'answered' ? [answered] : s === 'all' ? [...inquiries, answered] : inquiries);
+  if (p.startsWith('/inquiries/')) return inquiryDetail([...inquiries, answered].find(q => q.id === p.split('/')[2]));
   if (p === '/users') return page(users);
   if (p.startsWith('/users/')) return userDetail(users.find(u => u.id === p.split('/')[2]));
   if (p === '/reviews/photos/pending') return empty ? [] : photos;
@@ -104,6 +110,7 @@ try {
         await tab.goto(BASE + shot.open, { waitUntil: 'load', timeout: 60000 });
       }
       await tab.addStyleTag({ content: css }); await tab.evaluate(() => document.fonts.ready); await tab.waitForTimeout(500);
+      for (const label of shot.tap ?? []) await tab.getByText(label, { exact: true }).first().click();
       await tab.getByText(shot.expect).first().waitFor({ timeout: 8000 });
       await tab.screenshot({ path: join(OUT, `${name}.jpg`), type: 'jpeg', quality: 86, fullPage: true });
       console.log('찍음', name);

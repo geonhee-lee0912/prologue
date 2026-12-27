@@ -13,7 +13,8 @@ import { IconButton, Screen } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
 import type { MockIdentityInput } from '../../lib/identity-verification';
-import { finishIdentity, startSignup, type SignupDeps } from '../../lib/signup-server';
+import { holdInquiryPass } from '../../lib/inquiry';
+import { finishIdentity, startSignup, type SignupDeps, type Suspended } from '../../lib/signup-server';
 import { isDevBuild, socialAuth, type SocialCredential, type SocialProvider } from '../../lib/social-auth';
 import { useAppStore } from '../../state/app-store';
 import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
@@ -58,9 +59,10 @@ export default function A03Login() {
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
   const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
 
-  /** 정지된 계정으로 로그인하거나 다시 가입하려 할 때만 알린다. 까닭은 적지 않는다 — 누가 신고했는지 짐작할 수 있다 */
-  function tellSuspended() {
-    const title = '이용이 정지된 계정이에요', message = '다시 확인이 필요하면 문의해 주세요.';
+  /** 정지된 계정으로 로그인하거나 다시 가입하려 할 때만 알린다. 사유는 문의 화면에서 큰 갈래로만 보인다 */
+  function tellSuspended({ reason, pass }: Suspended) {
+    holdInquiryPass({ kind: 'account', reason, pass });
+    const title = '이용이 정지된 계정이에요', message = '정지 사유를 확인하고 문의할 수 있어요.';
     const inquire = () => router.push('/my/inquiry?kind=account');
     if (Platform.OS === 'web') { if (window.confirm(`${title}\n\n${message}`)) inquire(); }
     else Alert.alert(title, message, [{ text: '닫기', style: 'cancel' }, { text: '문의하기', onPress: inquire }]);
@@ -88,7 +90,7 @@ export default function A03Login() {
         if (signup && !joinedWith) notify(...ALREADY_JOINED);
         return toSplash();
       }
-      if (next.kind === 'suspended') return tellSuspended();
+      if (next.kind === 'suspended') return tellSuspended(next);
       pendingCredential = credential;
       sessionId.current = null;
       router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
@@ -144,11 +146,14 @@ export default function A03Login() {
       if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
       sessionId.current = null;
       setIdentityStage('closed');
-      if (result.kind === 'joined') return setJoinedWith(result.provider);
+      if (result.kind === 'joined') {
+        holdInquiryPass({ kind: 'login', pass: result.pass });
+        return setJoinedWith(result.provider);
+      }
       if (result.kind === 'suspended') {
         leaveIdentity();
         toAccounts();
-        return tellSuspended();
+        return tellSuspended(result);
       }
       if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');

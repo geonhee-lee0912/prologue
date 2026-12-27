@@ -305,6 +305,7 @@ export class FakePrisma {
   userConsents: Row[] = [];
   refreshTokens: Row[] = [];
   rejoinBlocks: Row[] = [];
+  inquiries: Row[] = [];
 
   /** 기본은 본인인증과 갈피 동의를 마친 활성 사용자 */
   addUser(input: FakeUserInput): void {
@@ -326,6 +327,7 @@ export class FakePrisma {
       leadWithStory: input.leadWithStory ?? false,
       withdrawnAt: input.withdrawnAt ?? null,
       rejoinedFromId: input.rejoinedFromId ?? null,
+      suspensionReason: null,
       phoneHash: input.phoneHash ?? `phone-${input.id}`,
       kakaoId: input.kakaoId ?? null,
       appleId: input.appleId ?? null,
@@ -418,6 +420,8 @@ export class FakePrisma {
   };
 
   refreshToken = simpleTable('refreshToken', this.refreshTokens, () => ({ id: randomUUID(), revokedAt: null }), []);
+
+  inquiry = simpleTable('inquiry', this.inquiries, () => ({ id: randomUUID(), createdAt: new Date(), answeredAt: null, answeredBy: null, memo: null }), []);
 
   rejoinBlock = simpleTable('rejoinBlock', this.rejoinBlocks, () => ({}), [['ciHash']]);
 

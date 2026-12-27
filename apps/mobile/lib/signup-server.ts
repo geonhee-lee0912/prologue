@@ -1,4 +1,4 @@
-import { CONSENT_VERSION, ErrorCode, SIGNUP_CONSENT_TYPES } from '@prologue/shared';
+import { CONSENT_VERSION, ErrorCode, SIGNUP_CONSENT_TYPES, type SuspensionReason, toSuspensionReason } from '@prologue/shared';
 import { signupDocumentIds, signupDocuments, type SignupDocument } from '../domain/signup-documents';
 import { ApiError, type api, type ConsentItem } from './api';
 import { callbackFor, type MockIdentityInput } from './identity-verification';
@@ -28,8 +28,18 @@ export function signupConsents(checked: SignupDocument[]): ConsentItem[] {
 
 const NOT_REGISTERED: string[] = [ErrorCode.KAKAO_NOT_REGISTERED, ErrorCode.APPLE_NOT_REGISTERED];
 
+/** 정지된 계정 — 사유의 갈래와, 로그인하지 않고 문의할 때 쓸 확인표 */
+export type Suspended = { kind: 'suspended'; reason: SuspensionReason; pass?: string };
+
+const detail = (e: ApiError, key: string): unknown => (e.details as Record<string, unknown> | undefined)?.[key];
+function inquiryPass(e: ApiError): string | undefined {
+  const pass = detail(e, 'inquiryPass');
+  return typeof pass === 'string' ? pass : undefined;
+}
+const suspended = (e: ApiError): Suspended => ({ kind: 'suspended', reason: toSuspensionReason(detail(e, 'reason')), pass: inquiryPass(e) });
+
 /** 고른 계정으로 먼저 로그인해 본다 — 가입한 적이 없을 때만 동의로 간다 */
-export async function startSignup(deps: SignupDeps, credential: SocialCredential): Promise<{ kind: 'loggedIn' | 'consent' | 'suspended' }> {
+export async function startSignup(deps: SignupDeps, credential: SocialCredential): Promise<{ kind: 'loggedIn' | 'consent' } | Suspended> {
   try {
     const res = credential.provider === 'kakao'
       ? await deps.api.loginKakao(credential.token)
@@ -39,13 +49,13 @@ export async function startSignup(deps: SignupDeps, credential: SocialCredential
     return { kind: 'loggedIn' };
   } catch (e) {
     if (e instanceof ApiError && NOT_REGISTERED.includes(e.code)) return { kind: 'consent' };
-    if (e instanceof ApiError && e.code === ErrorCode.ACCOUNT_SUSPENDED) return { kind: 'suspended' };
+    if (e instanceof ApiError && e.code === ErrorCode.ACCOUNT_SUSPENDED) return suspended(e);
     throw e;
   }
 }
 
 /** joined — 이미 provider 쪽 계정으로 가입한 사람이다. 그 계정으로 로그인하게 한다 */
-export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'joined'; provider: SocialProvider } | { kind: 'underage' | 'suspended' | 'onHold' | 'expired' | 'network' | 'failed' };
+export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'joined'; provider: SocialProvider; pass?: string } | Suspended | { kind: 'underage' | 'onHold' | 'expired' | 'network' | 'failed' };
 
 /** 본인인증 결과로 가입을 끝낸다. 실패해도 같은 sessionId 로 다시 부르면 된다 — 서버는 같은 세션에 같은 결과를 준다 */
 export async function finishIdentity(
@@ -61,10 +71,10 @@ export async function finishIdentity(
   } catch (e) {
     if (!(e instanceof ApiError)) return { kind: 'network' };
     if (e.code === ErrorCode.AGE_NOT_ELIGIBLE) return { kind: 'underage' };
-    if (e.code === ErrorCode.ACCOUNT_SUSPENDED) return { kind: 'suspended' };
+    if (e.code === ErrorCode.ACCOUNT_SUSPENDED) return suspended(e);
     if (e.code === ErrorCode.ALREADY_JOINED) {
-      const provider = (e.details as { provider?: unknown } | undefined)?.provider;
-      if (provider === 'kakao' || provider === 'apple') return { kind: 'joined', provider };
+      const provider = detail(e, 'provider');
+      if (provider === 'kakao' || provider === 'apple') return { kind: 'joined', provider, pass: inquiryPass(e) };
     }
     if (e.code === ErrorCode.REJOIN_ON_HOLD) return { kind: 'onHold' };
     if (e.code === ErrorCode.OTP_INVALID) return { kind: 'expired' };

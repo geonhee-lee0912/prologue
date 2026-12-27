@@ -4,6 +4,7 @@ import { ErrorCode } from '@prologue/shared';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { suspendUser } from '../../users/rejoin';
+import { requireSuspensionReason } from '../suspension-reason';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
 import type { ResolveReportAction, ResolveReportDto } from './dto/resolve-report.dto';
 
@@ -190,6 +191,7 @@ export class AdminReportsService {
     const newStatus: ReportStatus = dto.action === 'dismiss' ? 'rejected' : 'resolved';
     const shouldSuspend =
       dto.action === 'resolve_suspended' || dto.suspendTarget === true;
+    const reason = shouldSuspend ? requireSuspensionReason(dto.suspensionReason) : null;
 
     await this.prisma.$transaction(async (tx) => {
       await tx.report.update({
@@ -200,8 +202,8 @@ export class AdminReportsService {
           resolvedAt: new Date(),
         },
       });
-      if (shouldSuspend) {
-        await suspendUser(tx, report.targetUserId, new Date());
+      if (reason) {
+        await suspendUser(tx, report.targetUserId, reason, new Date());
       }
       await tx.adminAuditLog.create({
         data: {
@@ -212,6 +214,7 @@ export class AdminReportsService {
           metadata: {
             targetUserId: report.targetUserId,
             suspendApplied: shouldSuspend,
+            ...(reason && { suspensionReason: reason }),
             hasNote: !!dto.note,
           },
           ipAddress: meta.ip,

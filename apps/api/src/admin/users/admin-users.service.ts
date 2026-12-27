@@ -4,6 +4,8 @@ import { ErrorCode } from '@prologue/shared';
 import { AppException } from '../../common/exceptions/app.exception';
 import { PrismaService } from '../../prisma/prisma.service';
 import { suspendUser } from '../../users/rejoin';
+import { requireSuspensionReason } from '../suspension-reason';
+import type { SetUserStatusDto } from './dto/set-status.dto';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
 
 export interface AdminUserListItem {
@@ -42,6 +44,7 @@ export interface AdminUserDetailView extends AdminUserListItem {
     contactFrequency: string;
   } | null;
   withdrawnAt: Date | null;
+  suspensionReason: string | null;
   lastReports: Array<{
     id: string;
     reportType: string;
@@ -191,6 +194,7 @@ export class AdminUsersService {
           }
         : null,
       withdrawnAt: u.withdrawnAt,
+      suspensionReason: u.suspensionReason,
       lastReports: lastReports.map((r) => ({
         id: r.id,
         reportType: r.reportType,
@@ -204,11 +208,11 @@ export class AdminUsersService {
   /** 운영자가 사용자 정지 (예: 신고 처리 외 직접 조치) */
   async setStatus(
     userId: string,
-    status: 'active' | 'suspended',
+    { status, suspensionReason, note }: SetUserStatusDto,
     admin: CurrentAdminData,
-    note: string | undefined,
     meta: { ip?: string; userAgent?: string } = {},
   ): Promise<AdminUserDetailView> {
+    const reason = status === 'suspended' ? requireSuspensionReason(suspensionReason) : null;
     const u = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!u) {
       throw new AppException(ErrorCode.NOT_FOUND, '사용자를 찾을 수 없습니다.', HttpStatus.NOT_FOUND);
@@ -229,16 +233,16 @@ export class AdminUsersService {
     }
 
     await this.prisma.$transaction(async (tx) => {
-      if (status === 'suspended') await suspendUser(tx, userId, new Date());
+      if (reason) await suspendUser(tx, userId, reason, new Date());
       // 그 사이 탈퇴했으면 되살리지 않는다
-      else await tx.user.updateMany({ where: { id: userId, status: { not: 'withdrawn' } }, data: { status } });
+      else await tx.user.updateMany({ where: { id: userId, status: { not: 'withdrawn' } }, data: { status, suspensionReason: null } });
       await tx.adminAuditLog.create({
         data: {
           adminId: admin.adminId,
           action: status === 'suspended' ? 'suspend_user' : 'reactivate_user',
           targetType: 'user',
           targetId: userId,
-          metadata: { note: note ?? null },
+          metadata: { note: note ?? null, ...(reason && { suspensionReason: reason }) },
           ipAddress: meta.ip,
           userAgent: meta.userAgent,
         },

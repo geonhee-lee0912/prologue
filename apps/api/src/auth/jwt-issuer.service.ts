@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { POLICY } from '@prologue/shared';
-import { createHash, randomBytes } from 'node:crypto';
+import { POLICY, type SignedOutInquiryKind } from '@prologue/shared';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
 interface AccessTokenInput {
@@ -43,6 +43,31 @@ export class JwtIssuerService {
         expiresIn: ACCESS_TOKEN_TTL,
       },
     );
+  }
+
+  /**
+   * 로그인하지 못한 사람이 문의를 보낼 때 쓰는 확인표 — 본인 계정으로 온 것을 확인한 뒤에만 준다.
+   * 열쇠를 따로 뽑아 서명한다: 로그인 토큰으로도, Supabase 에서도 통하지 않는다
+   */
+  issueInquiryPass(userId: string, kind: SignedOutInquiryKind): string {
+    return this.jwt.sign({ sub: userId, kind }, { secret: this.inquirySecret(), algorithm: 'HS256', expiresIn: POLICY.inquiry.passMinutes * 60 });
+  }
+
+  /** 확인표를 읽는다. 시간이 지났거나 우리가 준 것이 아니면 null */
+  readInquiryPass(pass: string): { userId: string; kind: SignedOutInquiryKind } | null {
+    const secret = this.inquirySecret();
+    try {
+      const { sub, kind } = this.jwt.verify<{ sub: string; kind: SignedOutInquiryKind }>(pass, { secret, algorithms: ['HS256'] });
+      return { userId: sub, kind };
+    } catch {
+      return null;
+    }
+  }
+
+  private inquirySecret(): string {
+    const secret = this.config.get<string>('SUPABASE_JWT_SECRET');
+    if (!secret) throw new Error('SUPABASE_JWT_SECRET 환경변수가 설정되지 않았습니다.');
+    return createHmac('sha256', secret).update('inquiry-pass').digest('hex');
   }
 
   /**

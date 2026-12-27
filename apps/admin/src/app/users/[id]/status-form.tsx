@@ -1,7 +1,8 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
+import { SuspensionReasonField } from '../../suspension-reason-field';
 import { setUserStatusAction, type UserStatusState } from './actions';
 
 const initial: UserStatusState = {};
@@ -15,6 +16,7 @@ export function StatusForm({
 }) {
   const bound = setUserStatusAction.bind(null, userId);
   const [state, formAction] = useActionState(bound, initial);
+  const [picked, setPicked] = useState('');
   // 탈퇴/대기 상태에서는 변경 비활성
   const canSuspend = currentStatus === 'active';
   const canReactivate = currentStatus === 'suspended';
@@ -36,16 +38,20 @@ export function StatusForm({
             title="계정 정지"
             desc="추천/매칭/대화 노출 즉시 중단. User.status=suspended."
             danger
+            onPick={setPicked}
           />
         )}
         {canReactivate && (
           <RadioOption
             value="active"
             title="정지 해제"
-            desc="User.status=active 로 복귀."
+            desc="User.status=active 로 복귀. 정지 사유도 지워집니다."
+            onPick={setPicked}
           />
         )}
       </fieldset>
+
+      {canSuspend && picked === 'suspended' && <SuspensionReasonField />}
 
       <label htmlFor="note" className="mb-1 block text-sm text-zinc-700">
         운영자 메모 (감사 로그)
@@ -77,15 +83,17 @@ function RadioOption({
   title,
   desc,
   danger,
+  onPick,
 }: {
   value: string;
   title: string;
   desc: string;
   danger?: boolean;
+  onPick: (value: string) => void;
 }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded border border-zinc-200 px-3 py-3 hover:bg-zinc-50">
-      <input type="radio" name="status" value={value} required className="mt-0.5 accent-brand-ink" />
+      <input type="radio" name="status" value={value} required onChange={() => onPick(value)} className="mt-0.5 accent-brand-ink" />
       <span>
         <span className={`block text-sm font-medium ${danger ? 'text-red-700' : 'text-brand-ink'}`}>
           {title}

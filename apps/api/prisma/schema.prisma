@@ -83,6 +83,9 @@ model User {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   withdrawnAt DateTime? @map("withdrawn_at")
 
+  // 정지 사유의 큰 갈래 — SUSPENSION_REASONS. 본인에게만 알린다. 풀거나 탈퇴하면 비운다 (운영자 결정 2026-12-27)
+  suspensionReason String? @map("suspension_reason")
+
   // 탈퇴한 뒤 다시 가입한 사람의 바로 앞 계정 — 차단·신고·노쇼 기록과 무료 체험을 쓴 사실을 잇는다 (운영자 2026-12-25)
   rejoinedFromId String? @unique @map("rejoined_from_id") @db.Uuid
   rejoinedFrom   User?   @relation("Rejoined", fields: [rejoinedFromId], references: [id], onDelete: SetNull)
@@ -108,6 +111,7 @@ model User {
   blocksReceived              Block[]                 @relation("BlockedUser")
   refreshTokens               RefreshToken[]
   noShowCases                 NoShowCase[]
+  inquiries                   Inquiry[]
   introductionWait            IntroductionWait?
   // 갈피 AI 엔진 (10절)
   galpiState                  GalpiState?
@@ -157,6 +161,29 @@ model RejoinBlock {
 
   @@index([until])
   @@map("rejoin_blocks")
+}
+
+// 문의 — 운영 도구에서 읽고, 답은 적어 준 이메일로 사람이 보낸다 (운영자 결정 2026-12-27).
+// 답한 문의는 POLICY.privacy.inquiryRetentionDays 뒤 통째로 지운다
+model Inquiry {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // INQUIRY_KINDS — service | explanation | login | account
+  kind       String
+  // 민감정보와 연락처를 가려서 저장한다
+  body       String    @db.Text
+  // 답할 때만 쓴다. 로그와 다른 사용자의 응답에 넣지 않는다
+  email      String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  answeredAt DateTime? @map("answered_at")
+  // 운영자 번호 — 운영자 계정이 지워져도 남도록 관계를 두지 않는다
+  answeredBy String?   @map("answered_by")
+  memo       String?   @db.Text
+
+  @@index([answeredAt, createdAt])
+  @@index([userId, createdAt])
+  @@map("inquiries")
 }
 
 model RefreshToken {

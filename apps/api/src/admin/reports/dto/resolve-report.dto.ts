@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { SUSPENSION_REASON_KEYS, type SuspensionReason } from '@prologue/shared';
+import { IsBoolean, IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 /**
  * 신고 처리 액션 (정책서 8장 제재 단계 단순화 MVP):
@@ -42,4 +43,9 @@ export class ResolveReportDto {
   @IsOptional()
   @IsBoolean()
   suspendTarget?: boolean;
+
+  @ApiProperty({ required: false, enum: SUSPENSION_REASON_KEYS, description: '정지할 때 꼭 고른다. 본인에게 큰 갈래로 보인다' })
+  @IsOptional()
+  @IsIn(SUSPENSION_REASON_KEYS)
+  suspensionReason?: SuspensionReason;
 }

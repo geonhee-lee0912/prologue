@@ -1,7 +1,8 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { useFormStatus } from 'react-dom';
+import { SuspensionReasonField } from '../../suspension-reason-field';
 import { resolveReportAction, type ResolveState } from './actions';
 
 const initial: ResolveState = {};
@@ -10,11 +11,13 @@ export function ResolveForm({ reportId }: { reportId: string }) {
   const boundAction = resolveReportAction.bind(null, reportId);
   const [state, formAction] = useActionState(boundAction, initial);
 
+  const [picked, setPicked] = useState('');
+
   return (
     <form action={formAction} className="rounded-lg border border-zinc-200 bg-white p-5">
       <h2 className="mb-4 text-sm font-medium text-brand-ink">처리</h2>
 
-      <fieldset className="mb-4 space-y-2">
+      <fieldset className="mb-4 space-y-2" onChange={(e) => setPicked((e.target as HTMLInputElement).value)}>
         <Option
           value="dismiss"
           title="무근거로 종결"
@@ -37,6 +40,12 @@ export function ResolveForm({ reportId }: { reportId: string }) {
           danger
         />
       </fieldset>
+
+      {picked === 'resolve_suspended' && (
+        <div className="mb-4">
+          <SuspensionReasonField />
+        </div>
+      )}
 
       <label htmlFor="note" className="mb-1 block text-sm text-zinc-700">
         운영자 메모 (선택)

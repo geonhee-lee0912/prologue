@@ -2,7 +2,7 @@
  * 운영 도구 — 화면·상태·규칙·정할 것. 적는 법은 letters.mjs 와 같다.
  *
  * 컴퓨터 화면이라 wide 를 켠다. 앱이 아니라 apps/admin 을 가짜 응답으로 띄워 찍으므로 scripts/spec/capture.mjs 로는 찍지 않는다.
- * shot: open 주소 · expect 보여야 할 글 · empty 빈 목록 · signedOut 로그인 전 · wrong 틀린 비밀번호
+ * shot: open 주소 · expect 보여야 할 글 · empty 빈 목록 · tap 누를 글 · signedOut 로그인 전 · wrong 틀린 비밀번호
  */
 const V2 = '컨셉 v2';
 const WAIT = '무시·노쇼·기다림 설계';
@@ -10,8 +10,8 @@ const RULES = 'AGENTS.md';
 
 export default {
   wide: true,
-  lead: '운영자가 컴퓨터에서 쓰는 화면입니다. 소개는 갈피가 하고, 사람은 신고와 만남 소명처럼 이의가 있는 일만 읽습니다.',
-  flow: ['로그인', '대시보드', '신고 · 만남 소명 · 회원 · 검수'],
+  lead: '운영자가 컴퓨터에서 쓰는 화면입니다. 소개는 갈피가 하고, 사람은 신고, 만남 소명, 문의처럼 이의가 있는 일만 읽습니다.',
+  flow: ['로그인', '대시보드', '신고 · 만남 소명 · 문의 · 회원 · 검수'],
   screens: [
     {
       id: 'admin-login', title: '운영자 로그인', path: '운영 도구 › 로그인',
@@ -27,12 +27,12 @@ export default {
     },
     {
       id: 'admin-dashboard', title: '대시보드', path: '운영 도구',
-      about: '네 가지 일로 들어가는 첫 화면입니다.',
+      about: '다섯 가지 일로 들어가는 첫 화면입니다.',
       rules: [
-        { text: '만남 소명만 기다리는 건수를 보여 줍니다. 처리 안 된 신고 건수는 들어가 봐야 압니다.', status: 'todo', from: '코드 확인' },
+        { text: '만남 소명과 문의만 기다리는 건수를 보여 줍니다. 처리 안 된 신고 건수는 들어가 봐야 압니다.', status: 'todo', from: '코드 확인' },
         { text: '출시 전에 모인 사람 수를 적는 화면은 아직 없습니다.', status: 'todo', from: 'BACKLOG 12' },
       ],
-      states: [{ id: 'home', name: '첫 화면', shot: { open: '/dashboard', expect: '기다리는 사정 2건' }, note: '기다리는 사정이 있으면 카드에 건수가 보입니다.' }],
+      states: [{ id: 'home', name: '첫 화면', shot: { open: '/dashboard', expect: '기다리는 사정 2건' }, note: '기다리는 사정과 문의가 있으면 카드에 건수가 보입니다.' }],
     },
     {
       id: 'admin-appeals', title: '만남 소명 목록', path: '대시보드 › 만남 소명',
@@ -62,6 +62,32 @@ export default {
       ],
     },
     {
+      id: 'admin-inquiries', title: '문의 목록', path: '대시보드 › 문의',
+      about: '앱에서 보낸 문의가 모입니다. 이용 문의, 소개 결정 설명 요청, 가입·로그인 문의, 계정 정지 문의입니다.',
+      rules: [
+        { text: '기다리는 문의는 오래된 것부터 보입니다. 목록에는 종류와 때만 보이고 글과 이메일은 열어야 보입니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
+        { text: '문의가 들어와도 운영자에게 알림이 가지 않습니다. 들어가 봐야 압니다.', status: 'todo', from: '코드 확인' },
+      ],
+      states: [
+        { id: 'waiting', name: '기다리는 문의', shot: { open: '/inquiries', expect: '기다리는 문의 3건' }, note: '"읽기"를 누르면 글이 열립니다.' },
+        { id: 'empty', name: '없을 때', shot: { open: '/inquiries', empty: true, expect: '표시할 문의가 없어요.' }, note: '평소 모습입니다.' },
+      ],
+    },
+    {
+      id: 'admin-inquiry', title: '문의 읽기', path: '문의 › 읽기',
+      about: '글과 답을 받을 이메일을 보고, 운영자의 이메일로 답을 보낸 뒤 표시합니다.',
+      rules: [
+        { text: '운영 도구에서 답장이 나가지는 않습니다. 이메일 주소를 누르면 쓰는 컴퓨터의 메일 앱이 열립니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
+        { text: '누가 보냈는지 회원 상세로 이어집니다. 이름과 전화번호는 여전히 보이지 않습니다.', status: 'done', from: `${RULES} 10.2` },
+        { text: '답장에 다른 회원의 이름이나 신고가 있었다는 말을 적지 않도록 화면이 먼저 알립니다.', status: 'done', from: `${RULES} 10.2` },
+        { text: '답했다는 표시는 한 번만 할 수 있고 누가 언제 했는지 남습니다. 표시하고 {privacy.inquiryRetentionDays}일이 지나면 문의를 지웁니다. 이 기간은 임시 값입니다.', status: 'done', from: '정할 것 30번' },
+      ],
+      states: [
+        { id: 'read', name: '답하기 전', shot: { open: '/inquiries/q1', expect: '본인에게 보인 정지 사유' }, note: '정지된 사람의 문의에는 본인에게 보인 사유가 함께 보입니다.' },
+        { id: 'done', name: '답한 뒤', shot: { open: '/inquiries/q4', expect: '이메일로 답함' }, note: '답한 때와 메모가 남습니다.' },
+      ],
+    },
+    {
       id: 'admin-reports', title: '신고 목록', path: '대시보드 › 신고 관리',
       about: '회원이 보낸 신고를 봅니다. 처음에는 처리하지 않은 것만 보입니다.',
       rules: [
@@ -84,6 +110,7 @@ export default {
       ],
       states: [
         { id: 'open', name: '처리하기 전', shot: { open: '/reports/r1', expect: '무근거로 종결' }, note: '무근거로 종결, 확인 후 무조치, 경고 기록, 계정 정지 중에서 고릅니다. 직업군과 자기소개는 옛 칸이라 새 회원에게는 비어 있습니다.' },
+        { id: 'suspend', name: '정지를 고르면', shot: { open: '/reports/r1', tap: ['계정 정지'], expect: '고른 문장이 정지된 본인에게 보입니다' }, note: '정지 사유를 고르지 않으면 정지할 수 없습니다. 누가 신고했는지 짐작할 수 있으면 "그 밖"을 고르라고 알립니다.' },
         { id: 'done', name: '처리한 뒤', shot: { open: '/reports/r3', expect: '처리 결과' }, note: '처리한 때와 메모가 남습니다.' },
       ],
     },
@@ -106,7 +133,7 @@ export default {
       about: '회원을 지역, 계정 상태, 인증 여부로 찾습니다.',
       rules: [
         { text: '이름, 휴대폰 번호, 이메일, 카카오·Apple 계정은 보이지 않고 그것으로 찾을 수도 없습니다.', status: 'done', from: `${RULES} 10.2` },
-        { text: '문의한 사람이 누구인지 이어 줄 방법이 없습니다. 앱의 문의하기도 아직 보내지지 않습니다.', status: 'todo', from: '코드 확인' },
+        { text: '문의한 사람은 문의 화면에서 바로 이어집니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
       ],
       states: [{ id: 'list', name: '목록', shot: { open: '/users', expect: '전체 4명' }, note: '"대기"는 본인인증은 했지만 기본 프로필을 다 적지 않은 사람입니다.' }],
     },
@@ -117,12 +144,12 @@ export default {
         { text: '갈피와의 대화, 갈피가 기억하는 것, 소개를 넘긴 이유는 운영자에게도 보이지 않습니다.', status: 'done', from: `${RULES} 하드룰 2, 코드 확인` },
         { text: '프로필, 완성도, 관계 성향, 매너·싱글 서약은 옛 가입 때의 칸입니다. 지금 가입한 사람은 모두 비어 있거나 "미완료"로 보여 문제가 있는 회원처럼 읽힐 수 있습니다.', status: 'fix', from: '코드 확인, BACKLOG 3·12' },
         { text: '정지와 해제는 누가 언제 했는지 기록이 남습니다.', status: 'done', from: '코드 확인' },
-        { text: '정지된 본인에게는 정지됐다는 사실과 문의할 곳만 알립니다. 까닭은 알리지 않습니다.', status: 'done', from: '운영자 2026-12-25' },
+        { text: '정지할 때 사유를 다섯 갈래 가운데 하나로 꼭 고릅니다. 고른 문장이 정지된 본인의 문의 화면에 보입니다. 신고가 있었는지와 누가 신고했는지는 알리지 않습니다.', status: 'done', from: '운영자 2026-12-27' },
         { text: '정지된 채 탈퇴한 사람의 재가입 막기는 운영 도구에서 풀 수 없습니다. 잘못 정지했을 때 되돌릴 길이 필요합니다.', status: 'todo', when: '출시 전', from: '코드 확인' },
       ],
       states: [
         { id: 'active', name: '활성 회원', shot: { open: '/users/ex-02', expect: '계정 상태 변경' }, note: '프로필을 다 적고 가입을 마친 사람도 지금은 이렇게 보입니다.' },
-        { id: 'suspended', name: '정지된 회원', shot: { open: '/users/ex-03', expect: '정지 해제' }, note: '정지 해제를 고를 수 있습니다.' },
+        { id: 'suspended', name: '정지된 회원', shot: { open: '/users/ex-03', expect: '정지 해제' }, note: '본인에게 보인 정지 사유가 있고, 정지 해제를 고를 수 있습니다.' },
       ],
     },
   ],
@@ -132,11 +159,11 @@ export default {
       { text: '답 없이 지나간 일이 거듭되어 편지가 줄어드는 것은 자동입니다.', status: 'done', from: `${WAIT} 4` },
       { text: '노쇼로 소개를 멈추기 전에는 본인에게 알리고, 사정을 보내면 사람이 읽습니다.', status: 'done', from: `${V2} 4.4` },
       { text: '계정 정지는 사람만 합니다. 자동으로 정지되는 일은 없습니다.', status: 'done', from: '코드 확인' },
-      { text: '갈피의 소개 결정에 설명을 요청하거나 거부하면 사람이 답해야 합니다. 앱에 적는 화면은 있지만 보내지지 않고, 운영 도구에 받는 곳도 없습니다.', status: 'todo', when: '출시 전', from: `${RULES} 10.2d, 코드 확인` },
+      { text: '갈피의 소개 결정에 설명을 요청하거나 거부하면 사람이 답해야 합니다. 앱에서 보낸 요청이 문의 목록에 모입니다.', status: 'done', from: `${RULES} 10.2d` },
       { text: '자동으로 정하는 기준과 절차를 처리방침에 공개합니다.', status: 'todo', when: '출시 전', from: `${RULES} 10.2d` },
     ] },
     { title: '운영자가 볼 수 있는 것과 없는 것', rules: [
-      { text: '볼 수 있는 것은 나이, 성별, 지역, 계정 상태, 인증 여부, 신고 내용, 본인이 보낸 만남 사정입니다.', status: 'done', from: '코드 확인' },
+      { text: '볼 수 있는 것은 나이, 성별, 지역, 계정 상태, 인증 여부, 신고 내용, 본인이 보낸 만남 사정과 문의, 답을 받을 이메일입니다.', status: 'done', from: '코드 확인' },
       { text: '볼 수 없는 것은 이름, 연락처, 갈피와의 대화, 갈피의 기억, 넘긴 이유, 노쇼를 알린 사람입니다.', status: 'done', from: `${RULES} 10.2, ${WAIT} 5.2` },
       { text: '운영자가 쓴 메모와 신고 내용은 어떤 회원에게도 보이지 않습니다.', status: 'done', from: `${RULES} 10.2` },
       { text: '결정과 정지는 모두 기록됩니다. 무엇을 열어 봤는지는 기록하지 않습니다.', status: 'done', from: '코드 확인' },

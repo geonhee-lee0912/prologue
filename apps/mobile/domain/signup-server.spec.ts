@@ -71,11 +71,16 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
   });
 
   it('정지된 계정은 로그인할 때도, 다른 계정으로 다시 가입하려 할 때도 suspended', async () => {
-    const refuse = async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403); };
+    const refuse = async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403, { reason: 'profile', inquiryPass: 'p' }); };
     const { d, calls } = deps({ loginKakao: refuse, identityComplete: refuse });
-    expect(await startSignup(d, { provider: 'kakao', token: 't' })).toEqual({ kind: 'suspended' });
-    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'suspended' });
+    expect(await startSignup(d, { provider: 'kakao', token: 't' })).toEqual({ kind: 'suspended', reason: 'profile', pass: 'p' });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'suspended', reason: 'profile', pass: 'p' });
     expect(calls.order).toEqual([]);
+  });
+
+  it('사유나 확인표가 없는 응답이면 그 밖의 사유로 둔다', async () => {
+    const { d } = deps({ loginKakao: async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403); } });
+    expect(await startSignup(d, { provider: 'kakao', token: 't' })).toEqual({ kind: 'suspended', reason: 'other', pass: undefined });
   });
 
   it('확인이 끝나지 않아 재가입이 미뤄지면 onHold', async () => {
@@ -85,8 +90,8 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
   });
 
   it('이미 다른 계정으로 가입했으면 가입한 쪽을 돌려주고 로그인하지 않는다', async () => {
-    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError('ALREADY_JOINED', '', 409, { provider: 'kakao' }); } });
-    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'joined', provider: 'kakao' });
+    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError('ALREADY_JOINED', '', 409, { provider: 'kakao', inquiryPass: 'p' }); } });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'joined', provider: 'kakao', pass: 'p' });
     expect(calls.order).toEqual([]);
   });
 

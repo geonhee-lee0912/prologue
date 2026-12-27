@@ -308,6 +308,17 @@ export const POLICY = {
     meetingRecordRetentionDays: 180,
     /** 이용이 정지된 사람이 탈퇴한 뒤 다시 가입하지 못하는 기간 (년) — 운영자 2026-12-25, 출시 전 법률 확인 */
     rejoinBlockYears: 3,
+    /** 답한 문의를 이메일까지 지우기까지 (일) — 법무 확인 전의 임시 값 */
+    inquiryRetentionDays: 180,
+  } as const,
+
+  /** 문의 (운영자 결정 2026-12-27) */
+  inquiry: {
+    maxChars: 500,
+    /** 한 사람이 24시간에 보낼 수 있는 수 — 도배 막기 */
+    maxPerDay: 5,
+    /** 로그인하지 못한 사람이 문의를 쓸 수 있는 시간 (분) */
+    passMinutes: 60,
   } as const,
 } as const;
 

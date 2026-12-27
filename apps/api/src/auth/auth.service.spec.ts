@@ -105,7 +105,7 @@ function signupService(prisma: PrismaService, person: Row = {}) {
       ciHash: 'ci-1', phoneNumber: '01000000001', birthYear: YEAR - 30, gender: 'female', verifiedAt: new Date(), ...person,
     })),
   };
-  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh' };
+  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh', issueInquiryPass: (userId: string, kind: string) => `${kind}:${userId}` };
   const kakao = { getUserInfo: async (token: string) => ({ kakaoId: `k-${token}` }) };
   const config = { get: (key: string) => (key === 'PHONE_HASH_PEPPER' ? 'test-pepper-0123456789abcdef0123456789' : undefined) };
   const apple = { getUserInfo: async (token: string) => ({ appleId: `a-${token}` }) };
@@ -185,14 +185,30 @@ describe('가입 — 재요청과 같은 사람', () => {
     ['카카오로 가입하고 다른 카카오 계정으로', { provider: 'kakao', token: 'one' }, { provider: 'kakao', token: 'two' }, 'kakao'],
   ])('%s 오면 막고 가입한 쪽을 알려 준다 — 새 계정도, 토큰도, 잇기도 없다', async (_, first, second, provider) => {
     const { db, result } = await comeBackWith(first, second);
-    await expect(result).rejects.toMatchObject({ code: 'ALREADY_JOINED', details: { provider } });
+    await expect(result).rejects.toMatchObject({ code: 'ALREADY_JOINED', details: { provider, inquiryPass: `login:${db.users[0].id}` } });
     expect(db.users).toHaveLength(1);
     expect([db.users[0].kakaoId, db.users[0].appleId].filter(Boolean)).toHaveLength(1);
   });
 
   it('정지된 사람이 다른 계정으로 오면 가입한 쪽을 알려 주지 않고 정지만 알린다', async () => {
-    const { result } = await comeBackWith({ provider: 'kakao', token: 'one' }, { provider: 'apple', token: 'two' }, { status: 'suspended' });
-    await expect(result).rejects.toMatchObject({ code: 'ACCOUNT_SUSPENDED', details: undefined });
+    const { result } = await comeBackWith({ provider: 'kakao', token: 'one' }, { provider: 'apple', token: 'two' }, { status: 'suspended', suspensionReason: 'profile' });
+    const error = await result.catch((e) => e);
+    expect(error.code).toBe('ACCOUNT_SUSPENDED');
+    expect(Object.keys(error.details).sort()).toEqual(['inquiryPass', 'reason']);
+  });
+
+  it('정지된 사람이 로그인하면 사유의 갈래와 문의할 때 쓸 확인표를 준다 — 로그인 토큰은 주지 않는다', async () => {
+    const { db, prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const a = await service.startIdentity({ provider: 'kakao', token: 'one' });
+    await service.completeIdentity({ sessionId: a.sessionId, callbackToken: 't', consents: allConsents });
+    Object.assign(db.users[0], { status: 'suspended', suspensionReason: 'profile' });
+    await expect(service.loginKakao({ kakaoAccessToken: 'one' })).rejects.toMatchObject({
+      code: 'ACCOUNT_SUSPENDED', details: { reason: 'profile', inquiryPass: `account:${db.users[0].id}` },
+    });
+    // 사유를 고르기 전에 정지된 사람
+    db.users[0].suspensionReason = null;
+    await expect(service.loginKakao({ kakaoAccessToken: 'one' })).rejects.toMatchObject({ details: { reason: 'other' } });
   });
 
   it('카카오·Apple 없이 가입한 옛 계정은 막으면 들어올 길이 없어 그대로 로그인한다', async () => {

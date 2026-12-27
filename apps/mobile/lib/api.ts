@@ -6,7 +6,7 @@
  *  실패: { error: { code, message, details? } }  → ApiError 로 throw
  */
 
-import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, IntroductionStandingDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, OwnVenueVisitsDto, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
+import type { AppointmentResultDto, DeclineAppointmentInput, GalpiMemoryDto, GalpiStatusDto, GalpiTurnResultDto, InquiryInput, IntroductionStandingDto, LetterAnswerInput, LetterDto, LettersDto, LetterStoryChangeInput, OwnVenueVisitsDto, PersonMessageDto, ProposeAppointmentInput, RoomDto, RoomMessagesDto, RoomReportInput, RoomsDto, SendPersonMessageInput, SignedInInquiryKind, SignupProfile, VenueFeedbackInput, VenueRecommendationSummary } from '@prologue/shared';
 import type { IntroductionCriteria } from '../domain/introduction-criteria';
 import type { SocialCredential } from './social-auth';
 
@@ -270,6 +270,14 @@ export const api = {
     return request<AppointmentResultDto>(`/rooms/${encodeURIComponent(roomId)}/appointments/${encodeURIComponent(appointmentId)}/cancel`, {
       method: 'POST', headers: { Authorization: `Bearer ${accessToken}` },
     });
+  },
+  // === 문의 ===
+  sendInquiry(accessToken: string, kind: SignedInInquiryKind, input: InquiryInput) {
+    return request<void>('/inquiries', { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ kind, ...input }) });
+  },
+  /** 로그인하지 못한 사람 — 로그인을 거절하면서 받은 확인표로 */
+  sendSignedOutInquiry(pass: string, input: InquiryInput) {
+    return request<void>('/inquiries/signed-out', { method: 'POST', body: JSON.stringify({ pass, ...input }) });
   },
   // === 갈피 ===
   /** 첫 만남 — 처음 한 번만 첫 인사를 놓고, 다시 부르면 최근 대화를 돌려준다 */

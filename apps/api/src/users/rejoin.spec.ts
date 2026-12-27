@@ -34,7 +34,7 @@ function setup(over: Record<string, unknown> = {}) {
     startVerification: async () => ({ sessionId: `s${++n}`, redirectUrl: 'mock' }),
     completeVerification: async () => ({ ciHash: 'ci-1', phoneNumber: PHONE, birthYear: 1990, gender: 'male', verifiedAt: new Date() }),
   };
-  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh' };
+  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh', issueInquiryPass: (userId: string, kind: string) => `${kind}:${userId}` };
   const auth = new AuthService(identity as never, {} as never, new SessionStoreService(), {} as never, prisma, jwt as never,
     { getUserInfo: async (t: string) => ({ kakaoId: `k-${t}` }) } as never,
     { get: () => PEPPER } as never, {} as never, { nextStepFor: async () => 'basic_profile' } as never);
@@ -117,7 +117,7 @@ describe('탈퇴한 사람의 재가입 (운영자 결정 2026-12-25)', () => {
     await users.withdraw('old');
     const reports = new AdminReportsService(prisma);
     vi.spyOn(reports, 'getDetail').mockResolvedValue({} as never);
-    await reports.resolve(id as string, { action: 'resolve_suspended' }, admin);
+    await reports.resolve(id as string, { action: 'resolve_suspended', suspensionReason: 'conversation' }, admin);
     expect(db.users[0].status).toBe('withdrawn');
     await expect(join()).rejects.toMatchObject({ code: 'ACCOUNT_SUSPENDED' });
   });
@@ -126,9 +126,32 @@ describe('탈퇴한 사람의 재가입 (운영자 결정 2026-12-25)', () => {
     const { db, prisma } = setup();
     const service = new AdminUsersService(prisma);
     vi.spyOn(service, 'getDetail').mockResolvedValue({} as never);
-    await service.setStatus('old', 'suspended', admin, undefined);
-    expect(db.users[0].status).toBe('suspended');
+    await service.setStatus('old', { status: 'suspended', suspensionReason: 'single' }, admin);
+    expect(db.users[0]).toMatchObject({ status: 'suspended', suspensionReason: 'single' });
     expect(db.rejoinBlocks).toHaveLength(0);
+    expect(db.adminAuditLogs[0].metadata).toMatchObject({ suspensionReason: 'single' });
+    // 풀면 사유도 지운다
+    await service.setStatus('old', { status: 'active' }, admin);
+    expect(db.users[0]).toMatchObject({ status: 'active', suspensionReason: null });
+  });
+
+  it('사유를 고르지 않으면 정지하지 않는다 — 회원 화면과 신고 처리 모두', async () => {
+    const { db, prisma } = setup();
+    await expect(new AdminUsersService(prisma).setStatus('old', { status: 'suspended' }, admin)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    const { id } = await report(db, {});
+    for (const dto of [{ action: 'resolve_suspended' }, { action: 'resolve_warned', suspendTarget: true }] as const) {
+      await expect(new AdminReportsService(prisma).resolve(id as string, dto, admin)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    }
+    expect(db.users[0].status).toBe('active');
+    expect(db.reports[0].status).toBe('pending');
+  });
+
+  it('정지된 채 탈퇴하면 사유는 남기지 않고, 다시 가입하려 하면 그 밖의 사유와 확인표를 준다', async () => {
+    const { db, users, join } = setup({ status: 'suspended' });
+    db.users[0].suspensionReason = 'money';
+    await users.withdraw('old');
+    expect(db.users[0].suspensionReason).toBeNull();
+    await expect(join()).rejects.toMatchObject({ details: { reason: 'other', inquiryPass: 'account:old' } });
   });
 });
 

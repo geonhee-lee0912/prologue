@@ -10,6 +10,7 @@ export const ErrorCode = {
   UNAUTHORIZED: 'UNAUTHORIZED',
   FORBIDDEN: 'FORBIDDEN',
   ACCOUNT_PENDING: 'ACCOUNT_PENDING',
+  /** details — { reason: 정지 사유의 갈래, inquiryPass: 문의할 때 쓸 확인표 } */
   ACCOUNT_SUSPENDED: 'ACCOUNT_SUSPENDED',
   ACCOUNT_WITHDRAWN: 'ACCOUNT_WITHDRAWN',
   REJOIN_ON_HOLD: 'REJOIN_ON_HOLD',
@@ -19,7 +20,7 @@ export const ErrorCode = {
 
   // 가입
   PHONE_ALREADY_REGISTERED: 'PHONE_ALREADY_REGISTERED',
-  /** 같은 사람이 다른 계정으로 가입하려 함 — details.provider 에 가입한 쪽 */
+  /** 같은 사람이 다른 계정으로 가입하려 함 — details.provider 에 가입한 쪽, inquiryPass 에 문의할 때 쓸 확인표 */
   ALREADY_JOINED: 'ALREADY_JOINED',
   AGE_NOT_ELIGIBLE: 'AGE_NOT_ELIGIBLE',
   REQUIRED_CONSENT_MISSING: 'REQUIRED_CONSENT_MISSING',

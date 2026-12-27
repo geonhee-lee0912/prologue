@@ -4,6 +4,8 @@
  * 서버 컴포넌트 / route handler 에서 사용. 토큰은 iron-session 에서 꺼내 전달.
  */
 
+import type { InquiryKind } from '@prologue/shared';
+
 const BASE_URL = process.env.ADMIN_API_BASE_URL ?? 'http://localhost:3001/api/v1';
 
 export class AdminApiError extends Error {
@@ -75,7 +77,7 @@ export const adminApi = {
   resolveReport(
     accessToken: string,
     id: string,
-    payload: { action: ResolveAction; note?: string; suspendTarget?: boolean },
+    payload: { action: ResolveAction; note?: string; suspendTarget?: boolean; suspensionReason?: string },
   ) {
     return request<ReportDetail>(`/admin/reports/${id}/resolve`, {
       method: 'POST',
@@ -95,6 +97,20 @@ export const adminApi = {
   },
   decideNoShowAppeal(accessToken: string, id: string, payload: { decision: 'accept' | 'reject'; memo?: string }) {
     return request<NoShowAppealDetail>(`/admin/no-show-appeals/${id}/decide`, { method: 'POST', body: JSON.stringify(payload) }, accessToken);
+  },
+
+  // === 문의 ===
+  listInquiries(accessToken: string, params: { status: InquiryStatus; page?: number; pageSize?: number }) {
+    const qs = new URLSearchParams({ status: params.status });
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    return request<{ items: InquiryItem[]; total: number }>(`/admin/inquiries?${qs.toString()}`, {}, accessToken);
+  },
+  getInquiry(accessToken: string, id: string) {
+    return request<InquiryDetail>(`/admin/inquiries/${id}`, {}, accessToken);
+  },
+  answerInquiry(accessToken: string, id: string, payload: { memo?: string }) {
+    return request<InquiryDetail>(`/admin/inquiries/${id}/answer`, { method: 'POST', body: JSON.stringify(payload) }, accessToken);
   },
 
   // === FR-K01/K02 사용자 ===
@@ -129,7 +145,7 @@ export const adminApi = {
   setUserStatus(
     accessToken: string,
     id: string,
-    payload: { status: 'active' | 'suspended'; note?: string },
+    payload: { status: 'active' | 'suspended'; note?: string; suspensionReason?: string },
   ) {
     return request<AdminUserDetail>(`/admin/users/${id}/status`, {
       method: 'POST',
@@ -167,6 +183,22 @@ export const adminApi = {
     );
   },
 };
+
+export type InquiryStatus = 'waiting' | 'answered' | 'all';
+
+export interface InquiryItem {
+  id: string;
+  kind: InquiryKind;
+  createdAt: string;
+  answeredAt: string | null;
+}
+
+export interface InquiryDetail extends InquiryItem {
+  body: string;
+  email: string;
+  memo: string | null;
+  user: { id: string; status: string; suspensionReason: string | null };
+}
 
 export type NoShowAppealStatus = 'waiting' | 'decided' | 'all';
 
@@ -264,6 +296,7 @@ export interface AdminUserDetail extends AdminUserListItem {
     contactFrequency: string;
   } | null;
   withdrawnAt: string | null;
+  suspensionReason: string | null;
   lastReports: Array<{
     id: string;
     reportType: string;
