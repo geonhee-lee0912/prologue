@@ -1,9 +1,10 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../components/AppText';
 import { meetingDate, meetingTime } from '../../../components/ProposalCard';
-import { Button, Empty, Header, Screen } from '../../../components/ui';
+import { BottomCTA, Button } from '../../../components/ds';
+import { Empty, Header, Screen } from '../../../components/ui';
 import { upcomingMeetings } from '../../../domain/actions';
 import { hasSafetyReport } from '../../../domain/connection-safety';
 import { POLITE_END_NOTE } from '../../../domain/conversation-end';
@@ -11,7 +12,7 @@ import { roomActionFailureText } from '../../../domain/room-action';
 import { connectionTicketOutcome } from '../../../domain/ticket-wallet';
 import { endRoomOn } from '../../../lib/rooms-sync';
 import { useAppStore } from '../../../state/app-store';
-import { TYPE } from '../../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../../theme/tokens';
 import { useTheme } from '../../../theme/use-theme';
 
 export default function EndConnectionScreen() {
@@ -31,7 +32,7 @@ export default function EndConnectionScreen() {
     endKind: hasReport ? 'review' : 'me' }, now);
   const ownHold = !!letter?.reservedTicketId;
 
-  return <Screen edges={['top', 'bottom']}>
+  return <Screen>
     <Header title="정중히 끝내기" onBack={back} />
     {!connection || connection.ended ? <Empty text="이미 연결이 끝난 대화예요." /> : <>
       <ScrollView contentContainerStyle={styles.body}>
@@ -57,10 +58,8 @@ export default function EndConnectionScreen() {
           </View>)}
         </View>}
       </ScrollView>
-      <View style={styles.footer}>
-        <Button variant="secondary" label="대화로 돌아가기" onPress={back} />
-        {failure && <Text style={[TYPE.supporting, styles.failure, { color: t.sub }]} accessibilityLiveRegion="polite">{failure}</Text>}
-        <Pressable accessibilityRole="button" disabled={ending} style={styles.end} onPress={async () => {
+      <BottomCTA above={failure && <Text style={[TYPE.supporting, styles.failure, { color: t.danger }]} accessibilityLiveRegion="polite">{failure}</Text>}>
+        <Button kind="dangerWeak" label="정중히 끝내기" loading={ending} onPress={async () => {
           // 서버 계정은 서버가 끝낸 뒤에만 닫는다 — 실패하면 화면을 두고 안내한다
           setEnding(true);
           setFailure(null);
@@ -68,18 +67,15 @@ export default function EndConnectionScreen() {
           setEnding(false);
           if (result === 'ok') back();
           else setFailure(roomActionFailureText('end', result));
-        }}>
-          <Text style={[TYPE.primaryButton, { color: ending ? t.sub : t.danger }]}>정중히 끝내기</Text>
-        </Pressable>
-      </View>
+        }} />
+        <Button label="대화로 돌아가기" onPress={back} />
+      </BottomCTA>
     </>}
   </Screen>;
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 24, gap: 16 },
-  meetings: { marginTop: 8, padding: 16, gap: 12, borderRadius: 16 },
-  footer: { paddingHorizontal: 20, paddingVertical: 12, gap: 4 },
-  end: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  body: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl, gap: SPACE.l },
+  meetings: { marginTop: SPACE.s, padding: SPACE.l, gap: SPACE.m, borderRadius: RADIUS.l },
   failure: { textAlign: 'center' },
 });

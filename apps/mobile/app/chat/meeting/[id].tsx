@@ -2,13 +2,14 @@ import { POLICY } from '@prologue/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../../components/AppText';
-import { Button, Empty, Header, IconButton, Screen } from '../../../components/ui';
+import { Text } from '../../../components/AppText';
+import { BottomCTA, Button, FormField, TextField } from '../../../components/ds';
+import { Empty, Header, IconButton, Screen } from '../../../components/ui';
 import { meetingDate } from '../../../components/ProposalCard';
 import { newRoomClientId, proposeOn } from '../../../lib/rooms-sync';
 import { useAppStore } from '../../../state/app-store';
 import { canAnswerMeeting, canEditSentMeeting, confirmedMeeting } from '../../../domain/actions';
-import { TYPE } from '../../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../../theme/tokens';
 import { meetingPlaces } from '../../../mock/meeting-places';
 import { VenueSuggestions, type VenuePreference } from '../../../components/VenueSuggestions';
 import { useTheme } from '../../../theme/use-theme';
@@ -66,7 +67,6 @@ export default function ProposeMeeting() {
   const past = when && +when <= +now;
   const unchanged = previous && previous.when === when?.toISOString() && previous.place === place.trim() && previous.address === address;
   const ink = { color: t.ink };
-  const field = [styles.field, { color: t.ink, borderColor: t.line, backgroundColor: t.bg }];
   const submit = () => {
     if (!when || !place.trim() || unchanged || sent.current) return;
     if (+when <= Date.now()) { setError('앞으로 만날 시간을 골라주세요.'); return; }
@@ -107,14 +107,14 @@ export default function ProposeMeeting() {
   if (searching) return <Screen edges={['top', 'bottom']}>
     <Header title="장소 검색" onBack={() => setSearching(false)} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-      <TextInput accessibilityLabel="장소 검색" placeholder="가게 이름, 지역 또는 주소" placeholderTextColor={t.sub}
-        value={query} onChangeText={setQuery} maxLength={POLICY.meeting.placeMaxChars} style={field} />
+      <TextField accessibilityLabel="장소 검색" placeholder="가게 이름, 지역 또는 주소"
+        value={query} onChangeText={setQuery} maxLength={POLICY.meeting.placeMaxChars} />
       <VenueSuggestions places={matches} searching={!!query.trim()} onSelect={(item, criteria) => selectPlace(item.place, item.address, item.venueId, criteria)} />
       {matches.length === 0 && <Text style={[TYPE.supporting, { color: t.sub }]}>검색 결과가 없어요.</Text>}
-      {!!query.trim() && <Button variant="secondary" label={'‘' + query.trim() + '’ 직접 입력'} onPress={() => selectPlace(query.trim())} />}
+      {!!query.trim() && <View style={styles.inline}><Button kind="secondary" size={48} label={'‘' + query.trim() + '’ 직접 입력'} onPress={() => selectPlace(query.trim())} /></View>}
     </ScrollView>
   </Screen>;
-  return <Screen edges={['top', 'bottom']}>
+  return <Screen>
     <Header title={title} onBack={back} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
@@ -134,46 +134,43 @@ export default function ProposeMeeting() {
               const date = new Date(y, m, d), selected = day?.getTime() === +date, disabled = +date < +today;
               return <Pressable key={d} accessibilityRole="button" accessibilityLabel={meetingDate.format(date)} accessibilityState={{ selected, disabled }}
                 disabled={disabled} onPress={() => { setDay(date); setError(''); }} style={styles.cell}>
-                <View style={[styles.num, selected && { backgroundColor: t.mark }, !selected && +date === +today && { borderWidth: 1, borderColor: t.line }]}>
+                <View style={[styles.num, selected && { backgroundColor: t.mark }, !selected && +date === +today && { backgroundColor: t.fill }]}>
                   <Text style={[TYPE.action, { color: selected ? t.onMark : t.ink, opacity: disabled ? 0.28 : 1 }]}>{d}</Text>
                 </View>
               </Pressable>;
             })}
           </View>
         </View>
-        <View style={styles.group}><Text style={[TYPE.label, ink]}>만날 시간</Text>
-          <TextInput accessibilityLabel="만날 시간, 24시간 기준" placeholder="예: 18:30" keyboardType="number-pad" placeholderTextColor={t.sub}
-            value={time} onChangeText={value => { const n = value.replace(/\D/g, '').slice(0, 4); setTime(n.length > 2 ? n.slice(0, 2) + ':' + n.slice(2) : n); setError(''); }} style={field} />
-          {((time.length === 5 && !validTime) || past || error) ? <Text style={[TYPE.caption, { color: t.danger }]}>{error || (past ? '앞으로 만날 시간을 골라주세요.' : '00:00부터 23:59 사이로 입력해주세요.')}</Text> : null}
-        </View>
-        <View style={styles.group}><Text style={[TYPE.label, ink]}>만날 장소</Text>
+        <FormField label="만날 시간" error={((time.length === 5 && !validTime) || past || error) ? (error || (past ? '앞으로 만날 시간을 골라주세요.' : '00:00부터 23:59 사이로 입력해주세요.')) : undefined}>
+          <TextField accessibilityLabel="만날 시간, 24시간 기준" placeholder="예: 18:30" keyboardType="number-pad" invalid={(time.length === 5 && !validTime) || !!past || !!error}
+            value={time} onChangeText={value => { const n = value.replace(/\D/g, '').slice(0, 4); setTime(n.length > 2 ? n.slice(0, 2) + ':' + n.slice(2) : n); setError(''); }} />
+        </FormField>
+        <FormField label="만날 장소">
           <Pressable accessibilityRole="button" accessibilityLabel={place ? '장소 변경' : '장소 검색'}
             onPress={() => { setQuery(''); setSearching(true); }}
-            style={[styles.placeField, { borderColor: t.line }]}>
+            style={[styles.placeField, { backgroundColor: t.fill }]}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[TYPE.body, { color: place ? t.ink : t.sub }]}>{place || '가게 이름이나 지역으로 검색'}</Text>
+              <Text style={[TYPE.body, { color: place ? t.ink : t.placeholder }]}>{place || '가게 이름이나 지역으로 검색'}</Text>
               {!!address && <Text style={[TYPE.supporting, { color: t.sub }]}>{address}</Text>}
             </View>
             <Text style={[TYPE.action, { color: t.sub }]}>{place ? '변경' : '검색'}</Text>
           </Pressable>
-        </View>
+        </FormField>
       </ScrollView>
-      <View style={styles.footer}>
+      <BottomCTA>
         <Button label={edit ? '수정한 제안 보내기' : replyTo ? '변경 제안 보내기' : '약속 제안 보내기'} disabled={!when || !!past || !place.trim() || !!unchanged} onPress={submit} />
-      </View>
+      </BottomCTA>
     </KeyboardAvoidingView>
   </Screen>;
 }
 
 const styles = StyleSheet.create({
-  body: { padding: 20, gap: 20 },
+  body: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.lx, gap: SPACE.xl },
   month: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   week: { width: '14.2857%', height: 28, alignItems: 'center', justifyContent: 'center' },
   cell: { width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center' },
   num: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  group: { gap: 6 },
-  placeField: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 12, paddingStart: 14, paddingEnd: 20, paddingVertical: 12, minHeight: 48 },
-  field: { ...TYPE.body, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, height: 48 },
-  footer: { paddingHorizontal: 20, paddingVertical: 10 },
+  placeField: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, borderRadius: RADIUS.m, paddingHorizontal: SPACE.l, paddingVertical: SPACE.m, minHeight: 52 },
+  inline: { flexDirection: 'row' },
 });

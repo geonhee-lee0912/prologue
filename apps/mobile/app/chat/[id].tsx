@@ -43,8 +43,8 @@ const messageTime = new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: 
 function MenuItem({ label, onPress, disabled }: { label: string; onPress?: () => void; disabled?: boolean }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={styles.menuItem}>
-      <Text style={{ ...TYPE.action, color: disabled ? t.sub : t.ink }}>{label}</Text>
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: t.fill }]}>
+      <Text style={{ ...TYPE.body, color: disabled ? t.placeholder : t.ink }}>{label}</Text>
     </Pressable>
   );
 }
@@ -196,7 +196,7 @@ function PersonChat({ colors }: { colors: ChatColors }) {
         onPress={() => setMenuOpen(false)}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[styles.menu, { backgroundColor: t.bg, borderColor: t.line }]}>
+      <View style={[styles.menu, { backgroundColor: t.bg }]}>
         {!connection.ended && <MenuItem label="약속 보내기" onPress={() => {
           setMenuOpen(false);
           router.push({ pathname: '/chat/meeting/[id]', params: { id: connection.id } });
@@ -311,8 +311,9 @@ const styles = StyleSheet.create({
   headerBack: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   headerPerson: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   roomName: { ...TYPE.body, fontWeight: '700', flexShrink: 1 },
-  menu: { position: 'absolute', right: SPACE.m, top: SPACE.xs, zIndex: 10, borderWidth: 1, borderRadius: RADIUS.chip, paddingVertical: SPACE.xs, minWidth: 180 },
-  menuItem: { paddingVertical: SPACE.s, paddingHorizontal: SPACE.m },
+  menu: { position: 'absolute', right: SPACE.m, top: SPACE.xs, zIndex: 10, borderRadius: RADIUS.l, paddingVertical: SPACE.s, minWidth: 180, overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  menuItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: SPACE.lx },
   notice: { ...TYPE.caption, textAlign: 'center', paddingVertical: SPACE.s },
   firstPage: { borderTopWidth: 0, borderRadius: RADIUS.card, paddingHorizontal: SPACE.l, marginTop: SPACE.xs },
   statusGroup: { alignSelf: 'stretch', marginTop: SPACE.l, marginBottom: SPACE.s, paddingHorizontal: SPACE.m, gap: SPACE.xs },

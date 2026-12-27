@@ -236,7 +236,7 @@ export default {
         { id: 'confirmed', name: '확정된 약속', shot: { setup: after(offered, accepted), go: WALK, fixed: true, expect: '님과의 약속' }, note: '주소가 있으면 네이버지도로 열어 볼 수 있습니다. 직접 적은 장소에는 지도 단추가 없습니다.' },
         { id: 'pending', name: '변경 제안 중', shot: { setup: after(offered, accepted, () => { const { app } = window; const p = app.find('mock/meeting-places.ts').meetingPlaces[1]; const m = app.get().meetings[0];
           app.get().sendToPerson('preview-connection-1', '약속 변경 제안', { when: m.date, place: p.place, address: p.address, venueId: p.venueId }, 'weekend-walk'); }), go: WALK, fixed: true, expect: '두 분이 동의하면 이 일정으로 바뀌어요.' }, note: '보낸 변경 제안이 답을 기다립니다.' },
-        { id: 'cancel', name: '취소 확인', shot: { setup: after(offered, accepted), go: WALK, tap: ['약속 취소'], fixed: true, expect: '이 약속을 취소할까요?' }, note: '한 번 더 묻습니다. 까닭은 묻지 않습니다.' },
+        { id: 'cancel', name: '취소 확인', shot: { setup: after(offered, accepted), go: WALK, tap: ['약속 취소'], fixed: true, expect: '이 약속을 취소할까요?' }, note: '확인창으로 한 번 더 묻습니다. 까닭은 묻지 않습니다.' },
       ],
     },
     {
