@@ -5,7 +5,7 @@ import { Text } from '../../components/AppText';
 import { PreferenceRow, SettingsPage, SettingsGroup, SettingsRow } from '../../components/SettingsList';
 import { useLetterAlerts } from '../../lib/use-letter-alerts';
 import { useAppStore } from '../../state/app-store';
-import { COLORS, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, TYPE } from '../../theme/tokens';
 
 export default function NotificationsScreen() {
   const router = useRouter();
@@ -22,7 +22,7 @@ export default function NotificationsScreen() {
       <PreferenceRow title="새 편지 알림" value={alerts.enabled} disabled={alerts.busy}
         hint="갈피가 새 소개 편지를 보내면 도착 소식을 받아요." onChange={alerts.toggle} />
       {alerts.permission === 'settings' && <SettingsRow label="기기에서 알림 허용하기" onPress={() => void alerts.toggle(true)} />}
-      {alerts.failed && <Text accessibilityRole="alert" style={[TYPE.supporting,{color: COLORS.danger}]}>알림 설정을 확인하지 못했어요. 다시 시도해 주세요.</Text>}
+      {alerts.failed && <Text accessibilityRole="alert" style={[TYPE.supporting, { color: COLORS.danger, paddingHorizontal: GUTTER.screen }]}>알림 설정을 확인하지 못했어요. 다시 시도해 주세요.</Text>}
     </SettingsGroup>
     <SettingsGroup title="대화">
       <PreferenceRow title="대화와 약속 알림" value={peopleAlerts} onChange={value => setSetting('peopleAlerts', value)}

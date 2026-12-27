@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
-import { Button } from '../../components/ui';
+import { Button, confirm } from '../../components/ds';
 import { findSafetySubject } from '../../domain/connection-safety';
 import { GALPI_FAILURE_TEXT } from '../../domain/galpi-sync';
 import { blockLetterOn, blockServerRoomLetterOn, type LetterSyncResult } from '../../lib/letters-sync';
@@ -28,6 +28,9 @@ export default function SafetyScreen() {
   const [blocking, setBlocking] = useState(false);
   const [blockFailure, setBlockFailure] = useState<Exclude<LetterSyncResult, 'ok'>>();
   const block = async () => {
+    // 되돌리기 어려운 일 — 화면에는 옅은 빨강 버튼, 확인창 안에 빨간 버튼 (디자인 시스템)
+    const ok = await confirm({ title: `${name} 님을 차단할까요?`, message: '서로의 프로필과 대화가 닫히고 예정된 약속도 취소돼요.', confirmLabel: '차단하기', danger: true });
+    if (!ok) return;
     // 서버 대화방은 대화방 번호가 편지 번호라 편지 차단으로 서버에 남긴다 (사람과의 대화 설계 4장 10번)
     if (room && !serverRooms) { blockRoom({ roomId: room.id }); return; }
     const target = room ? room.letterId : letterId;
@@ -50,8 +53,8 @@ export default function SafetyScreen() {
         <Text accessibilityRole="header" style={TYPE.title}>{name ? name + ' 님' : '상대를 찾을 수 없어요'}</Text>
         {!!name && <Text style={styles.hint}>{blocked ? '차단한 상대예요. 다시 소개되거나 메시지를 받을 수 없어요.' :
           '차단하면 서로의 프로필과 대화가 닫히고 예정된 약속도 취소돼요. 상대에게 차단 사실을 따로 알리지 않아요.'}</Text>}
-        {!!name && !blocked && <View style={styles.action}><Button label="이 상대 차단하기" variant="secondary"
-          disabled={blocking} onPress={() => void block()} /></View>}
+        {!!name && !blocked && <View style={styles.action}><Button label="이 상대 차단하기" kind="dangerWeak"
+          loading={blocking} onPress={() => void block()} /></View>}
         {!!name && !blocked && blockFailure && <Text style={styles.hint} accessibilityLiveRegion="polite">
           {blockFailure === 'login' ? GALPI_FAILURE_TEXT.login : '차단을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}</Text>}
         </View>

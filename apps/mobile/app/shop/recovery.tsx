@@ -3,9 +3,10 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { Button, Header, Screen } from '../../components/ui';
+import { Button } from '../../components/ds';
+import { Header, Screen } from '../../components/ui';
 import { applyRecoveryAction, demoGrants, demoKey, type DemoOrder, type RecoveryAction } from '../../mock/billing-recovery';
-import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function DemoRecovery() {
@@ -46,7 +47,7 @@ export default function DemoRecovery() {
     finally { setBusy(false); }
   }
   const button = (label: string, action: RecoveryAction, secondary = false) =>
-    <Button label={label} disabled={busy} variant={secondary ? 'secondary' : 'primary'} onPress={() => { void act(action); }} />;
+    <Button label={label} disabled={busy} kind={secondary ? 'secondary' : 'primary'} onPress={() => { void act(action); }} />;
   const phase = order?.phase;
   const grants = order ? demoGrants(order) : [];
   const checking = phase === 'approved' || phase === 'declined' || phase === 'voided';
@@ -89,9 +90,9 @@ export default function DemoRecovery() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: SPACE.xl, gap: SPACE.m },
-  icon: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.s },
-  panel: { padding: SPACE.l, gap: SPACE.m, borderRadius: RADIUS.card },
+  content: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl, gap: SPACE.m },
+  icon: { width: 48, height: 48, borderRadius: RADIUS.m, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.s },
+  panel: { padding: SPACE.l, gap: SPACE.m, borderRadius: RADIUS.l },
   balance: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   actions: { flexDirection: 'row', gap: SPACE.s },
 });

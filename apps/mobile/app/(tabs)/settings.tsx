@@ -1,16 +1,15 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { DevPanel } from '../../components/DevPanel';
 import { Photo } from '../../components/Photo';
 import { PreferenceRow, SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { Text } from '../../components/AppText';
-import { Button } from '../../components/ui';
+import { ListRow, SectionBand, confirm } from '../../components/ds';
 import { signOut } from '../../lib/account-session';
 import { useAppStore } from '../../state/app-store';
 import { useNoShowView } from '../../state/use-standing';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, TYPE } from '../../theme/tokens';
 
 export default function SettingsTab() {
   const router = useRouter();
@@ -23,20 +22,20 @@ export default function SettingsTab() {
   const newsToGalpi = useAppStore(s => s.settings.newsToGalpi !== false);
   const setSetting = useAppStore(s => s.setSetting);
   const [showScenarios, setShowScenarios] = useState(false);
-  const [confirmLogout, setConfirmLogout] = useState(false);
   const logout = async () => {
     await signOut();
     // 이 기기에 남은 내 프로필을 다음 계정이 보지 않게 비운다
     useAppStore.getState().resetAccountData();
     router.replace('/a01-splash');
   };
+  const askLogout = async () => {
+    const ok = await confirm({ title: '이 기기에서 로그아웃할까요?', message: '다시 로그인하면 소개와 대화가 그대로 있어요.', confirmLabel: '로그아웃' });
+    if (ok) await logout();
+  };
   return <SettingsPage title="설정" back={() => router.canGoBack() ? router.back() : router.replace('/friends')}>
-    <Pressable accessibilityRole="button" accessibilityLabel="내 프로필 보기" style={styles.profile}
-      onPress={() => router.push('/me/profile')}>
-      <Photo uri={profile?.photos[0] ?? null} name={name} width={48} height={48} rounded={16} />
-      <View style={styles.copy}><Text style={TYPE.heading}>{name}</Text><Text style={styles.sub}>내 프로필</Text></View>
-      <Ionicons name="chevron-forward" size={17} color={COLORS.sub} />
-    </Pressable>
+    <ListRow onPress={() => router.push('/me/profile')} accessibilityLabel="내 프로필 보기" arrow dense
+      left={<Photo uri={profile?.photos[0] ?? null} name={name} width={56} height={56} rounded={28} />}
+      title={<Text style={[TYPE.heading, styles.ink]}>{name}</Text>} description="내 프로필" />
     <SettingsGroup title="나의 소개">
       <SettingsRow icon="options-outline" label="소개 기준과 쉬기" detail={paused ? '쉬는 중' : undefined}
         onPress={() => router.push('/me/introduction-settings')} />
@@ -62,27 +61,15 @@ export default function SettingsTab() {
     </SettingsGroup>
     <SettingsGroup title="도움과 계정">
       <SettingsRow icon="help-circle-outline" label="고객센터·약관" onPress={() => router.push('/my/help')} />
-      {confirmLogout ? <View style={styles.confirm}>
-        <Text style={TYPE.body}>이 기기에서 로그아웃할까요?</Text>
-        <Text style={styles.sub}>다시 로그인하면 소개와 대화가 그대로 있어요.</Text>
-        <View style={styles.confirmButtons}>
-          <View style={styles.copy}><Button variant="secondary" label="취소" onPress={() => setConfirmLogout(false)} /></View>
-          <View style={styles.copy}><Button label="로그아웃" onPress={() => void logout()} /></View>
-        </View>
-      </View> : <SettingsRow label="로그아웃" onPress={() => setConfirmLogout(true)} />}
+      <SettingsRow label="로그아웃" onPress={() => void askLogout()} />
       <SettingsRow label="회원 탈퇴" onPress={() => router.push(__DEV__ ? '/my/j07-withdraw?mode=preview' : '/my/j07-withdraw')} />
     </SettingsGroup>
-    {__DEV__ && <View style={styles.dev}><SettingsRow label="미리보기 시나리오" onPress={() => setShowScenarios(!showScenarios)} />
-      {showScenarios && <DevPanel />}</View>}
+    {__DEV__ && <View><SectionBand /><SettingsRow label="미리보기 시나리오" onPress={() => setShowScenarios(!showScenarios)} />
+      {showScenarios && <View style={styles.dev}><DevPanel /></View>}</View>}
   </SettingsPage>;
 }
 
 const styles = StyleSheet.create({
-  profile: { margin: SPACE.l, marginBottom: 0, padding: SPACE.l, backgroundColor: COLORS.fill,
-    borderRadius: 16, minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
-  copy: { flex: 1, gap: 2 },
-  sub: { ...TYPE.supporting, color: COLORS.sub },
-  dev: { paddingHorizontal: SPACE.l },
-  confirm: { gap: SPACE.xs, paddingVertical: SPACE.m },
-  confirmButtons: { flexDirection: 'row', gap: SPACE.s, marginTop: SPACE.s },
+  ink: { color: COLORS.ink },
+  dev: { paddingHorizontal: GUTTER.screen },
 });

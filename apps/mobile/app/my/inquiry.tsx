@@ -3,10 +3,11 @@ import { POLICY } from '@prologue/shared/policy';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../components/AppText';
-import { Button, Header, Screen } from '../../components/ui';
+import { Text } from '../../components/AppText';
+import { BottomCTA, Box, Button, FormField, PageTitle, TextField } from '../../components/ds';
+import { Header, Screen } from '../../components/ui';
 import { heldInquiryPass, sendInquiry, type SendInquiryResult } from '../../lib/inquiry';
-import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../../theme/tokens';
 
 const COPY: Record<InquiryKind, { title: string; placeholder: string }> = {
   service: { title: '무엇을 도와드릴까요?', placeholder: '예: 연결권이 어떻게 쓰였는지 궁금해요.' },
@@ -46,64 +47,49 @@ export default function Inquiry() {
     else setFailure(FAILURE[result]);
   }
 
-  return <Screen edges={['top', 'bottom']}>
+  return <Screen edges={['top']}>
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Header title={INQUIRY_KINDS[kind]} onBack={close} divider={false} />
+      <Header title={INQUIRY_KINDS[kind]} onBack={close} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
-        <Text accessibilityRole="header" style={styles.title}>{sent ? '문의를 보냈어요' : title}</Text>
-        <Text style={styles.sub}>{sent ? '운영팀이 읽고, 적어 주신 이메일로 답해 드릴게요.' : '운영팀이 직접 읽고 이메일로 답해 드려요.'}</Text>
-        {!sent && <>
-          {suspension && <View style={styles.reason}>
+        <PageTitle size="hero" title={sent ? '문의를 보냈어요' : title}
+          description={sent ? '운영팀이 읽고, 적어 주신 이메일로 답해 드릴게요.' : '운영팀이 직접 읽고 이메일로 답해 드려요.'} />
+        {!sent && <View style={styles.fields}>
+          {suspension && <Box style={styles.reason}>
             <Text style={styles.label}>정지 사유</Text>
             <Text style={styles.reasonText}>{suspensionReasonText(suspension.reason)}</Text>
-            <Text style={[styles.hint, styles.reasonHint]}>다른 사람을 지키기 위해 자세한 내용은 알려 드리지 않아요.</Text>
-          </View>}
-          <View style={styles.field}>
-            <Text style={styles.label}>문의 내용</Text>
-            <TextInput accessibilityLabel="문의 내용" value={body} onChangeText={setBody} multiline maxLength={POLICY.inquiry.maxChars} textAlignVertical="top"
-              placeholder={placeholder} placeholderTextColor={COLORS.sub} style={[styles.input, styles.long]} />
-            <View style={styles.under}>
-              <Text style={styles.hint}>상대방의 이름이나 연락처는 적지 말아 주세요.</Text>
-              <Text style={styles.count}>{body.length}/{POLICY.inquiry.maxChars}</Text>
-            </View>
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>답을 받을 이메일</Text>
-            <TextInput accessibilityLabel="답을 받을 이메일" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address"
-              autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress"
-              placeholder="name@example.com" placeholderTextColor={COLORS.sub} style={styles.input} />
-            <Text style={[styles.hint, styles.emailHint]}>답을 보낼 때만 써요.</Text>
-          </View>
-        </>}
+            <Text style={styles.hint}>다른 사람을 지키기 위해 자세한 내용은 알려 드리지 않아요.</Text>
+          </Box>}
+          <FormField label="문의 내용" help={<View style={styles.under}>
+            <Text style={styles.hint}>상대방의 이름이나 연락처는 적지 말아 주세요.</Text>
+            <Text style={styles.count}>{body.length}/{POLICY.inquiry.maxChars}</Text>
+          </View>}>
+            <TextField accessibilityLabel="문의 내용" value={body} onChangeText={setBody} multiline maxLength={POLICY.inquiry.maxChars}
+              placeholder={placeholder} style={styles.long} />
+          </FormField>
+          <FormField label="답을 받을 이메일" help="답을 보낼 때만 써요.">
+            <TextField accessibilityLabel="답을 받을 이메일" value={email} onChangeText={setEmail} maxLength={254} keyboardType="email-address"
+              autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="emailAddress" placeholder="name@example.com" />
+          </FormField>
+        </View>}
       </ScrollView>
-      <View style={styles.footer}>
-        {failure && <Text accessibilityLiveRegion="polite" style={styles.failure}>{failure}</Text>}
-        <View style={styles.button}>
-          {sent ? <Button label="확인" onPress={close} />
-            : <Button label={sending ? '보내는 중' : '보내기'} disabled={!body.trim() || !email.trim() || sending} onPress={() => void submit()} />}
-        </View>
-      </View>
+      <BottomCTA above={failure ? <Text accessibilityLiveRegion="polite" style={styles.failure}>{failure}</Text> : undefined}>
+        {sent ? <Button label="확인" onPress={close} />
+          : <Button label="보내기" loading={sending} disabled={!body.trim() || !email.trim()} onPress={() => void submit()} />}
+      </BottomCTA>
     </KeyboardAvoidingView>
   </Screen>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
-  title: { ...TYPE.hero, color: COLORS.ink },
-  sub: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
-  reason: { marginTop: SPACE.xl, paddingVertical: SPACE.xl, borderTopWidth: 1, borderBottomWidth: 1, borderColor: COLORS.line },
+  body: { paddingBottom: SPACE.xl },
+  fields: { paddingHorizontal: GUTTER.screen, gap: SPACE.xl },
+  reason: { gap: SPACE.xs },
   reasonText: { ...TYPE.body, color: COLORS.ink },
-  reasonHint: { marginTop: SPACE.xs },
-  field: { marginTop: SPACE.xl },
-  label: { ...TYPE.label, color: COLORS.ink, marginBottom: SPACE.s },
-  input: { ...TYPE.body, borderRadius: RADIUS.chip, borderWidth: 1, borderColor: COLORS.line, padding: SPACE.m, color: COLORS.ink },
+  label: { ...TYPE.action, color: COLORS.ink },
   long: { minHeight: 132 },
-  under: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACE.m, marginTop: SPACE.s },
-  hint: { ...TYPE.supporting, color: COLORS.sub, flexShrink: 1 },
-  emailHint: { marginTop: SPACE.s },
+  under: { flexDirection: 'row', justifyContent: 'space-between', gap: SPACE.m },
+  hint: { fontSize: 13, lineHeight: 18, color: COLORS.sub, flexShrink: 1 },
   count: { ...TYPE.caption, color: COLORS.sub },
-  footer: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.l, gap: SPACE.m },
-  button: { flexDirection: 'row' },
-  failure: { ...TYPE.supporting, color: COLORS.ink },
+  failure: { ...TYPE.supporting, color: COLORS.danger, textAlign: 'center' },
 });

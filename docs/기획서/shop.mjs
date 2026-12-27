@@ -118,7 +118,7 @@ export default {
       ],
       states: [
         { id: 'default', name: '처음 모습', shot: at('waiting', '/settings', { expect: '회원 탈퇴' }), note: '맨 아래 "미리보기 시나리오"는 검토용이라 출시 앱에는 없습니다.' },
-        { id: 'logout', name: '로그아웃 확인', shot: at('waiting', '/settings', { tap: ['로그아웃'], expect: '이 기기에서 로그아웃할까요?' }), note: '그 자리에서 한 번 더 묻습니다.' },
+        { id: 'logout', name: '로그아웃 확인', shot: at('waiting', '/settings', { tap: ['로그아웃'], expect: '이 기기에서 로그아웃할까요?' }), note: '확인창으로 한 번 더 묻습니다.' },
       ],
     },
     {
@@ -170,8 +170,8 @@ export default {
         { text: '차단을 푸는 자리가 없습니다.', status: 'ask', from: CODE },
       ],
       states: [
-        { id: 'person', name: '차단하기', shot: room('/my/safety?roomId=ROOM', { fixed: true, expect: '이 상대 차단하기' }), note: '무엇이 닫히는지 먼저 알려 줍니다.' },
-        { id: 'blocked', name: '차단한 뒤', shot: room('/my/safety?roomId=ROOM', { fixed: true, tap: ['이 상대 차단하기'], expect: '차단한 상대예요' }), note: '차단한 뒤에도 신고할 수 있습니다.' },
+        { id: 'person', name: '차단하기', shot: room('/my/safety?roomId=ROOM', { fixed: true, expect: '이 상대 차단하기' }), note: '무엇이 닫히는지 먼저 알려 줍니다. 버튼을 누르면 확인창으로 한 번 더 묻습니다.' },
+        { id: 'blocked', name: '차단한 뒤', shot: room('/my/safety?roomId=ROOM', { fixed: true, tap: ['이 상대 차단하기', '차단하기'], expect: '차단한 상대예요' }), note: '차단한 뒤에도 신고할 수 있습니다.' },
         { id: 'sealed', name: '공개 전 편지에서', shot: { setup: after(scenario('letterOne'), () => { const { app } = window; app.set({ letters: app.get().letters.map(l => ({ ...l, profiles: {} })) }); }), go: '/my/safety?letterId=L-one', fixed: true, expect: '상대를 찾을 수 없어요' },
           note: '로그인한 계정에서 두 사람이 프로필 공개에 동의하기 전의 모습입니다. 서버가 이름을 보내지 않아 차단과 신고 버튼이 모두 사라집니다.',
           },

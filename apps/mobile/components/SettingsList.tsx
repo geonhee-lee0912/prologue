@@ -7,17 +7,17 @@ import { ListHeader, ListRow, SectionBand, Switch } from './ds';
 import { Header, Screen, type IconName } from './ui';
 
 /** 설정 화면 — 묶음 사이에 회색 띠(디자인 시스템 구역 나눔) */
-export function SettingsPage({ title, back, children }: { title: string; back: () => void; children: ReactNode }) {
+export function SettingsPage({ title, back, children, footer }: { title: string; back: () => void; children: ReactNode; footer?: ReactNode }) {
   const items = Children.toArray(children);
-  return <Screen edges={['top', 'bottom']}>
+  return <Screen edges={footer ? ['top'] : ['top', 'bottom']}>
     <Header title={title} onBack={back} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
       {items.map((child, i) => {
-        const previous = items[i - 1];
-        const between = isValidElement(child) && child.type === SettingsGroup && isValidElement(previous) && previous.type === SettingsGroup;
+        const between = i > 0 && isValidElement(child) && child.type === SettingsGroup;
         return <Fragment key={isValidElement(child) ? child.key ?? i : i}>{between && <SectionBand />}{child}</Fragment>;
       })}
     </ScrollView>
+    {footer && <View style={styles.footer}>{footer}</View>}
   </Screen>;
 }
 
@@ -51,5 +51,6 @@ export function PreferenceRow({ title, hint, value, disabled, onChange }: {
 const styles = StyleSheet.create({
   content: { alignSelf: 'center', width: '100%', maxWidth: 560, paddingBottom: SPACE.xxl },
   group: { paddingBottom: SPACE.s },
+  footer: { alignSelf: 'center', width: '100%', maxWidth: 560 },
   danger: { color: COLORS.danger },
 });

@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
+import { Box, ListRow } from '../../components/ds';
 import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { signupDocumentIds, signupDocuments } from '../../domain/signup-documents';
-import { GUTTER, RADIUS, COLORS, SPACE, TYPE } from '../../theme/tokens';
-import { Ionicons } from '@expo/vector-icons';
+import { COLORS, GUTTER, SPACE, TYPE } from '../../theme/tokens';
 
 const questions = [
   { title: '내 사진은 누가 보나요?', answer: '갈피가 소개한 한 분에게 첫 편지의 우표로 대표 사진이 보여요. 추가 사진과 전체 프로필은 두 분이 모두 공개에 동의하면 열려요.' },
@@ -20,12 +20,9 @@ export default function Help() {
   return <SettingsPage title="고객센터·약관" back={() => router.canGoBack() ? router.back() : router.replace('/settings')}>
     <SettingsGroup title="자주 묻는 질문">
       {questions.map(q => <View key={q.title}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: opened === q.title }}
-          style={styles.row} onPress={() => setOpened(opened === q.title ? null : q.title)}>
-          <Text style={styles.question}>{q.title}</Text>
-          <Ionicons name={opened === q.title ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.placeholder} />
-        </Pressable>
-        {opened === q.title && <Text style={styles.answer}>{q.answer}</Text>}
+        <ListRow title={q.title} arrow={opened === q.title ? 'up' : 'down'} accessibilityState={{ expanded: opened === q.title }}
+          onPress={() => setOpened(opened === q.title ? null : q.title)} />
+        {opened === q.title && <Box style={styles.answer}><Text style={styles.answerText}>{q.answer}</Text></Box>}
       </View>)}
     </SettingsGroup>
     <SettingsGroup title="문의">
@@ -39,7 +36,6 @@ export default function Help() {
   </SettingsPage>;
 }
 const styles = StyleSheet.create({
-  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l },
-  question: { ...TYPE.body, color: COLORS.ink, flex: 1 },
-  answer: { ...TYPE.supporting, color: COLORS.sub, backgroundColor: COLORS.fill, borderRadius: RADIUS.l, padding: SPACE.l, marginHorizontal: GUTTER.screen, marginBottom: SPACE.s },
+  answer: { marginHorizontal: GUTTER.screen, marginBottom: SPACE.s },
+  answerText: { ...TYPE.supporting, color: COLORS.sub },
 });

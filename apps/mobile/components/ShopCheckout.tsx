@@ -1,19 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { refundNotice } from '../domain/refund-notice';
 import { gathering } from '../domain/launch';
 import { membershipMonths, STORE_PRICE_PLACEHOLDER, type ShopProduct } from '../domain/shop';
 import { useAppStore } from '../state/app-store';
-import { RADIUS, SPACE, TYPE } from '../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
-import { profileSheetEdges } from './profile-sheet-insets';
+import { BottomCTA, Button, Sheet, TextButton } from './ds';
 import { Check } from './ProfileFields';
-import { Button } from './ui';
 
-export function ShopCheckout({ product, onReturn, secondary }: { product: ShopProduct; onReturn: () => void; secondary?: boolean }) {
+export function ShopCheckout({ product, onReturn, secondary, extra }: { product: ShopProduct; onReturn: () => void; secondary?: boolean; /** 같은 줄 오른쪽에 둘 주 버튼 */ extra?: ReactNode }) {
   const theme = useTheme();
   const order = useAppStore(s => s.shopLedger.order);
   const open = useAppStore(s => s.beginShopCheckout);
@@ -43,31 +41,29 @@ export function ShopCheckout({ product, onReturn, secondary }: { product: ShopPr
   if (beforeLaunch && !order) return <View style={styles.footer}>
     <Text style={[TYPE.supporting, { color: theme.sub }]}>소개가 열리기 전에는 모든 기능이 무료예요. 소개가 열리면 구매할 수 있어요.</Text>
   </View>;
-  return <View style={styles.footer}>
-    {pending && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>결제를 확인하고 있어요. 확인되면 {member ? '바로 멤버십이 시작돼요' : conditionCheck ? '인증 1건이 들어와요' : '내 연결권에 한 장이 들어와요'}.</Text>}
-    {failed && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, { color: theme.sub }]}>모의 결제에 실패했어요. 다시 시도할 수 있어요.</Text>}
-    <View style={styles.actions}>
-      <Button variant={secondary && !pending && !failed ? 'secondary' : 'primary'} disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
+  const note = pending ? `결제를 확인하고 있어요. 확인되면 ${member ? '바로 멤버십이 시작돼요' : conditionCheck ? '인증 1건이 들어와요' : '내 연결권에 한 장이 들어와요'}.`
+    : failed ? '모의 결제에 실패했어요. 다시 시도할 수 있어요.' : undefined;
+  return <>
+    <BottomCTA above={note && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, styles.center, { color: theme.sub }]}>{note}</Text>}>
+      <Button kind={secondary && !pending && !failed ? 'secondary' : 'primary'} disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
         label={!__DEV__ ? '판매 준비 중' : pending ? '결제 내역 확인' : failed ? '다시 모의 구매하기' : '모의 구매하기'}
         onPress={() => pending ? setChecking(true) : open(product)} />
-    </View>
-    {(isReview || (pending && checking)) && <Modal transparent animationType="slide" onRequestClose={close}>
-      <View style={styles.overlay}>
-        <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
-        <SafeAreaView edges={profileSheetEdges} accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.bg }]}>
-          <View style={[styles.handle, { backgroundColor: theme.line }]} />
-          <ScrollView contentContainerStyle={styles.body}>
+      {extra}
+    </BottomCTA>
+    <Sheet visible={isReview || (pending && checking)} onClose={close}
+      footer={pending ? <>
+        <Button kind="secondary" label="실패 응답" onPress={() => resolve('failed')} />
+        <Button label="승인 응답" onPress={() => resolve('paid')} />
+      </> : <>
+        <Button label="취소" kind="secondary" onPress={() => resolve('cancelled')} />
+        <Button label="모의 구매 확정" disabled={conditionCheck && !agreed} onPress={() => resolve('paid')} />
+      </>}>
+          <View style={styles.body}>
             <Ionicons name={member ? 'chatbubbles-outline' : conditionCheck ? 'shield-checkmark-outline' : 'ticket-outline'} size={26} color={theme.mark} />
             {pending ? <>
               <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>모의 결제 결과 확인</Text>
               <Text style={[TYPE.body, { color: theme.sub }]}>이전 구매의 스토어 응답을 선택해 보세요.</Text>
-              <View style={styles.actions}>
-                <Button variant="secondary" label="실패 응답" onPress={() => resolve('failed')} />
-                <Button label="승인 응답" onPress={() => resolve('paid')} />
-              </View>
-              <Pressable accessibilityRole="button" onPress={close} style={styles.wait}>
-                <Text style={[TYPE.action, { color: theme.sub }]}>아직 확인 중</Text>
-              </Pressable>
+              <View style={styles.center}><TextButton label="아직 확인 중" onPress={close} /></View>
             </> : <>
               <Text accessibilityRole="header" style={[TYPE.title, { color: theme.ink }]}>{member ? `멤버십 ${months}개월` : conditionCheck ? '조건 인증 1건' : '연결권 1장'}</Text>
             <Text style={[TYPE.body, { color: theme.sub }]}>{member
@@ -83,16 +79,10 @@ export function ShopCheckout({ product, onReturn, secondary }: { product: ShopPr
               {refundNotice(order?.product ?? product).map(line => <Text key={line} style={[TYPE.supporting, { color: theme.sub }]}>· {line}</Text>)}
             </View>
             {conditionCheck && <Check label="확인을 시작하면 환불할 수 없다는 것을 알았어요" value={agreed} onChange={setAgreed} />}
-            <View style={styles.actions}>
-              <Button label="취소" variant="secondary" onPress={() => resolve('cancelled')} />
-              <Button label="모의 구매 확정" disabled={conditionCheck && !agreed} onPress={() => resolve('paid')} />
-            </View>
             </>}
-          </ScrollView>
-        </SafeAreaView>
-      </View>
-    </Modal>}
-  </View>;
+          </View>
+    </Sheet>
+  </>;
 }
 
 /** 결제 금액 자리 — 스토어 연결 뒤 현지화 가격이 들어간다 */
@@ -106,12 +96,8 @@ export function PriceRow() {
 
 const styles = StyleSheet.create({
   price: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: SPACE.s, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
-  footer: { paddingHorizontal: SPACE.l, paddingTop: SPACE.s, paddingBottom: SPACE.m, gap: SPACE.s },
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.34)' },
-  sheet: { alignSelf: 'center', width: '100%', maxWidth: 520, maxHeight: '90%', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-  handle: { width: 34, height: 4, alignSelf: 'center', borderRadius: RADIUS.chip, marginTop: 10 },
-  body: { padding: SPACE.xl, gap: SPACE.m },
-  actions: { flexDirection: 'row', gap: SPACE.s },
-  refund: { padding: SPACE.m, gap: SPACE.xs, borderRadius: RADIUS.card },
-  wait: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  footer: { paddingHorizontal: GUTTER.cta, paddingTop: SPACE.s, paddingBottom: SPACE.lx, gap: SPACE.s },
+  center: { alignItems: 'center', textAlign: 'center' },
+  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.s, gap: SPACE.m },
+  refund: { padding: SPACE.l, gap: SPACE.xs, borderRadius: RADIUS.l },
 });
