@@ -11,7 +11,7 @@ import { Text } from './AppText';
 import { BottomCTA, Button, Sheet, TextButton } from './ds';
 import { Check } from './ProfileFields';
 
-export function ShopCheckout({ product, onReturn, secondary, extra }: { product: ShopProduct; onReturn: () => void; secondary?: boolean; /** 같은 줄 오른쪽에 둘 주 버튼 */ extra?: ReactNode }) {
+export function ShopCheckout({ product, onReturn, secondary, extra, inline }: { product: ShopProduct; onReturn: () => void; secondary?: boolean; /** 같은 줄 오른쪽에 둘 주 버튼 */ extra?: ReactNode; /** 화면 맨 아래가 아니라 상자 안에 둘 때 */ inline?: boolean }) {
   const theme = useTheme();
   const order = useAppStore(s => s.shopLedger.order);
   const open = useAppStore(s => s.beginShopCheckout);
@@ -43,13 +43,18 @@ export function ShopCheckout({ product, onReturn, secondary, extra }: { product:
   </View>;
   const note = pending ? `결제를 확인하고 있어요. 확인되면 ${member ? '바로 멤버십이 시작돼요' : conditionCheck ? '인증 1건이 들어와요' : '내 연결권에 한 장이 들어와요'}.`
     : failed ? '모의 결제에 실패했어요. 다시 시도할 수 있어요.' : undefined;
+  const noteText = note && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, !inline && styles.center, { color: theme.sub }]}>{note}</Text>;
+  const buy = (size: 56 | 48) => <Button size={size} kind={secondary && !pending && !failed ? 'secondary' : 'primary'} disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
+    label={!__DEV__ ? '판매 준비 중' : pending ? '결제 내역 확인' : failed ? '다시 모의 구매하기' : '모의 구매하기'}
+    onPress={() => pending ? setChecking(true) : open(product)} />;
   return <>
-    <BottomCTA above={note && <Text accessibilityLiveRegion="polite" style={[TYPE.supporting, styles.center, { color: theme.sub }]}>{note}</Text>}>
-      <Button kind={secondary && !pending && !failed ? 'secondary' : 'primary'} disabled={!__DEV__ || (!mine && (order?.status === 'pending' || order?.status === 'review'))}
-        label={!__DEV__ ? '판매 준비 중' : pending ? '결제 내역 확인' : failed ? '다시 모의 구매하기' : '모의 구매하기'}
-        onPress={() => pending ? setChecking(true) : open(product)} />
+    {inline ? <View style={styles.inline}>
+      {noteText}
+      <View style={styles.row}>{buy(48)}{extra}</View>
+    </View> : <BottomCTA above={noteText}>
+      {buy(56)}
       {extra}
-    </BottomCTA>
+    </BottomCTA>}
     <Sheet visible={isReview || (pending && checking)} onClose={close}
       footer={pending ? <>
         <Button kind="secondary" label="실패 응답" onPress={() => resolve('failed')} />
@@ -98,6 +103,8 @@ const styles = StyleSheet.create({
   price: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: SPACE.s, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   footer: { paddingHorizontal: GUTTER.cta, paddingTop: SPACE.s, paddingBottom: SPACE.lx, gap: SPACE.s },
   center: { alignItems: 'center', textAlign: 'center' },
+  inline: { gap: SPACE.s },
+  row: { flexDirection: 'row', gap: SPACE.s },
   body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.s, gap: SPACE.m },
   refund: { padding: SPACE.l, gap: SPACE.xs, borderRadius: RADIUS.l },
 });

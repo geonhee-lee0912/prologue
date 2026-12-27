@@ -1,20 +1,21 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { AreaSelect, Check, ChoiceField, Choices, MbtiField, ReligionField, Field, Group, Input } from '../../components/ProfileFields';
 import { IntroductionPaper } from '../../components/IntroductionPaper';
 import { ProfilePhotos } from '../../components/ProfilePhotos';
 import { ProfileDisclosurePreview } from '../../components/ProfileDisclosurePreview';
 import { IntroductionCriteriaFields } from '../../components/IntroductionCriteriaFields';
-import { Button, Header, Screen } from '../../components/ui';
+import { BottomCTA, Button, TextButton } from '../../components/ds';
+import { Header, Screen } from '../../components/ui';
 import { activityOptions, detailLabels, drinkingChoices, editableProfile, educationKeys, educationLevels, marriageOptions, profileIssues, relationshipPaceOptions, smokingOptions,
   childrenOptions, introductionLimit, livesWithChildrenOptions, raisesChildrenOptions, type DetailKey, type SignupProfile } from '../../domain/signup-profile';
 import { authStorage } from '../../lib/auth-storage';
 import { religionSave, saveProfileToServer, type SaveProfileResult } from '../../lib/profile-server';
 import { liveProfileDeps } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
-import { COLORS as c, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS as c, SPACE, TYPE } from '../../theme/tokens';
 
 const interests = ['산책', '맛집', '카페', '영화', '음악', '독서', '운동', '등산', '여행', '요리', '게임', '전시'];
 const activityPrompts: Record<string, [string, string]> = {
@@ -119,7 +120,7 @@ export default function WriteProfileScreen() {
     if (res.kind !== 'ok') setSaveError('종교 변경을 저장하지 못했어요. 아래 저장 버튼으로 다시 시도해 주세요.');
   }
   function smallAction(label: string, action: () => void) {
-    return <Pressable accessibilityRole="button" onPress={action} style={s.smallAction}><Text style={s.action}>{label}</Text></Pressable>;
+    return <View style={s.smallAction}><TextButton label={label} tone="ink" onPress={action} /></View>;
   }
   function sharedDetail(key: DetailKey) {
     const detail = p.details[key] ?? { value: '', visible: false };
@@ -130,11 +131,11 @@ export default function WriteProfileScreen() {
       {!!detail.value.trim() && <Check label={detailLabels[key] + ' 편지에 공개'} value={detail.visible} onChange={v => change(detail.value, v)} />}
     </Field>;
   }
-  return <Screen edges={['top', 'bottom']}>
+  return <Screen edges={['top']}>
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header title="내 기본 프로필" onBack={() => router.canGoBack() ? router.back() : router.replace('/a03-login?mode=signup&step=consent')}
-        right={p.photos[0] ? <Pressable accessibilityRole="button" accessibilityLabel="상대에게 보이는 모습 미리보기"
-          onPress={() => setPreviewOpen(true)} style={s.headerAction}><Text style={s.headerActionText}>미리보기</Text></Pressable> : undefined} />
+        right={p.photos[0] ? <TextButton label="미리보기" tone="ink" accessibilityLabel="상대에게 보이는 모습 미리보기"
+          onPress={() => setPreviewOpen(true)} /> : undefined} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.body}>
         <IntroductionPaper photoTitle="내 사진" age={age} gender={gender} photo={<ProfilePhotos photos={p.photos}
           onChange={photos => update({ photos })} />}>
@@ -149,12 +150,10 @@ export default function WriteProfileScreen() {
               <Text accessibilityRole="header" style={s.sectionTitle}>내 소개</Text>
               <Text style={s.optional}>선택</Text>
             </View>
-            <View style={s.introBox}>
-              <Input accessibilityLabel="내 소개" multiline textAlignVertical="top" style={s.introInput} maxLength={introductionLimit}
-                placeholder="소개 편지에 담고 싶은 이야기를 적어 주세요"
-                value={p.selfIntroduction ?? ''} onChangeText={value => update({ selfIntroduction: value.slice(0, introductionLimit).replace(/[\uD800-\uDBFF]$/, '') })} />
-              <Text style={s.introCount}>{p.selfIntroduction?.length ?? 0}/{introductionLimit}</Text>
-            </View>
+            <Input accessibilityLabel="내 소개" multiline style={s.introInput} maxLength={introductionLimit}
+              placeholder="소개 편지에 담고 싶은 이야기를 적어 주세요"
+              value={p.selfIntroduction ?? ''} onChangeText={value => update({ selfIntroduction: value.slice(0, introductionLimit).replace(/[\uD800-\uDBFF]$/, '') })} />
+            <Text style={s.introCount}>{p.selfIntroduction?.length ?? 0}/{introductionLimit}</Text>
           </View>
           <Text accessibilityRole="header" style={s.sectionTitle}>내 기본 정보</Text>
           <View style={s.basicFields}>
@@ -259,43 +258,38 @@ export default function WriteProfileScreen() {
           </Field>
         </Group>
         </>}
-        {issues.length > 0 && <Text style={s.remaining} accessibilityLiveRegion="polite">{remainingNote(issues)}</Text>}
-        {saveError && <Text style={s.saveError} accessibilityLiveRegion="polite">{saveError}</Text>}
-        <View style={s.footer}>
-          <Button label={saving ? '저장하고 있어요' : saveError ? '다시 시도' : isSignup ? '저장하고 홈으로' : '수정한 내용 저장'}
-            disabled={issues.length > 0 || saving} onPress={() => void finish()} />
-        </View>
-        {isSignup && <Text style={s.footerNote}>취향과 나에 대한 이야기는 나중에 갈피와 채워가요.</Text>}
       </ScrollView>
+      <BottomCTA
+        above={issues.length > 0 ? <Text style={s.remaining} accessibilityLiveRegion="polite">{remainingNote(issues)}</Text>
+          : saveError ? <Text style={s.saveError} accessibilityLiveRegion="polite">{saveError}</Text> : undefined}
+        below={isSignup ? '취향과 나에 대한 이야기는 나중에 갈피와 채워가요.' : undefined}>
+        <Button label={saveError ? '다시 시도' : isSignup ? '저장하고 홈으로' : '수정한 내용 저장'} loading={saving}
+          disabled={issues.length > 0} onPress={() => void finish()} />
+      </BottomCTA>
     </KeyboardAvoidingView>
     {previewOpen && <ProfileDisclosurePreview draft={p} age={age} onClose={() => setPreviewOpen(false)} />}
   </Screen>;
 }
 
 const s = StyleSheet.create({
-  headerAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACE.s },
-  headerActionText: { ...TYPE.action, color: c.ink },
   page: { width: '100%', maxWidth: 520, alignSelf: 'center', flex: 1 },
   body: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.xl },
   copy: { ...TYPE.supporting, color: c.sub },
   sectionTitle: { ...TYPE.heading, color: c.ink, marginBottom: SPACE.s },
   introSection: { marginBottom: SPACE.xl + SPACE.s },
-  introBox: { height: 120, borderWidth: 1, borderColor: c.line, borderRadius: RADIUS.chip },
-  introInput: { flex: 1, borderWidth: 0, paddingTop: SPACE.m, paddingBottom: SPACE.xs },
-  introCount: { ...TYPE.caption, color: c.sub, alignSelf: 'flex-end', marginRight: SPACE.m, marginBottom: SPACE.s },
+  introInput: { minHeight: 120 },
+  introCount: { ...TYPE.caption, color: c.sub, alignSelf: 'flex-end', marginTop: SPACE.s },
   basicFields: { gap: SPACE.l },
   heightInput: { paddingRight: 52, textAlign: 'left' },
   heightUnit: { position: 'absolute', top: 0, bottom: 0, right: SPACE.m, justifyContent: 'center' },
   unitText: { ...TYPE.body, color: c.sub },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },
-  smallAction: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
-  action: { ...TYPE.action, color: c.mark }, footer: { flexDirection: 'row', marginTop: SPACE.l },
-  footerNote: { ...TYPE.supporting, color: c.sub, textAlign: 'center', marginTop: SPACE.s },
-  saveError: { ...TYPE.supporting, color: c.ink, marginTop: SPACE.l },
+  smallAction: { minHeight: 40, justifyContent: 'center', alignItems: 'flex-start' },
+  saveError: { ...TYPE.supporting, color: c.danger, textAlign: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'baseline', gap: SPACE.s },
   optional: { ...TYPE.supporting, color: c.sub },
   subSection: { gap: SPACE.xl, marginTop: SPACE.s },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line },
   subTitle: { ...TYPE.heading, color: c.ink },
-  remaining: { ...TYPE.supporting, color: c.sub, textAlign: 'center', marginTop: SPACE.xl },
+  remaining: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
 });
