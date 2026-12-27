@@ -20,6 +20,13 @@ describe('디자인 시스템 — 토스 TDS 규칙 (docs/agent/design-system.md
     expect(choiceKind(3, true)).toBe('chips');
   });
 
+  it('알약 막대 한 칸에 글자가 다 들어가지 않으면 칩으로 둔다 (360 폭 기준)', () => {
+    expect(choiceKind(['비흡연', '가끔 흡연', '흡연'], false)).toBe('pill');
+    expect(choiceKind(['여성', '남성'], false)).toBe('pill');
+    expect(choiceKind(['괜찮아요', '상황에 따라 달라요', '어려워요'], false)).toBe('chips');
+    expect(choiceKind(['술은 마시지 않아요', '특별한 날만', '가끔 마셔요', '자주 마셔요'], false)).toBe('chips');
+  });
+
   it('비활성 주 버튼은 흐린 코랄이 아니라 회색이다 (운영자 2026-12-06)', () => {
     expect(buttonColors('primary', true, COLORS)).toEqual({ background: COLORS.line, text: COLORS.sub });
     expect(buttonColors('primary', false, COLORS)).toEqual({ background: COLORS.mark, text: COLORS.onMark });

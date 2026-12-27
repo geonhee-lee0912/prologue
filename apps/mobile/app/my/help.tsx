@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { SettingsGroup, SettingsPage, SettingsRow } from '../../components/SettingsList';
 import { signupDocumentIds, signupDocuments } from '../../domain/signup-documents';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, RADIUS, COLORS, SPACE, TYPE } from '../../theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 
 const questions = [
@@ -23,7 +23,7 @@ export default function Help() {
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: opened === q.title }}
           style={styles.row} onPress={() => setOpened(opened === q.title ? null : q.title)}>
           <Text style={styles.question}>{q.title}</Text>
-          <Ionicons name={opened === q.title ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.sub} />
+          <Ionicons name={opened === q.title ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.placeholder} />
         </Pressable>
         {opened === q.title && <Text style={styles.answer}>{q.answer}</Text>}
       </View>)}
@@ -39,7 +39,7 @@ export default function Help() {
   </SettingsPage>;
 }
 const styles = StyleSheet.create({
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
+  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l },
   question: { ...TYPE.body, color: COLORS.ink, flex: 1 },
-  answer: { ...TYPE.supporting, color: COLORS.sub, backgroundColor: COLORS.fill, borderRadius: 12, padding: SPACE.m, marginBottom: SPACE.s },
+  answer: { ...TYPE.supporting, color: COLORS.sub, backgroundColor: COLORS.fill, borderRadius: RADIUS.l, padding: SPACE.l, marginHorizontal: GUTTER.screen, marginBottom: SPACE.s },
 });

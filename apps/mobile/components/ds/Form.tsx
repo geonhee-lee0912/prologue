@@ -75,7 +75,7 @@ export function Chips({ options, selected, onSelect }: { options: readonly strin
 
 /** 개수에 따라 알약 막대 또는 칩 */
 export function Choice({ options, selected, onSelect, multiple = false, label }: { options: readonly string[]; selected: string | readonly string[]; onSelect: (v: string) => void; multiple?: boolean; label?: string }) {
-  if (choiceKind(options.length, multiple || typeof selected !== 'string') === 'pill' && typeof selected === 'string')
+  if (choiceKind(options, multiple || typeof selected !== 'string') === 'pill' && typeof selected === 'string')
     return <PillChoice options={options} value={selected} onChange={onSelect} label={label} />;
   return <Chips options={options} selected={selected} onSelect={onSelect} />;
 }
@@ -118,7 +118,7 @@ export function CheckCircle({ checked, size = 24 }: { checked: boolean; size?: n
 
 /** 줄 체크 — 동그라미 없이 체크 표시만 (동의 목록 줄) */
 export function CheckMark({ checked, size = 24 }: { checked: boolean; size?: number }) {
-  return <Ionicons accessible={false} name="checkmark" size={size} color={checked ? COLORS.mark : COLORS.lineStrong} />;
+  return <Ionicons accessible={false} name="checkmark" size={size} color={checked ? COLORS.mark : COLORS.placeholder} />;
 }
 
 /** 체크박스와 이름표 한 줄 */
@@ -143,21 +143,23 @@ export function Switch({ value, onValueChange, disabled, accessibilityLabel }: {
 }
 
 /** 동의 목록의 "전체 동의" — 회색 상자 안 줄 체크 + 18 굵게 */
-export function AgreeAll({ label, checked, onPress, mixed }: { label: string; checked: boolean; onPress: () => void; mixed?: boolean }) {
-  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: mixed ? 'mixed' : checked }} accessibilityLabel={label} onPress={onPress}
+export function AgreeAll({ label, hint, checked, onPress, mixed }: { label: string; hint?: string; checked: boolean; onPress: () => void; mixed?: boolean }) {
+  return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: mixed ? 'mixed' : checked }} aria-checked={mixed ? 'mixed' : checked}
+    accessibilityLabel={hint ? `${label}, ${hint}` : label} onPress={onPress}
     style={({ pressed }) => [styles.agreeAll, pressed && styles.agreeAllPressed]}>
     <CheckMark checked={checked} />
     <Text style={styles.agreeAllText}>{label}</Text>
+    {!!hint && <Text style={styles.help}>{hint}</Text>}
   </Pressable>;
 }
 
 /** 동의 목록 한 줄 — 줄 체크 + 15, 오른쪽 "보기" 화살표는 따로 눌린다 */
-export function AgreeRow({ label, checked, onToggle, onOpen, openLabel }: { label: string; checked: boolean; onToggle: () => void; onOpen?: () => void; openLabel?: string }) {
+export function AgreeRow({ label, prefix, checked, onToggle, onOpen, openLabel }: { label: string; prefix?: string; checked: boolean; onToggle: () => void; onOpen?: () => void; openLabel?: string }) {
   return <View style={styles.agreeRow}>
-    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={label} onPress={onToggle}
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} aria-checked={checked} accessibilityLabel={prefix ? `${prefix}, ${label}` : label} onPress={onToggle}
       style={({ pressed }) => [styles.agreeToggle, pressed && styles.agreeTogglePressed]}>
       <CheckMark checked={checked} size={22} />
-      <Text style={styles.agreeText}>{label}</Text>
+      <Text style={styles.agreeText}>{!!prefix && <Text style={styles.agreePrefix}>{prefix}  </Text>}{label}</Text>
     </Pressable>
     {onOpen && <Pressable accessibilityRole="button" accessibilityLabel={openLabel ?? `${label} 보기`} onPress={onOpen} hitSlop={8} style={styles.agreeOpen}>
       <Ionicons name="chevron-forward" size={18} color={COLORS.placeholder} />
@@ -219,8 +221,9 @@ const styles = StyleSheet.create({
   agreeAllPressed: { backgroundColor: COLORS.line },
   agreeAllText: { fontSize: 18, lineHeight: 27, fontWeight: '600', color: COLORS.ink, flexShrink: 1 },
   agreeRow: { flexDirection: 'row', alignItems: 'center' },
-  agreeToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingVertical: SPACE.s, paddingLeft: SPACE.l, borderRadius: RADIUS.s },
+  agreeToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, minHeight: 48, paddingVertical: SPACE.s, paddingLeft: SPACE.l, borderRadius: RADIUS.s },
   agreeTogglePressed: { backgroundColor: COLORS.fill },
   agreeText: { fontSize: 15, lineHeight: 22, color: COLORS.ink, flexShrink: 1 },
+  agreePrefix: { color: COLORS.sub },
   agreeOpen: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

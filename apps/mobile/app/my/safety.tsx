@@ -8,7 +8,7 @@ import { findSafetySubject } from '../../domain/connection-safety';
 import { GALPI_FAILURE_TEXT } from '../../domain/galpi-sync';
 import { blockLetterOn, blockServerRoomLetterOn, type LetterSyncResult } from '../../lib/letters-sync';
 import { useAppStore } from '../../state/app-store';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, COLORS, SPACE, TYPE } from '../../theme/tokens';
 
 export default function SafetyScreen() {
   const router = useRouter();
@@ -46,7 +46,7 @@ export default function SafetyScreen() {
   };
   if (roomId || letterId) {
     return <SettingsPage title="안전 관리" back={close}>
-      <View style={styles.body}>
+      <View style={styles.body}><View style={styles.inset}>
         <Text accessibilityRole="header" style={TYPE.title}>{name ? name + ' 님' : '상대를 찾을 수 없어요'}</Text>
         {!!name && <Text style={styles.hint}>{blocked ? '차단한 상대예요. 다시 소개되거나 메시지를 받을 수 없어요.' :
           '차단하면 서로의 프로필과 대화가 닫히고 예정된 약속도 취소돼요. 상대에게 차단 사실을 따로 알리지 않아요.'}</Text>}
@@ -54,8 +54,9 @@ export default function SafetyScreen() {
           disabled={blocking} onPress={() => void block()} /></View>}
         {!!name && !blocked && blockFailure && <Text style={styles.hint} accessibilityLiveRegion="polite">
           {blockFailure === 'login' ? GALPI_FAILURE_TEXT.login : '차단을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'}</Text>}
+        </View>
         {!!name && <SettingsRow label="신고하기" icon="flag-outline" onPress={report} />}
-        {blocked && <View style={styles.action}><Button label="홈으로" onPress={() => router.dismissTo('/friends')} /></View>}
+        {blocked && <View style={[styles.action, styles.inset]}><Button label="홈으로" onPress={() => router.dismissTo('/friends')} /></View>}
       </View>
     </SettingsPage>;
   }
@@ -78,9 +79,10 @@ export default function SafetyScreen() {
   </SettingsPage>;
 }
 const styles = StyleSheet.create({
-  body: { padding: SPACE.xl, gap: SPACE.m },
+  body: { paddingVertical: SPACE.xl, gap: SPACE.m },
+  inset: { paddingHorizontal: GUTTER.screen, gap: SPACE.m },
   hint: { ...TYPE.supporting, color: COLORS.sub },
-  empty: { ...TYPE.body, color: COLORS.sub, paddingVertical: SPACE.m },
+  empty: { ...TYPE.body, color: COLORS.sub, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l },
   action: { flexDirection: 'row', marginTop: SPACE.m },
-  receipt: { gap: SPACE.xs, paddingVertical: SPACE.s },
+  receipt: { gap: SPACE.xs, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l },
 });

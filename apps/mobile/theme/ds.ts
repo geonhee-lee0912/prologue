@@ -36,6 +36,11 @@ export function ctaBottomPadding(safeBottom: number): number {
 }
 
 /** 2~4개 중 하나는 알약 막대, 그 밖은 칩 */
-export function choiceKind(count: number, multiple: boolean): 'pill' | 'chips' {
-  return !multiple && count >= 2 && count <= 4 ? 'pill' : 'chips';
+export function choiceKind(options: number | readonly string[], multiple: boolean): 'pill' | 'chips' {
+  const count = typeof options === 'number' ? options : options.length;
+  if (multiple || count < 2 || count > 4) return 'chips';
+  if (typeof options === 'number') return 'pill';
+  // 360 폭 화면에서 막대 안쪽(좌우 여백 20·막대 안 4 빼고)을 나눈 한 칸에 16 글자가 다 들어가는지
+  const cell = (360 - 2 * 20 - 8) / count - 8;
+  return Math.max(...options.map(o => o.length)) <= Math.floor(cell / 16) ? 'pill' : 'chips';
 }

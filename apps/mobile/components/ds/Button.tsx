@@ -54,8 +54,10 @@ export function Button({
         display === 'block' && styles.block,
         display === 'inline' && styles.inline,
         {
-          height: size,
-          paddingHorizontal: spec.paddingX,
+          // block 은 예전 버튼처럼 flex 1 — 세로 줄 안에서도 줄어들지 않게 높이를 최소값으로 둔다
+          minHeight: size,
+          height: display === 'block' ? undefined : size,
+          paddingHorizontal: display === 'block' ? Math.min(spec.paddingX, 16) : spec.paddingX,
           borderRadius: display === 'full' ? 0 : spec.radius,
           backgroundColor: colors.background,
           opacity: dimmed ? 0.4 : 1,
@@ -67,7 +69,7 @@ export function Button({
       {({ pressed }) => <>
         {pressed && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.press, borderRadius: display === 'full' ? 0 : spec.radius }]} />}
         {loading ? <LoadingDots color={colors.text} /> :
-          <Text numberOfLines={1} style={[spec.text, styles.label, { color: colors.text }, pressed && display !== 'inline' && styles.shrink]}>{label}</Text>}
+          <Text style={[spec.text, styles.label, { color: colors.text }, pressed && display !== 'inline' && styles.shrink]}>{label}</Text>}
       </>}
     </Pressable>
   );
@@ -141,7 +143,7 @@ const styles = StyleSheet.create({
   shrink: { transform: [{ scale: 0.96 }] },
   dots: { flexDirection: 'row', gap: 7 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  textButton: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', borderRadius: 8 },
+  textButton: { flexDirection: 'row', alignItems: 'center', gap: 2, borderRadius: 8 },
   textPressed: { backgroundColor: COLORS.fill },
   textDisabled: { opacity: 0.38 },
   underline: { textDecorationLine: 'underline' },

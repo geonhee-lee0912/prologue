@@ -8,7 +8,7 @@ import { Button, type IconName } from '../../components/ui';
 import { fetchVerificationState, verificationLabels, verificationStatus, type VerificationKind, type VerificationState } from '../../domain/verification-display';
 import { api, type MyVerifications } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, RADIUS, COLORS, SPACE, TYPE } from '../../theme/tokens';
 
 const checks: { kind: VerificationKind; name: string; icon: IconName; hint: string }[] = [
   { kind: 'identity', name: '본인인증', icon: 'person-circle-outline', hint: '가입할 때 진행한 본인인증의 결과예요.' },
@@ -29,7 +29,7 @@ function VerificationRow({ check, data }: { check: typeof checks[number]; data?:
       <Text style={[styles.value, status === 'verified' && styles.verified]}>
         {status ? verificationLabels[status] : '로그인 후 확인'}
       </Text>
-      <Ionicons accessible={false} name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={COLORS.sub} />
+      <Ionicons accessible={false} name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.placeholder} />
     </Pressable>
     {expanded && <View style={styles.detail}>
       <Text style={styles.hint}>{check.hint}</Text>
@@ -84,10 +84,10 @@ export default function Verifications() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: SPACE.s, paddingVertical: SPACE.s },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l },
   rowLabel: { ...TYPE.body, flex: 1, color: COLORS.ink },
   value: { ...TYPE.supporting, color: COLORS.sub }, verified: { color: COLORS.ink },
-  detail: { padding: SPACE.m, marginBottom: SPACE.s, gap: SPACE.xs, backgroundColor: COLORS.fill, borderRadius: 12 },
+  detail: { padding: SPACE.l, marginHorizontal: GUTTER.screen, marginBottom: SPACE.s, gap: SPACE.xs, backgroundColor: COLORS.fill, borderRadius: RADIUS.l },
   hint: { ...TYPE.supporting, color: COLORS.sub },
   notice: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, alignItems: 'center', gap: SPACE.m },
   title: { ...TYPE.label, color: COLORS.ink, textAlign: 'center' },
