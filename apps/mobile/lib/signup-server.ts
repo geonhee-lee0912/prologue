@@ -2,7 +2,7 @@ import { CONSENT_VERSION, ErrorCode, SIGNUP_CONSENT_TYPES } from '@prologue/shar
 import { signupDocumentIds, signupDocuments, type SignupDocument } from '../domain/signup-documents';
 import { ApiError, type api, type ConsentItem } from './api';
 import { callbackFor, type MockIdentityInput } from './identity-verification';
-import type { SocialCredential } from './social-auth';
+import type { SocialCredential, SocialProvider } from './social-auth';
 
 /**
  * 가입을 서버에 잇는 순서 (가입 연결 설계 6.2) — 화면은 결과의 kind 만 보고 다음 화면·문구를 고른다
@@ -44,7 +44,8 @@ export async function startSignup(deps: SignupDeps, credential: SocialCredential
   }
 }
 
-export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'underage' | 'suspended' | 'onHold' | 'expired' | 'network' | 'failed' };
+/** joined — 이미 provider 쪽 계정으로 가입한 사람이다. 그 계정으로 로그인하게 한다 */
+export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'joined'; provider: SocialProvider } | { kind: 'underage' | 'suspended' | 'onHold' | 'expired' | 'network' | 'failed' };
 
 /** 본인인증 결과로 가입을 끝낸다. 실패해도 같은 sessionId 로 다시 부르면 된다 — 서버는 같은 세션에 같은 결과를 준다 */
 export async function finishIdentity(
@@ -61,6 +62,10 @@ export async function finishIdentity(
     if (!(e instanceof ApiError)) return { kind: 'network' };
     if (e.code === ErrorCode.AGE_NOT_ELIGIBLE) return { kind: 'underage' };
     if (e.code === ErrorCode.ACCOUNT_SUSPENDED) return { kind: 'suspended' };
+    if (e.code === ErrorCode.ALREADY_JOINED) {
+      const provider = (e.details as { provider?: unknown } | undefined)?.provider;
+      if (provider === 'kakao' || provider === 'apple') return { kind: 'joined', provider };
+    }
     if (e.code === ErrorCode.REJOIN_ON_HOLD) return { kind: 'onHold' };
     if (e.code === ErrorCode.OTP_INVALID) return { kind: 'expired' };
     return { kind: 'failed' };

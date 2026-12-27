@@ -84,6 +84,17 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
     expect(calls.order).toEqual([]);
   });
 
+  it('이미 다른 계정으로 가입했으면 가입한 쪽을 돌려주고 로그인하지 않는다', async () => {
+    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError('ALREADY_JOINED', '', 409, { provider: 'kakao' }); } });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'joined', provider: 'kakao' });
+    expect(calls.order).toEqual([]);
+  });
+
+  it('가입한 쪽을 알 수 없는 응답이면 failed — 엉뚱한 버튼을 내밀지 않는다', async () => {
+    const { d } = deps({ identityComplete: async () => { throw new ApiError('ALREADY_JOINED', '', 409); } });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'failed' });
+  });
+
   it('19세 미만은 underage', async () => {
     const { d } = deps({ identityComplete: async () => { throw new ApiError(ErrorCode.AGE_NOT_ELIGIBLE, '', 403); } });
     expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'underage' });

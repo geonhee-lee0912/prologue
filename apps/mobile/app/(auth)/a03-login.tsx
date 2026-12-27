@@ -2,12 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
+import { AlreadyJoined, PROVIDER_NAME } from '../../components/AlreadyJoined';
 import { IdentityIntro } from '../../components/IdentityIntro';
 import { MockAccountPicker } from '../../components/MockAccountPicker';
 import { MockIdentitySheet } from '../../components/MockIdentitySheet';
 import { SignupConsent } from '../../components/SignupConsent';
+import { SocialButton } from '../../components/SocialButton';
 import { IconButton, Screen } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
@@ -43,7 +45,8 @@ export default function A03Login() {
   const signup = mode === 'signup';
   const [showHelp, setShowHelp] = useState(help === '1');
   const [picker, setPicker] = useState<SocialProvider | null>(null);
-  const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock'>('closed');
+  const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock' | 'joined'>('closed');
+  const [joinedWith, setJoinedWith] = useState<SocialProvider | null>(null);
   const [identityCancelled, setIdentityCancelled] = useState(false);
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [busy, setBusy] = useState<SocialProvider | 'identity' | null>(null);
@@ -69,8 +72,13 @@ export default function A03Login() {
     try {
       const credential = await socialAuth.signIn(provider, testAccount);
       const next = await startSignup(signupDeps, credential);
+      // 이미 가입한 사람인데 가입할 때와 다른 계정을 골랐다 — 약관으로 되돌리지 않고 그 자리에서 다시 고르게 한다
+      if (joinedWith && next.kind === 'consent') {
+        return notify('가입할 때 쓴 계정이 아니에요', `다른 ${PROVIDER_NAME[provider]} 계정으로 다시 시도해 주세요.`);
+      }
+      if (joinedWith) leaveIdentity();
       if (next.kind === 'loggedIn') {
-        if (signup) notify(...ALREADY_JOINED);
+        if (signup && !joinedWith) notify(...ALREADY_JOINED);
         return toSplash();
       }
       if (next.kind === 'suspended') return toSuspended();
@@ -84,7 +92,22 @@ export default function A03Login() {
     }
   }
 
+  /** 이미 가입한 사람으로 확인된 뒤 — 고른 계정과 본인인증을 버린다 */
+  function leaveIdentity() {
+    pendingCredential = null;
+    sessionId.current = null;
+    setJoinedWith(null);
+    setIdentityStage('closed');
+  }
+
+  const toAccounts = () => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } });
+
   function closeIdentity() {
+    if (picker) return setPicker(null);
+    if (joinedWith) {
+      leaveIdentity();
+      return toAccounts();
+    }
     setIdentityStage('closed');
     setIdentityCancelled(true);
     setIdentityError(null);
@@ -118,6 +141,10 @@ export default function A03Login() {
       }
       if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
       sessionId.current = null;
+      if (result.kind === 'joined') {
+        setJoinedWith(result.provider);
+        return setIdentityStage('joined');
+      }
       setIdentityStage('closed');
       if (result.kind === 'suspended') return toSuspended();
       if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
@@ -138,25 +165,27 @@ export default function A03Login() {
     return (
       <>
         <SignupConsent
-          onBack={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } })}
+          onBack={toAccounts}
           onContinue={() => { setIdentityCancelled(false); setIdentityStage('intro'); }}
           identityCancelled={identityCancelled}
         />
         <Modal visible={identityStage !== 'closed'} onRequestClose={closeIdentity} animationType="fade">
-          {identityStage === 'mock'
-            ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
+          {picker ? <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />
+            : joinedWith ? <AlreadyJoined provider={joinedWith} busy={busy} onBack={closeIdentity} onContinue={onSocial} />
+            : identityStage === 'mock' ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
             : <IdentityIntro onBack={closeIdentity} onStart={startIdentity} />}
         </Modal>
       </>
     );
   }
 
-  // 그림 없이 왼쪽 정렬 제목·설명, 아래 계정 버튼 (운영자 2차 검토 2026-12-06)
+  // 작은 앱 아이콘, 왼쪽 정렬 제목·설명, 아래 계정 버튼 (운영자 2026-12-27)
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
         <View style={styles.top}><IconButton name="chevron-back" label="뒤로" onPress={goBack} /></View>
         <ScrollView contentContainerStyle={styles.body}>
+          <Image accessible={false} source={require('../../assets/brand/app-icon-small.png')} style={styles.appIcon} />
           <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를\n시작해 볼까요' : '다시 만나서\n반가워요'}</Text>
           <Text style={styles.subtitle}>
             {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
@@ -194,39 +223,11 @@ export default function A03Login() {
   );
 }
 
-/**
- * 제공사 버튼은 각 사 가이드의 색과 공식 그림을 그대로 쓴다 — 앱의 흰색·코랄 규칙의 예외 (출처: docs/previews/brand/asset-provenance.md).
- * Apple 로고 파일은 여백째 버튼 높이에 맞추고 자르지 않는다(바탕 네모만 뺐다)
- */
-const SOCIAL_HEIGHT = 52;
-/** Apple 로고 파일(31×44)을 버튼 높이에 맞춘 폭. 두 그림의 가운데를 이 폭에 맞춘다 */
-const SOCIAL_ICON_WIDTH = SOCIAL_HEIGHT * 31 / 44;
-const PROVIDERS = {
-  kakao: { label: '카카오로 계속하기', icon: require('../../assets/login/kakao-symbol.svg'), iconHeight: 18, background: '#FEE500', text: 'rgba(0,0,0,0.85)' },
-  apple: { label: 'Apple로 계속하기', icon: require('../../assets/login/apple-logo-white.svg'), iconHeight: SOCIAL_HEIGHT, background: '#000000', text: '#FFFFFF' },
-} as const;
-
-function SocialButton({ provider, busy, onPress }: {
-  provider: SocialProvider;
-  busy: SocialProvider | 'identity' | null;
-  onPress: (provider: SocialProvider) => void;
-}) {
-  const { label, icon, iconHeight, background, text } = PROVIDERS[provider];
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy !== null}
-      onPress={() => onPress(provider)} style={[styles.social, { backgroundColor: background }]}>
-      {busy === provider ? <ActivityIndicator color={text} /> : <>
-        <View style={styles.socialIcon}><Image accessible={false} source={icon} contentFit="contain" style={{ width: SOCIAL_ICON_WIDTH, height: iconHeight }} /></View>
-        <Text style={[styles.socialText, { color: text }]}>{label}</Text>
-      </>}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
   top: { flexDirection: 'row', paddingHorizontal: SPACE.s, paddingTop: SPACE.s },
   body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
+  appIcon: { width: 56, height: 56, marginBottom: SPACE.l, borderRadius: RADIUS.chip, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line },
   title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
   subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s },
   helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill },
@@ -234,12 +235,6 @@ const styles = StyleSheet.create({
   helpText: { ...TYPE.supporting, color: COLORS.sub },
   inquiry: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, alignSelf: 'flex-start' },
   footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
-  social: {
-    height: SOCIAL_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    borderRadius: RADIUS.chip, paddingHorizontal: SPACE.l,
-  },
-  socialIcon: { position: 'absolute', left: SPACE.s, top: 0, bottom: 0, justifyContent: 'center' },
-  socialText: TYPE.primaryButton,
   note: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
   noteText: { ...TYPE.supporting, color: COLORS.sub },
   helpLink: { textDecorationLine: 'underline' },

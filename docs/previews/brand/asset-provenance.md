@@ -29,3 +29,5 @@ AI로 만든 그림이 아니다. 두 회사가 나눠 주는 파일에서 꺼�
 | --- | --- | --- | --- |
 | 카카오 말풍선 | [kakao-symbol.svg](../../../apps/mobile/assets/login/kakao-symbol.svg) | [카카오 로그인 버튼 그림](https://developers.kakao.com/tool/images/resource/preview/login-complete-ko.svg) ([디자인 가이드](https://developers.kakao.com/docs/ko/kakaologin/design-guide)) | 버튼에서 말풍선만 꺼내고 색을 가이드의 #000000 으로 맞춤 |
 | Apple 로고 | [apple-logo-white.svg](../../../apps/mobile/assets/login/apple-logo-white.svg) | [Logo-Sign-in-with-Apple.dmg](https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg) 의 Left-aligned · White · Medium ([지침](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple)) | 버튼과 같은 색인 바탕 네모만 뺌. 여백은 그대로 |
+
+- `apps/mobile/assets/brand/app-icon-small.png` — `app-icon.png` 를 224px 로 줄인 것. 계정 고르기 화면에서 쓴다(2026-12-27).

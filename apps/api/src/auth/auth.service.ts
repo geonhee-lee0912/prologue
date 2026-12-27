@@ -327,9 +327,16 @@ export class AuthService {
     }
 
     if (existing && !left) {
-      // 같은 사람이 다른 계정으로 왔다 — 기존 계정으로 로그인만 하고 새 계정을 잇지 않는다 (가입 연결 설계 6.1)
       user = existing.user;
       this.checkAccountStatus(user.status);
+      // 같은 사람이 다른 계정으로 왔다 — 막고 가입한 쪽을 알려 준다 (운영자 2026-12-27). 본인인증을 마친 본인에게만 알린다
+      const joinedWith = user.kakaoId ?? user.appleId;
+      const cameWith = session.kakaoId ?? session.appleId;
+      if (joinedWith && cameWith && joinedWith !== cameWith) {
+        throw new AppException(ErrorCode.ALREADY_JOINED, '이미 가입한 계정이 있어요.', HttpStatus.CONFLICT, {
+          provider: user.kakaoId ? 'kakao' : 'apple',
+        });
+      }
     } else {
       // 신규 사용자: 가입 흐름
       this.requireConsents(dto.consents);

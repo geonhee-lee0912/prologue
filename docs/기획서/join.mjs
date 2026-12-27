@@ -27,6 +27,20 @@ const saved = () => {
 };
 const conditions = value => `() => window.app.set({ conditions: ${JSON.stringify(value)} })`;
 const VERIFIED = { level: 2, at: '2026-12-10T10:00:00+09:00' };
+/** 본인인증에서 이미 카카오로 가입한 사람으로 확인된 것처럼 — 개발용 인증 화면의 이름과 태어난 해도 채운다 */
+const joinedBefore = () => {
+  const { api, ApiError } = window.app.find('lib/api.ts');
+  api.loginApple = async () => { throw new ApiError('APPLE_NOT_REGISTERED', '', 401); };
+  api.identityStart = async () => ({ sessionId: 'example' });
+  api.identityComplete = async () => { throw new ApiError('ALREADY_JOINED', '', 409, { provider: 'kakao' }); };
+  const timer = setInterval(() => {
+    const inputs = [...document.querySelectorAll('input')];
+    if (inputs.length < 2) return;
+    clearInterval(timer);
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    ['서준', '1993'].forEach((value, i) => { set.call(inputs[i], value); inputs[i].dispatchEvent(new Event('input', { bubbles: true })); });
+  }, 100);
+};
 const PICK = ['카카오로 계속하기', '테스트 계정 1', '본인인증으로 계속'];
 
 export default {
@@ -70,7 +84,8 @@ export default {
       about: '카카오와 Apple 두 가지뿐입니다. 가입과 로그인이 같은 버튼을 씁니다.',
       rules: [
         { text: '고른 계정으로 먼저 로그인해 보고, 가입한 적이 없을 때만 약관으로 갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
-        { text: '한 사람은 계정 하나만 가집니다. 다른 계정으로 다시 가입하려 하면 "이미 가입한 계정이 있어요"라고 알리고 원래 계정으로 들어갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
+        { text: '한 사람은 계정 하나만 가집니다. 카카오로 가입한 사람이 Apple로 다시 가입하려 하면 본인인증에서 막고, 그 자리에서 "카카오로 계속하기" 버튼을 보여 줍니다. 반대도 같습니다.', status: 'done', from: '운영자 2026-12-27' },
+        { text: '작은 앱 아이콘을 제목 위에 둡니다. 카카오와 Apple 버튼은 두 회사가 정한 노란색과 검은색 그대로 씁니다.', status: 'done', from: '운영자 2026-12-27' },
         { text: '카카오와 Apple에 실제로 연결하는 일은 남았습니다. 지금은 개발용 테스트 계정을 고릅니다.', status: 'todo', when: '업체 등록 뒤', from: 'BACKLOG 5·6·12' },
         { text: '탈퇴한 사람은 바로 다시 가입할 수 있습니다. 이용이 정지된 사람은 탈퇴해도 {privacy.rejoinBlockYears}년 동안 막고, 확인 중인 신고가 있으면 끝날 때까지 "아직 다시 가입할 수 없어요"라고 알립니다. 신고가 있다는 말은 하지 않습니다.', status: 'done', from: '운영자 2026-12-25' },
         { text: '카카오 말풍선과 Apple 로고는 두 회사가 나눠 주는 공식 그림입니다. 그림의 모양과 색은 바꾸지 않습니다.', status: 'done', from: '운영자 2026-12-27, 두 회사 디자인 지침' },
@@ -136,6 +151,12 @@ export default {
       states: [
         { id: 'guide', name: '안내', shot: { setup: after(checked(['terms', 'privacy', 'sensitive'])), go: CONSENT, tap: ['본인인증으로 계속'], expect: '왜 하나요' }, note: '업체 화면으로 가기 전에 보여 줍니다.' },
         { id: 'test', name: '개발용 인증', shot: { setup: after(newcomer), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기'], expect: '인증 끝내기' }, note: '업체 화면 자리입니다. 실제 앱에는 이 화면이 들어가지 않습니다.' },
+        { id: 'joined', name: '이미 가입한 사람', shot: { setup: after(newcomer, joinedBefore), go: '/a03-login?mode=signup', tap: ['Apple로 계속하기', '테스트 계정 1', '본인인증으로 계속', '본인인증 하기', '남성', '인증 끝내기'], expect: '한 사람이 계정 하나만' },
+          note: '카카오로 가입한 사람이 Apple로 다시 가입하려 할 때입니다. 가입한 쪽 버튼 하나만 보여 줍니다.',
+          rules: [
+            { text: '가입한 계정으로 들어가면 바로 앱이 열립니다. 약관과 본인인증을 다시 하지 않습니다.', status: 'done', from: '운영자 2026-12-27' },
+            { text: '같은 카카오라도 가입할 때와 다른 카카오 계정을 고르면 "가입할 때 쓴 계정이 아니에요"라고 알리고 이 화면에 머뭅니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
+          ] },
         { id: 'not-ready', name: '인증 준비 중', note: '업체를 연결하기 전에 실제 앱을 열면 "본인인증 준비 중"이라는 알림만 나오고 가입할 수 없습니다. 휴대폰의 알림창이라 사진은 없습니다.' },
         { id: 'underage', name: '가입할 수 없는 나이', note: '"가입할 수 없어요. 만 {account.minAge}세 이상만 가입할 수 있어요."라고 알리고 약관 화면으로 돌아갑니다. 휴대폰의 알림창이라 사진은 없습니다.',
           rules: [{ text: '안내는 "만 {account.minAge}세"인데 서버는 태어난 해만 셉니다. 올해 생일이 지나지 않은 만 18세도 통과합니다.', status: 'ask', from: '코드 확인' }] },
