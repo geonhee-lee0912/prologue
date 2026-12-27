@@ -124,6 +124,7 @@ export default {
       states: [
         { id: 'write', name: '문의 쓰기', shot: at('waiting', '/my/inquiry', { fixed: true, expect: '어떤 도움이 필요하신가요?' }), note: '연락처나 상대방 정보는 적지 말라고 알립니다.' },
         { id: 'account', name: '계정 정지 문의', shot: at('waiting', '/my/inquiry?kind=account', { fixed: true, expect: '어떤 점을 다시 확인할까요?' }), note: '정지된 사람이 로그인 화면에서 "문의하기"를 누르면 열립니다.' },
+        { id: 'login', name: '가입·로그인 문의', shot: at('waiting', '/my/inquiry?kind=login', { fixed: true, expect: '어떤 점이 어려우세요?' }), note: '가입이나 로그인에서 막힌 사람이 버튼 아래 도움 줄을 누르면 열립니다.' },
         { id: 'explain', name: '설명 요청', shot: at('waiting', '/my/inquiry?kind=explanation', { fixed: true, expect: '어떤 소개에 대해 궁금하신가요?' }), note: '언제 받은 소개인지 적게 합니다.' },
       ],
     },
@@ -223,7 +224,7 @@ export default {
   ],
   asks: [
     { no: 6, first: true, q: '문의와 설명 요청을 어디로 받을까요?', screen: 'inquiry', on: ['help', 'admin-dashboard'], state: 'write',
-      now: '앱에 쓰는 칸은 있지만 어디로도 가지 않습니다. 설명 요청은 법에서 정한 창구라 출시 전에 있어야 합니다. 정지된 사람은 앱에 들어올 수 없어 답을 받을 다른 길도 필요합니다.',
+      now: '앱에 쓰는 칸은 있지만 어디로도 가지 않습니다. 설명 요청은 법에서 정한 창구라 출시 전에 있어야 합니다. 정지된 사람과 가입·로그인에서 막힌 사람은 앱에 들어올 수 없어 답을 받을 다른 길도 필요합니다.',
       options: ['앱에서 받아 운영 도구에 모으기', '이메일 주소로 받기'],
       pick: '앱에서 받아 운영 도구에 모으기. 누가 어떤 소개를 묻는지 바로 이어져서, 갈피가 남긴 근거를 찾아 답하기 쉽습니다.', from: 'AGENTS.md 10.2d, BACKLOG 8' },
     { no: 19, q: '신고한 사람에게 결과를 알려 줄까요?', screen: 'report', on: ['admin-report'], state: 'done',

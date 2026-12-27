@@ -1,10 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { AlreadyJoined, PROVIDER_NAME } from '../../components/AlreadyJoined';
+import { AuthNotice, FooterLink } from '../../components/AuthParts';
 import { IdentityIntro } from '../../components/IdentityIntro';
 import { MockAccountPicker } from '../../components/MockAccountPicker';
 import { MockIdentitySheet } from '../../components/MockIdentitySheet';
@@ -45,7 +45,7 @@ export default function A03Login() {
   const signup = mode === 'signup';
   const [showHelp, setShowHelp] = useState(help === '1');
   const [picker, setPicker] = useState<SocialProvider | null>(null);
-  const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock' | 'joined'>('closed');
+  const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock'>('closed');
   const [joinedWith, setJoinedWith] = useState<SocialProvider | null>(null);
   const [identityCancelled, setIdentityCancelled] = useState(false);
   const [identityError, setIdentityError] = useState<string | null>(null);
@@ -60,6 +60,8 @@ export default function A03Login() {
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
   const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
   const toSuspended = () => router.replace({ pathname: '/a03-login', params: { mode: 'login', notice: 'suspended' } });
+
+  const toInquiry = () => router.push('/my/inquiry?kind=login');
 
   function onSocial(provider: SocialProvider) {
     if (isDevBuild()) return setPicker(provider);
@@ -103,11 +105,6 @@ export default function A03Login() {
   const toAccounts = () => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } });
 
   function closeIdentity() {
-    if (picker) return setPicker(null);
-    if (joinedWith) {
-      leaveIdentity();
-      return toAccounts();
-    }
     setIdentityStage('closed');
     setIdentityCancelled(true);
     setIdentityError(null);
@@ -141,11 +138,8 @@ export default function A03Login() {
       }
       if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
       sessionId.current = null;
-      if (result.kind === 'joined') {
-        setJoinedWith(result.provider);
-        return setIdentityStage('joined');
-      }
       setIdentityStage('closed');
+      if (result.kind === 'joined') return setJoinedWith(result.provider);
       if (result.kind === 'suspended') return toSuspended();
       if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
@@ -161,6 +155,23 @@ export default function A03Login() {
     }
   }
 
+  const accountPicker = (
+    <Modal visible={picker !== null} onRequestClose={() => setPicker(null)} animationType="fade">
+      {picker && <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />}
+    </Modal>
+  );
+
+  // Modal 이 아니라 화면으로 둔다 — 여기서 여는 문의 화면이 뒤에 깔리지 않게
+  if (joinedWith) {
+    return (
+      <>
+        <AlreadyJoined provider={joinedWith} busy={busy} onContinue={onSocial} onHelp={toInquiry}
+          onBack={() => { leaveIdentity(); toAccounts(); }} />
+        {accountPicker}
+      </>
+    );
+  }
+
   if (signup && step === 'consent') {
     return (
       <>
@@ -170,9 +181,7 @@ export default function A03Login() {
           identityCancelled={identityCancelled}
         />
         <Modal visible={identityStage !== 'closed'} onRequestClose={closeIdentity} animationType="fade">
-          {picker ? <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />
-            : joinedWith ? <AlreadyJoined provider={joinedWith} busy={busy} onBack={closeIdentity} onContinue={onSocial} />
-            : identityStage === 'mock' ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
+          {identityStage === 'mock' ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
             : <IdentityIntro onBack={closeIdentity} onStart={startIdentity} />}
         </Modal>
       </>
@@ -186,39 +195,25 @@ export default function A03Login() {
         <View style={styles.top}><IconButton name="chevron-back" label="뒤로" onPress={goBack} /></View>
         <ScrollView contentContainerStyle={styles.body}>
           <Image accessible={false} source={require('../../assets/brand/app-icon-small.png')} style={styles.appIcon} />
-          <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를\n시작해 볼까요' : '다시 만나서\n반가워요'}</Text>
+          <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를 시작해 볼까요' : '다시 만나서 반가워요'}</Text>
           <Text style={styles.subtitle}>
             {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
           </Text>
-          {notice === 'suspended' && <View accessibilityRole="alert" style={styles.helpBody}>
-            <Text style={styles.helpTitle}>이용이 정지된 계정이에요</Text>
-            <Text style={styles.helpText}>다시 확인이 필요하면 문의해 주세요. 운영팀이 읽고 답해 드려요.</Text>
-            <Pressable accessibilityRole="button" style={styles.inquiry} onPress={() => router.push('/my/inquiry?kind=account')}>
-              <Text style={styles.helpTitle}>문의하기</Text>
-              <Ionicons name="chevron-forward" size={16} color={COLORS.ink} />
-            </Pressable>
-          </View>}
-          {notice === 'withdrawn' && <View accessibilityRole="alert" style={styles.helpBody}>
-            <Text style={styles.helpTitle}>탈퇴한 계정이에요</Text>
-            <Text style={styles.helpText}>다시 가입하면 새 프로필로 시작해요.</Text>
-          </View>}
-          {!signup && showHelp && <View style={styles.helpBody}>
-            <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
-            <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
-          </View>}
+          {notice === 'suspended' && <AuthNotice icon="alert-circle-outline" title="이용이 정지된 계정이에요"
+            body="다시 확인이 필요하면 문의해 주세요. 운영팀이 읽고 답해 드려요."
+            action={{ label: '문의하기', onPress: () => router.push('/my/inquiry?kind=account') }} />}
+          {notice === 'withdrawn' && <AuthNotice icon="information-circle-outline" title="탈퇴한 계정이에요" body="다시 가입하면 새 프로필로 시작해요." />}
+          {!signup && showHelp && <AuthNotice icon="help-circle-outline" title="어떤 계정으로 가입했는지 모르겠어요"
+            body="카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요." />}
         </ScrollView>
         <View style={styles.footer}>
           <SocialButton provider="kakao" busy={busy} onPress={onSocial} />
           <SocialButton provider="apple" busy={busy} onPress={onSocial} />
-          {signup ? <View style={styles.note} /> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.note}
-            onPress={() => setShowHelp(value => !value)}>
-            <Text style={[styles.noteText, styles.helpLink]}>로그인이 어려우세요?</Text>
-          </Pressable>}
+          {signup ? <FooterLink label="가입이 어려우세요?" onPress={toInquiry} />
+            : <FooterLink label="로그인이 어려우세요?" expanded={showHelp} onPress={() => setShowHelp(value => !value)} />}
         </View>
       </View>
-      <Modal visible={picker !== null} onRequestClose={() => setPicker(null)} animationType="fade">
-        {picker && <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />}
-      </Modal>
+      {accountPicker}
     </Screen>
   );
 }
@@ -229,13 +224,6 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
   appIcon: { width: 56, height: 56, marginBottom: SPACE.l, borderRadius: RADIUS.chip, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line },
   title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
-  subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s },
-  helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill },
-  helpTitle: { ...TYPE.action, color: COLORS.ink },
-  helpText: { ...TYPE.supporting, color: COLORS.sub },
-  inquiry: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, alignSelf: 'flex-start' },
+  subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
   footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
-  note: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
-  noteText: { ...TYPE.supporting, color: COLORS.sub },
-  helpLink: { textDecorationLine: 'underline' },
 });
