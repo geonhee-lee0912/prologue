@@ -33,9 +33,7 @@ export default function A01Splash() {
   useFocusEffect(useCallback(() => {
     let active = true;
     let again: ReturnType<typeof setTimeout> | undefined;
-    const login = (notice?: 'suspended') => router.replace({ pathname: '/a03-login', params: {
-      mode: 'login', ...(returnTo === 'verification' && { returnTo }), ...(notice && { notice }),
-    } });
+    const login = () => router.replace({ pathname: '/a03-login', params: { mode: 'login', ...(returnTo === 'verification' && { returnTo }) } });
     const reconnect = () => {
       active = false;
       setOffline(true);
@@ -61,11 +59,10 @@ export default function A01Splash() {
           if (result.kind === 'ready') return router.replace(result.destination);
           if (result.kind === 'pending') return router.replace(routeForStep(result.step));
           if (result.kind === 'guest' && entry !== 'login') return router.replace('/a02-intro');
-          if (result.kind === 'suspended') return login('suspended');
-          if (result.kind !== 'withdrawn') return login();
-          // 남은 로그인을 지워야 다음에 켤 때 처음 온 사람처럼 시작한다
+          if (result.kind !== 'closed') return login();
+          // 정지·탈퇴 — 까닭은 말하지 않고 남은 로그인을 지운다. 정지는 직접 로그인할 때 알린다
           await authStorage.clear().catch(() => undefined);
-          router.replace({ pathname: '/a03-login', params: { mode: 'signup', notice: 'withdrawn' } });
+          router.replace('/a02-intro');
         });
     }, entry === 'login' || attempt ? 0 : 1200);
     return () => {

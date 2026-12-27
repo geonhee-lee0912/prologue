@@ -4,7 +4,6 @@ import { useRef, useState } from 'react';
 import { Alert, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { AlreadyJoined, PROVIDER_NAME } from '../../components/AlreadyJoined';
-import { AuthNotice, FooterLink } from '../../components/AuthParts';
 import { IdentityIntro } from '../../components/IdentityIntro';
 import { MockAccountPicker } from '../../components/MockAccountPicker';
 import { MockIdentitySheet } from '../../components/MockIdentitySheet';
@@ -41,9 +40,8 @@ const ALREADY_JOINED = ['이미 가입한 계정이 있어요', '그 계정으�
  */
 export default function A03Login() {
   const router = useRouter();
-  const { mode, step, returnTo, help, notice } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string; notice?: string }>();
+  const { mode, step, returnTo } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string }>();
   const signup = mode === 'signup';
-  const [showHelp, setShowHelp] = useState(help === '1');
   const [picker, setPicker] = useState<SocialProvider | null>(null);
   const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock'>('closed');
   const [joinedWith, setJoinedWith] = useState<SocialProvider | null>(null);
@@ -59,7 +57,14 @@ export default function A03Login() {
 
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
   const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
-  const toSuspended = () => router.replace({ pathname: '/a03-login', params: { mode: 'login', notice: 'suspended' } });
+
+  /** 정지된 계정으로 로그인하거나 다시 가입하려 할 때만 알린다. 까닭은 적지 않는다 — 누가 신고했는지 짐작할 수 있다 */
+  function tellSuspended() {
+    const title = '이용이 정지된 계정이에요', message = '다시 확인이 필요하면 문의해 주세요.';
+    const inquire = () => router.push('/my/inquiry?kind=account');
+    if (Platform.OS === 'web') { if (window.confirm(`${title}\n\n${message}`)) inquire(); }
+    else Alert.alert(title, message, [{ text: '닫기', style: 'cancel' }, { text: '문의하기', onPress: inquire }]);
+  }
 
   const toInquiry = () => router.push('/my/inquiry?kind=login');
 
@@ -83,7 +88,7 @@ export default function A03Login() {
         if (signup && !joinedWith) notify(...ALREADY_JOINED);
         return toSplash();
       }
-      if (next.kind === 'suspended') return toSuspended();
+      if (next.kind === 'suspended') return tellSuspended();
       pendingCredential = credential;
       sessionId.current = null;
       router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
@@ -140,7 +145,11 @@ export default function A03Login() {
       sessionId.current = null;
       setIdentityStage('closed');
       if (result.kind === 'joined') return setJoinedWith(result.provider);
-      if (result.kind === 'suspended') return toSuspended();
+      if (result.kind === 'suspended') {
+        leaveIdentity();
+        toAccounts();
+        return tellSuspended();
+      }
       if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
       if (result.kind === 'expired') return notify('본인인증 시간이 지났어요', '다시 시작해 주세요.');
@@ -199,18 +208,11 @@ export default function A03Login() {
           <Text style={styles.subtitle}>
             {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
           </Text>
-          {notice === 'suspended' && <AuthNotice icon="alert-circle-outline" title="이용이 정지된 계정이에요"
-            body="다시 확인이 필요하면 문의해 주세요. 운영팀이 읽고 답해 드려요."
-            action={{ label: '문의하기', onPress: () => router.push('/my/inquiry?kind=account') }} />}
-          {notice === 'withdrawn' && <AuthNotice icon="information-circle-outline" title="탈퇴한 계정이에요" body="다시 가입하면 새 프로필로 시작해요." />}
-          {!signup && showHelp && <AuthNotice icon="help-circle-outline" title="어떤 계정으로 가입했는지 모르겠어요"
-            body="카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요." />}
         </ScrollView>
         <View style={styles.footer}>
           <SocialButton provider="kakao" busy={busy} onPress={onSocial} />
           <SocialButton provider="apple" busy={busy} onPress={onSocial} />
-          {signup ? <FooterLink label="가입이 어려우세요?" onPress={toInquiry} />
-            : <FooterLink label="로그인이 어려우세요?" expanded={showHelp} onPress={() => setShowHelp(value => !value)} />}
+          <View style={styles.copyright}><Text style={styles.copyrightText}>© {new Date().getFullYear()} BraveShine</Text></View>
         </View>
       </View>
       {accountPicker}
@@ -226,4 +228,6 @@ const styles = StyleSheet.create({
   title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
   subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
   footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
+  copyright: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  copyrightText: { ...TYPE.caption, color: COLORS.sub },
 });

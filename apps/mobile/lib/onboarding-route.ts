@@ -17,7 +17,8 @@ export function routeForStep(step: OnboardingStep, returnTo?: string) {
 export type SessionEntry =
   | { kind: 'ready'; destination: '/friends' | '/my/j03-verifications' }
   | { kind: 'pending'; step: PendingStep }
-  | { kind: 'guest' | 'expired' | 'suspended' | 'withdrawn' | 'error' };
+  /** closed — 정지되거나 탈퇴한 계정. 남은 로그인을 지우고 처음 온 사람처럼 시작한다 (운영자 2026-12-27) */
+  | { kind: 'guest' | 'expired' | 'closed' | 'error' };
 
 const refused = (error: unknown, code: string) => error instanceof ApiError && error.code === code;
 
@@ -38,8 +39,7 @@ export async function readSessionEntry(readToken: () => Promise<string | null>,
     if (typeof step === 'string' && Object.hasOwn(stepLabels, step)) return { kind: 'pending', step };
     return { kind: 'error' };
   } catch (error) {
-    if (refused(error, ErrorCode.ACCOUNT_SUSPENDED)) return { kind: 'suspended' };
-    if (refused(error, ErrorCode.ACCOUNT_WITHDRAWN)) return { kind: 'withdrawn' };
+    if (refused(error, ErrorCode.ACCOUNT_SUSPENDED) || refused(error, ErrorCode.ACCOUNT_WITHDRAWN)) return { kind: 'closed' };
     return { kind: error instanceof ApiError && error.status === 403 ? 'expired' : sessionReadFailure(error) };
   }
 }

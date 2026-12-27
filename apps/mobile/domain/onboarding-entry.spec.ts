@@ -38,10 +38,10 @@ describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
     expect(await readSessionEntry(stored, fetch)).toEqual({ kind: 'ready', destination: '/friends' });
     expect(fetch).toHaveBeenCalledTimes(2);
   });
-  it('정지된 계정은 다른 접근 제한과 구분한다 — 정지 사실과 문의할 곳을 알리려고', async () => {
+  it('정지·탈퇴한 계정은 끝난 로그인과 구분한다 — 남은 로그인을 지우고 처음부터 시작하려고', async () => {
     const refused = (code: string) => readSessionEntry(stored, async () => { throw new ApiError(code, '', 403); });
-    expect(await refused(ErrorCode.ACCOUNT_SUSPENDED)).toEqual({ kind: 'suspended' });
-    expect(await refused(ErrorCode.ACCOUNT_WITHDRAWN)).toEqual({ kind: 'withdrawn' });
+    expect(await refused(ErrorCode.ACCOUNT_SUSPENDED)).toEqual({ kind: 'closed' });
+    expect(await refused(ErrorCode.ACCOUNT_WITHDRAWN)).toEqual({ kind: 'closed' });
   });
   it('쉬었다 켜서 401 이면 로그인을 새로 이어 한 번 더 묻는다 — 15분마다 다시 로그인하지 않게', async () => {
     const asked: string[] = [];
@@ -54,7 +54,7 @@ describe('앱 재진입과 로그인 직후 가입 상태 확인', () => {
     const after = (refresh: () => Promise<string | null>) => readSessionEntry(stored, stale, undefined, refresh);
     expect(await after(async () => null)).toEqual({ kind: 'expired' });
     expect(await after(stale)).toEqual({ kind: 'expired' });
-    expect(await after(async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403); })).toEqual({ kind: 'suspended' });
+    expect(await after(async () => { throw new ApiError(ErrorCode.ACCOUNT_SUSPENDED, '', 403); })).toEqual({ kind: 'closed' });
     expect(await after(async () => { throw new TypeError('offline'); })).toEqual({ kind: 'error' });
     expect(await after(async () => 'still-stale')).toEqual({ kind: 'expired' });
   });
