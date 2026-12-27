@@ -13,7 +13,7 @@ import { endOfLocalDay, untilLabel } from '../domain/time';
 import { galpiUsesServer } from '../lib/galpi-server';
 import { useAppStore } from '../state/app-store';
 import { useNoShowView } from '../state/use-standing';
-import { SPACE, TYPE } from '../theme/tokens';
+import { SPACE, TYPE, RADIUS } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   launchHead: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' },
   bar: { height: 4, borderRadius: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.m, minHeight: 48, paddingVertical: SPACE.xs, borderRadius: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingHorizontal: SPACE.m, minHeight: 48, paddingVertical: SPACE.xs, borderRadius: RADIUS.m },
   info: { flex: 1, minWidth: 0 },
   action: { flexDirection: 'row', gap: 3, alignItems: 'center', minHeight: 24 },
   control: { justifyContent: 'center', paddingHorizontal: SPACE.xs, minHeight: 44 },

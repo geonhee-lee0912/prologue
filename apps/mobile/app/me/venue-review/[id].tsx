@@ -131,7 +131,7 @@ function VenueForm({ id, meeting, back }: { id: string; meeting: Meeting; back: 
         {meeting.venueId ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: share, disabled: busy || !tags.length }} disabled={busy || !tags.length}
           onPress={() => setShare(!share)} style={styles.consent}>
           <CheckMark checked={share} />
-          <View style={{ flex: 1, gap: 4 }}><Text style={TYPE.action}>고른 항목을 장소 추천에 보태기</Text>
+          <View style={{ flex: 1, gap: SPACE.xs }}><Text style={TYPE.action}>고른 항목을 장소 추천에 보태기</Text>
             <Text style={styles.description}>동의하면 선택한 항목만 익명으로 모아요.</Text></View>
         </Pressable> : <Text style={styles.description}>직접 입력한 장소는 내 후기로만 저장해요.</Text>}
         {original && <View style={styles.remove}><TextButton label="후기 삭제" disabled={busy} onPress={async () => {
@@ -150,17 +150,17 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   body: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.m, paddingBottom: SPACE.xl, gap: SPACE.xl },
   venue: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, backgroundColor: COLORS.fill, borderRadius: RADIUS.l, padding: SPACE.l },
-  pin: { backgroundColor: COLORS.bg, borderRadius: RADIUS.s, padding: 9 }, meta: { ...TYPE.notice, color: COLORS.sub, marginTop: 2 },
-  lead: { gap: 5 }, description: { ...TYPE.supporting, color: COLORS.sub }, group: { gap: SPACE.s },
+  pin: { backgroundColor: COLORS.bg, borderRadius: RADIUS.s, padding: SPACE.s }, meta: { ...TYPE.notice, color: COLORS.sub, marginTop: 2 },
+  lead: { gap: SPACE.xs }, description: { ...TYPE.supporting, color: COLORS.sub }, group: { gap: SPACE.s },
   noteHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.s },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   noteInput: { minHeight: 96 },
   smallText: { ...TYPE.caption, color: COLORS.sub },
   counter: { alignSelf: 'flex-end', fontVariant: ['tabular-nums'] },
   options: { flexDirection: 'row', gap: SPACE.s }, option: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 5, paddingVertical: 6, borderRadius: RADIUS.m, backgroundColor: COLORS.fill },
+    paddingHorizontal: SPACE.xs, paddingVertical: SPACE.xs, borderRadius: RADIUS.m, backgroundColor: COLORS.fill },
   optionText: { ...TYPE.action, textAlign: 'center', color: COLORS.sub }, selected: { backgroundColor: COLORS.ink, borderColor: COLORS.ink },
-  selectedText: { color: COLORS.bg }, consent: { flexDirection: 'row', gap: 10, alignItems: 'flex-start',
+  selectedText: { color: COLORS.bg }, consent: { flexDirection: 'row', gap: SPACE.s, alignItems: 'flex-start',
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line, paddingTop: SPACE.l },
   remove: { alignItems: 'flex-start' },
   error: { ...TYPE.supporting, color: COLORS.danger },

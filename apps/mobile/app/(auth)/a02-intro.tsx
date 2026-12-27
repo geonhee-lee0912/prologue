@@ -5,7 +5,7 @@ import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View, useWindowDim
 import { Text } from '../../components/AppText';
 import { TextButton } from '../../components/ds';
 import { Button, Screen } from '../../components/ui';
-import { GUTTER, TYPE, SPACE } from '../../theme/tokens';
+import { COLORS, GUTTER, TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 import { useAppStore } from '../../state/app-store';
 
@@ -43,7 +43,7 @@ const PAGES = [
 ] as const;
 
 /** 아직 보지 않은 장의 점 — 테두리 없이 채운 연회색 (운영자 선택 A, 2026-12-06) */
-const INDICATOR_IDLE = '#DADADA';
+const INDICATOR_IDLE = COLORS.indicatorIdle;
 
 export default function A02Intro() {
   const router = useRouter();

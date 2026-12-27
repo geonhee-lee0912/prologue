@@ -5,7 +5,7 @@ import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { NEWS_REACTION_KEYS, NEWS_REACTIONS, reactionTally, type NewsReaction } from '@prologue/shared';
 import { exampleComments, type AnonymousGender, type newsQuestions } from '../mock/news-questions';
 import { MAX_QUESTION_REPLY, useAppStore } from '../state/app-store';
-import { SPACE, TYPE } from '../theme/tokens';
+import { SPACE, TYPE, RADIUS } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text, TextInput } from './AppText';
 
@@ -244,11 +244,11 @@ const styles = StyleSheet.create({
   ownComment: { gap: SPACE.xs, paddingVertical: SPACE.s },
   section: { marginHorizontal: SPACE.l, marginVertical: SPACE.m },
   prompt: { marginTop: SPACE.s, marginBottom: SPACE.l },
-  compose: { flexDirection: 'row', alignItems: 'center', borderRadius: 12, paddingHorizontal: SPACE.m },
+  compose: { flexDirection: 'row', alignItems: 'center', borderRadius: RADIUS.chip, paddingHorizontal: SPACE.m },
   input: { flex: 1, minWidth: 0, height: 48 },
   action: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.l },
-  confirm: { borderRadius: 12, paddingHorizontal: SPACE.m, paddingTop: SPACE.m },
+  confirm: { borderRadius: RADIUS.chip, paddingHorizontal: SPACE.m, paddingTop: SPACE.m },
   listTitle: { marginTop: SPACE.xl, marginBottom: SPACE.s },
   row: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: SPACE.s, paddingBottom: SPACE.l, gap: SPACE.xs },
   byline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -259,8 +259,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   reactions: { gap: SPACE.s, paddingTop: SPACE.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs },
-  chip: { minHeight: 36, minWidth: 44, paddingHorizontal: SPACE.s, borderRadius: 18, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  picker: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: 12, padding: SPACE.xs },
-  pick: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: 'transparent' },
+  chip: { minHeight: 36, minWidth: 44, paddingHorizontal: SPACE.s, borderRadius: RADIUS.pill, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
+  picker: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: RADIUS.chip, padding: SPACE.xs },
+  pick: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill, borderWidth: 1, borderColor: 'transparent' },
   pickEmoji: { fontSize: 22, lineHeight: 28 },
 });

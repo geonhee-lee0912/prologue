@@ -25,7 +25,7 @@ import { refreshGalpiHome, stopGalpiHomeRefresh } from '../../lib/galpi-home';
 import type { GalpiRow as GalpiRowModel } from '../../domain/chat-list';
 import { connectedFriendProfile } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
-import { GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 const questionKeys = newsQuestions.map(q => 'question:' + q.id);
@@ -301,30 +301,30 @@ const styles = StyleSheet.create({
     marginHorizontal: GUTTER.screen, paddingTop: SPACE.s, paddingBottom: SPACE.m,
   },
   profileLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.m },
-  photoFrame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
-  galpiFrame: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
+  photoFrame: { borderRadius: RADIUS.l, borderWidth: 1, overflow: 'hidden' },
+  galpiFrame: { borderRadius: RADIUS.chip, borderWidth: 1, overflow: 'hidden' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 56, paddingLeft: GUTTER.screen, paddingRight: SPACE.s },
   brand: { width: 104, height: 29 },
   taste: { marginHorizontal: GUTTER.screen, padding: SPACE.lx, borderRadius: RADIUS.l },
   tasteResult: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: SPACE.s, marginTop: SPACE.s },
   headerActions: { flexDirection: 'row', alignItems: 'center' },
   shopGlyph: { transform: [{ translateX: 4 }] },
-  action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
-  editIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  action: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.pill },
+  editIcon: { width: 30, height: 30, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   meSub: { ...TYPE.supporting, marginTop: 2 },
   tabs: { flexDirection: 'row', gap: SPACE.s, marginHorizontal: GUTTER.screen, marginTop: SPACE.m, marginBottom: SPACE.xs },
   tabsBeforeBanner: { marginTop: 0, marginBottom: SPACE.m },
   bannerAfterTabs: { marginBottom: SPACE.s },
   chipTarget: { minHeight: 44, justifyContent: 'center' },
-  chip: { minHeight: 34, minWidth: 56, borderRadius: 17, borderWidth: 1, paddingHorizontal: SPACE.m, paddingVertical: 4, gap: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: 34, minWidth: 56, borderRadius: RADIUS.pill, borderWidth: 1, paddingHorizontal: SPACE.m, paddingVertical: SPACE.xs, gap: SPACE.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   history: { marginTop: SPACE.s, paddingTop: SPACE.m, borderTopWidth: StyleSheet.hairlineWidth },
-  unknownAvatar: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  unknownAvatar: { width: 46, height: 46, borderRadius: RADIUS.m, alignItems: 'center', justifyContent: 'center' },
   friend: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.s },
   friendContent: { flex: 1, minHeight: 46, justifyContent: 'center' },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  aiChip: { borderRadius: 10, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: '#E4F2FF' },
-  aiChipText: { ...TYPE.caption, color: '#225C91', fontWeight: '600' },
-  aiChipSolid: { backgroundColor: '#225C91' },
-  aiChipSolidText: { color: '#FFFFFF' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  aiChip: { borderRadius: RADIUS.s, paddingHorizontal: SPACE.xs, paddingVertical: 1, backgroundColor: COLORS.aiWeak },
+  aiChipText: { ...TYPE.caption, color: COLORS.ai, fontWeight: '600' },
+  aiChipSolid: { backgroundColor: COLORS.ai },
+  aiChipSolidText: { color: COLORS.onInk },
   friendStatus: { ...TYPE.supporting, marginTop: 2 },
 });

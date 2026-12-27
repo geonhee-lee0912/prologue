@@ -280,7 +280,7 @@ const s = StyleSheet.create({
   introInput: { minHeight: 120 },
   introCount: { ...TYPE.caption, color: c.sub, alignSelf: 'flex-end', marginTop: SPACE.s },
   basicFields: { gap: SPACE.l },
-  heightInput: { paddingRight: 52, textAlign: 'left' },
+  heightInput: { paddingRight: SPACE.xxl + SPACE.lx, textAlign: 'left' },
   heightUnit: { position: 'absolute', top: 0, bottom: 0, right: SPACE.m, justifyContent: 'center' },
   unitText: { ...TYPE.body, color: c.sub },
   line: { flexDirection: 'row', gap: SPACE.s, alignItems: 'center' }, number: { flex: 1 },

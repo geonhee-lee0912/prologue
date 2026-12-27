@@ -23,7 +23,7 @@ import { ROOM_POLL_MS, shouldPollRoom } from '../../domain/room-poll';
 import { acceptOn, declineOn, openServerRoom, refreshRoomMessages, sendRoomMessage } from '../../lib/rooms-sync';
 import { meetingAnswerFailure } from '../../domain/rooms-server';
 import { useAppStore } from '../../state/app-store';
-import { TYPE, RADIUS, SPACE } from '../../theme/tokens';
+import { TYPE, RADIUS, SHADOW, SPACE } from '../../theme/tokens';
 import { ThemeContext, useTheme } from '../../theme/use-theme';
 import type { ChatColors } from '../../theme/chat-colors';
 import { useChatTheme } from '../../state/chat-theme';
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
   headerPerson: { minHeight: 44, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   roomName: { ...TYPE.body, fontWeight: '700', flexShrink: 1 },
   menu: { position: 'absolute', right: SPACE.m, top: SPACE.xs, zIndex: 10, borderRadius: RADIUS.l, paddingVertical: SPACE.s, minWidth: 180, overflow: 'hidden',
-    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+    ...Platform.select(SHADOW.menu) },
   menuItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: SPACE.lx },
   notice: { ...TYPE.caption, textAlign: 'center', paddingVertical: SPACE.s },
   firstPage: { borderTopWidth: 0, borderRadius: RADIUS.card, paddingHorizontal: SPACE.l, marginTop: SPACE.xs },

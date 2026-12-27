@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps, ReactNode } from 'react';
 import { Pressable, type StyleProp, StyleSheet, type SwitchProps, type TextStyle, View, type ViewStyle } from 'react-native';
 import { type Edge, SafeAreaView } from 'react-native-safe-area-context';
-import { GUTTER, TYPE, SPACE } from '../theme/tokens';
+import { GUTTER, TYPE, SPACE, RADIUS } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 import { Button as DsButton } from './ds/Button';
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   headerSide: { width: 96, flexDirection: 'row', alignItems: 'center' },
   headerRight: { justifyContent: 'flex-end', paddingRight: SPACE.s },
   headerTitle: { ...TYPE.heading, flex: 1, textAlign: 'center' },
-  iconButton: { width: 48, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  iconButton: { width: 48, height: 48, borderRadius: RADIUS.chip, alignItems: 'center', justifyContent: 'center' },
   iconPressed: { transform: [{ scale: 0.9 }] },
   card: { marginHorizontal: GUTTER.screen, marginBottom: SPACE.s },
   galpiText: TYPE.body,

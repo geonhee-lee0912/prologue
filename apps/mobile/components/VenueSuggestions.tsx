@@ -75,8 +75,8 @@ export function VenueSuggestions({ places, onSelect, searching }: {
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 6 }, heading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  group: { gap: SPACE.xs }, heading: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   note: { ...TYPE.caption, color: COLORS.sub }, card: { borderRadius: RADIUS.l,
     padding: SPACE.l, marginTop: SPACE.xs, flexDirection: 'row', gap: SPACE.s, alignItems: 'center', backgroundColor: COLORS.fill },
-  address: { ...TYPE.notice, color: COLORS.sub }, reason: { ...TYPE.supporting, marginTop: 5, color: COLORS.ink },
+  address: { ...TYPE.notice, color: COLORS.sub }, reason: { ...TYPE.supporting, marginTop: SPACE.xs, color: COLORS.ink },
 });

@@ -52,8 +52,8 @@ const styles = StyleSheet.create({
   detail: { ...TYPE.supporting, color: COLORS.sub, marginTop: SPACE.xs, marginBottom: SPACE.m },
   row: { flexDirection: 'row', gap: SPACE.l, alignItems: 'center', minHeight: 64, paddingVertical: SPACE.s },
   swatch: { width: 60, height: 42, borderRadius: RADIUS.s, justifyContent: 'center', paddingHorizontal: SPACE.s, gap: 3 },
-  bubble: { width: 24, height: 10, borderRadius: 5, borderTopLeftRadius: 2 },
-  outgoing: { alignSelf: 'flex-end', borderTopLeftRadius: 5, borderTopRightRadius: 2 },
+  bubble: { width: 24, height: 10, borderRadius: RADIUS.tag, borderTopLeftRadius: 2 },
+  outgoing: { alignSelf: 'flex-end', borderTopLeftRadius: RADIUS.tag, borderTopRightRadius: 2 },
   label: { ...TYPE.body, color: COLORS.ink, flex: 1 },
   error: { ...TYPE.supporting, color: COLORS.danger, marginTop: SPACE.m },
 });

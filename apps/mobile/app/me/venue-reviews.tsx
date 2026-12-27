@@ -32,6 +32,6 @@ export default function MyVenueReviews() {
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l, gap: SPACE.m }, date: { ...TYPE.caption, color: COLORS.sub, paddingBottom: 4 },
+  body: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l, gap: SPACE.m }, date: { ...TYPE.caption, color: COLORS.sub, paddingBottom: SPACE.xs },
   copy: { ...TYPE.supporting, color: COLORS.sub },
 });

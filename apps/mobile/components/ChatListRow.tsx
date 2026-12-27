@@ -53,7 +53,7 @@ export function ChatListRow({ avatar, title, preview, event, at, unread, divider
 
 const styles = StyleSheet.create({
   row: { minHeight: 80, paddingHorizontal: GUTTER.screen, flexDirection: 'row' },
-  photo: { justifyContent: 'center', paddingRight: 14 },
+  photo: { justifyContent: 'center', paddingRight: SPACE.m },
   chat: { flex: 1, minWidth: 0, justifyContent: 'center', gap: SPACE.xs, paddingVertical: SPACE.m },
   time: { ...TYPE.caption, color: COLORS.sub, flexShrink: 0, fontVariant: ['tabular-nums'] },
   line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },

@@ -1,3 +1,5 @@
+import type { ViewStyle } from 'react-native';
+
 /**
  * 디자인 토큰 — 흰 바탕 모노톤 (2026-10-11 결정, 앱 IA 10.6)
  * 화면은 먹과 회색으로 조용히 둔다. 색은 갈피, 갈피의 방, 상대 사진에서 나온다.
@@ -35,6 +37,11 @@ export const COLORS = {
   press: 'rgba(0,0,0,0.26)',
   /** 기본 블루 그레이 대화방 바탕 */
   chatBg: '#D6E1E7',
+  /** 갈피 이름 옆 AI 표시 — 사람과 구분하는 파랑 */
+  ai: '#225C91',
+  aiWeak: '#E4F2FF',
+  /** 서비스 소개에서 아직 보지 않은 장의 점 (운영자 선택 A, 2026-12-06) */
+  indicatorIdle: '#DADADA',
   /** 갈피 프로필의 방 — 앱에서 유일하게 따뜻한 곳. 화면의 틀은 그대로, 방 안만 밤이 된다 (IA 3.6) */
   room: {
     wall: '#F1EBDF',
@@ -53,7 +60,7 @@ export const COLORS = {
  * xs 작은 버튼 · s 중간 버튼 · m 큰 버튼·입력 칸 · l 가장 큰 버튼·상자 · sheet 올라오는 창 · dialog 확인창 · pill 알약.
  * card·bubble·chip 은 편지·말풍선과 아직 옮기지 않은 화면이 쓴다.
  */
-export const RADIUS = { xs: 8, s: 10, m: 14, l: 16, dialog: 24, sheet: 28, pill: 999, card: 16, bubble: 16, chip: 12 } as const;
+export const RADIUS = { tag: 4, xs: 8, s: 10, m: 14, l: 16, dialog: 24, sheet: 28, pill: 999, card: 16, bubble: 16, chip: 12 } as const;
 
 /** 역할별 크기·줄높이·굵기. 사용 예시는 docs/agent/typography.md를 따른다. */
 export const TYPE = {
@@ -73,3 +80,18 @@ export const SPACE = { xs: 4, s: 8, m: 12, l: 16, lx: 20, xl: 24, xxl: 32 } as c
 
 /** 화면 좌우 여백 — 글·목록·입력 칸 24, 맨 아래 고정 버튼 20 (토스 TDS, 운영자 2026-12-27) */
 export const GUTTER = { screen: 24, cta: 20 } as const;
+
+/** 떠 있는 카드의 그림자 — Platform.select(SHADOW.card) 로 쓴다 */
+type Shadow = { ios: ViewStyle; android: ViewStyle; web: ViewStyle };
+export const SHADOW: Record<'card' | 'menu', Shadow> = {
+  card: {
+    ios: { shadowColor: '#191919', shadowOpacity: 0.12, shadowRadius: 9, shadowOffset: { width: 0, height: 2 } },
+    android: { elevation: 6 },
+    web: { boxShadow: '0 2px 14px rgba(25, 25, 25, 0.12)' },
+  },
+  menu: {
+    ios: { shadowColor: '#000000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 4 } },
+    android: { elevation: 6 },
+    web: { boxShadow: '0 4px 20px rgba(0, 0, 0, 0.12)' },
+  },
+};

@@ -6,7 +6,7 @@ import { Box, ListHeader, ListRow } from '../../components/ds';
 import { Header, Screen } from '../../components/ui';
 import { availableConnectionTickets } from '../../domain/letters';
 import { useAppStore } from '../../state/app-store';
-import { GUTTER, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, SPACE, TYPE, RADIUS } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 const products = [
@@ -51,6 +51,6 @@ export default function Shop() {
 const styles = StyleSheet.create({
   list: { paddingTop: SPACE.s, paddingBottom: SPACE.xl },
   balance: { flexDirection: 'row', alignItems: 'center', padding: SPACE.lx, marginHorizontal: GUTTER.screen, marginBottom: SPACE.s },
-  icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 40, height: 40, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   copy: { flex: 1, gap: 2 },
 });

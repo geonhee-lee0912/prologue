@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { Meeting } from '../domain/types';
 import { canReviewVenue, hasServerVisit, reviewKey } from '../domain/venue-reviews';
 import { useAppStore } from '../state/app-store';
-import { COLORS, TYPE } from '../theme/tokens';
+import { COLORS, TYPE, SPACE } from '../theme/tokens';
 import { Text } from './AppText';
 
 export function MeetingVenueReview({ meeting }: { meeting: Meeting }) {
@@ -23,7 +23,7 @@ export function MeetingVenueReview({ meeting }: { meeting: Meeting }) {
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8,
+  row: { minHeight: 55, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, paddingVertical: SPACE.s,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.line },
   copy: { flex: 1, gap: 2 }, name: { ...TYPE.supporting, color: COLORS.sub }, action: { ...TYPE.action, color: COLORS.ink },
 });

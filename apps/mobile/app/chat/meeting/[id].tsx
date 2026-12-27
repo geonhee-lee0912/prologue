@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   week: { width: '14.2857%', height: 28, alignItems: 'center', justifyContent: 'center' },
   cell: { width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center' },
-  num: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  num: { width: 36, height: 36, borderRadius: RADIUS.pill, alignItems: 'center', justifyContent: 'center' },
   placeField: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, borderRadius: RADIUS.m, paddingHorizontal: SPACE.l, paddingVertical: SPACE.m, minHeight: 52 },
   inline: { flexDirection: 'row' },
 });
