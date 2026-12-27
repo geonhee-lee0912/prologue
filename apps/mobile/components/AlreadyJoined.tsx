@@ -1,7 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { SocialProvider } from '../lib/social-auth';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
-import { Text } from './AppText';
+import { GUTTER, SPACE } from '../theme/tokens';
+import { PageTitle } from './ds';
 import { SocialButton } from './SocialButton';
 import { Header, Screen } from './ui';
 
@@ -21,8 +21,8 @@ export function AlreadyJoined({ provider, busy, onBack, onContinue }: {
       <View style={styles.screen}>
         <Header title="본인인증" onBack={onBack} />
         <ScrollView contentContainerStyle={styles.body}>
-          <Text accessibilityRole="header" style={styles.title}>{`이미 ${name}로 가입했어요`}</Text>
-          <Text style={styles.text}>{`한 사람이 계정 하나만 쓸 수 있어요.\n가입할 때 쓴 ${name} 계정으로 이어서 들어가세요.`}</Text>
+          <PageTitle size="hero" title={`이미 ${name}로 가입했어요`}
+            description={`한 사람이 계정 하나만 쓸 수 있어요.\n가입할 때 쓴 ${name} 계정으로 이어서 들어가세요.`} />
         </ScrollView>
         <View style={styles.footer}>
           <SocialButton provider={provider} busy={busy} onPress={onContinue} />
@@ -34,8 +34,6 @@ export function AlreadyJoined({ provider, busy, onBack, onContinue }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: 40, paddingBottom: SPACE.xl },
-  title: { ...TYPE.hero, color: COLORS.ink },
-  text: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
-  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.l },
+  body: { paddingBottom: SPACE.xl },
+  footer: { gap: SPACE.s, paddingHorizontal: GUTTER.cta, paddingTop: SPACE.m, paddingBottom: SPACE.lx },
 });

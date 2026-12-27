@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { POLICY } from '@prologue/shared/policy';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
-import { Button, Header, Screen } from './ui';
+import { BottomCTA, Button, PageTitle } from './ds';
+import { Header, Screen } from './ui';
 
 /**
  * 외부 본인인증 업체 화면으로 가기 전 안내.
@@ -17,12 +18,12 @@ const POINTS = [
 
 export function IdentityIntro({ onBack, onStart }: { onBack: () => void; onStart: () => void }) {
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top']}>
       <View style={styles.screen}>
         <Header title="본인인증" onBack={onBack} />
         <ScrollView contentContainerStyle={styles.body}>
-          <Text accessibilityRole="header" style={styles.title}>{'본인인증으로\n성인인지 확인할게요'}</Text>
-          {POINTS.map(point => (
+          <PageTitle size="hero" title={'본인인증으로\n성인인지 확인할게요'} />
+          <View style={styles.points}>{POINTS.map(point => (
             <View key={point.title} style={styles.point}>
               <Ionicons name={point.icon} size={22} color={COLORS.ink} style={styles.icon} />
               <View style={styles.flex}>
@@ -30,11 +31,9 @@ export function IdentityIntro({ onBack, onStart }: { onBack: () => void; onStart
                 <Text style={styles.pointBody}>{point.body}</Text>
               </View>
             </View>
-          ))}
+          ))}</View>
         </ScrollView>
-        <View style={styles.footer}>
-          <Button label="본인인증 하기" onPress={onStart} />
-        </View>
+        <BottomCTA><Button label="본인인증 하기" onPress={onStart} /></BottomCTA>
       </View>
     </Screen>
   );
@@ -42,12 +41,11 @@ export function IdentityIntro({ onBack, onStart }: { onBack: () => void; onStart
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: 40, paddingBottom: SPACE.xl },
-  title: { ...TYPE.hero, color: COLORS.ink, marginBottom: 32 },
+  body: { paddingBottom: SPACE.xl },
+  points: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.s },
   point: { flexDirection: 'row', gap: SPACE.m, marginBottom: SPACE.xl },
   icon: { marginTop: 1 },
   flex: { flex: 1, minWidth: 0 },
   pointTitle: { ...TYPE.label, color: COLORS.ink },
   pointBody: { ...TYPE.supporting, color: COLORS.sub, marginTop: SPACE.xs },
-  footer: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
 });

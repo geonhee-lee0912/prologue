@@ -1,10 +1,11 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../components/AppText';
-import { Button, Header, Screen } from '../../../components/ui';
+import { BottomCTA, Button, PageTitle } from '../../../components/ds';
+import { Header, Screen } from '../../../components/ui';
 import { signupDocuments } from '../../../domain/signup-documents';
 import { useAppStore } from '../../../state/app-store';
-import { COLORS, SPACE, TYPE } from '../../../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../../../theme/tokens';
 
 export default function SignupDocumentScreen() {
   const router = useRouter();
@@ -25,12 +26,11 @@ export default function SignupDocumentScreen() {
   };
 
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={signup ? ['top'] : ['top', 'bottom']}>
       <View style={styles.screen}>
         <Header title="약관 상세" onBack={goBack} />
         <ScrollView contentContainerStyle={styles.body}>
-          <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-          <Text style={styles.summary}>{summary}</Text>
+          <PageTitle size="hero" title={title} description={<Text style={styles.summary}>{summary}</Text>} />
           {document === 'sensitive' && signupDocuments.sensitive.sections.map(section => (
             <View key={section.title} style={styles.section}>
               <Text accessibilityRole="header" style={styles.sectionTitle}>{section.title}</Text>
@@ -38,9 +38,9 @@ export default function SignupDocumentScreen() {
             </View>
           ))}
         </ScrollView>
-        {signup && <View style={styles.footer}>
+        {signup && <BottomCTA>
           <Button label={agreed ? '돌아가기' : '동의하고 돌아가기'} onPress={agreeAndBack} />
-        </View>}
+        </BottomCTA>}
       </View>
     </Screen>
   );
@@ -48,11 +48,9 @@ export default function SignupDocumentScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: 40, paddingBottom: SPACE.xl },
-  title: { ...TYPE.hero, color: COLORS.ink },
-  summary: { ...TYPE.body, color: COLORS.ink, marginTop: SPACE.m },
-  section: { marginTop: SPACE.xl },
+  body: { paddingBottom: SPACE.xl },
+  summary: { ...TYPE.body, color: COLORS.ink, marginTop: SPACE.xs },
+  section: { paddingHorizontal: GUTTER.screen, marginBottom: SPACE.xl },
   sectionTitle: { ...TYPE.heading, color: COLORS.ink },
   description: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s },
-  footer: { flexDirection: 'row', paddingHorizontal: SPACE.xl, paddingVertical: SPACE.l },
 });

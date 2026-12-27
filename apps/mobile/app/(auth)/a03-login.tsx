@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Alert, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { AlreadyJoined, PROVIDER_NAME } from '../../components/AlreadyJoined';
 import { IdentityIntro } from '../../components/IdentityIntro';
@@ -9,7 +9,8 @@ import { MockAccountPicker } from '../../components/MockAccountPicker';
 import { MockIdentitySheet } from '../../components/MockIdentitySheet';
 import { SignupConsent } from '../../components/SignupConsent';
 import { SocialButton } from '../../components/SocialButton';
-import { IconButton, Screen } from '../../components/ui';
+import { alertDialog, confirm } from '../../components/ds';
+import { Header, Screen } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
 import type { MockIdentityInput } from '../../lib/identity-verification';
@@ -17,7 +18,7 @@ import { holdInquiryPass } from '../../lib/inquiry';
 import { finishIdentity, startSignup, type SignupDeps, type Suspended } from '../../lib/signup-server';
 import { isDevBuild, socialAuth, type SocialCredential, type SocialProvider } from '../../lib/social-auth';
 import { useAppStore } from '../../state/app-store';
-import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 /** 고른 계정 — 약관 화면으로 넘어가도 본인인증 시작 때까지 들고 있는다. 앱을 새로 열면 다시 고른다 */
 let pendingCredential: SocialCredential | null = null;
@@ -52,8 +53,7 @@ export default function A03Login() {
   const sessionId = useRef<string | null>(null);
 
   function notify(title: string, message: string) {
-    if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-    else Alert.alert(title, message);
+    void alertDialog(title, message);
   }
 
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
@@ -63,9 +63,8 @@ export default function A03Login() {
   function tellSuspended({ reason, pass }: Suspended) {
     holdInquiryPass({ kind: 'account', reason, pass });
     const title = '이용이 정지된 계정이에요', message = '정지 사유를 확인하고 문의할 수 있어요.';
-    const inquire = () => router.push('/my/inquiry?kind=account');
-    if (Platform.OS === 'web') { if (window.confirm(`${title}\n\n${message}`)) inquire(); }
-    else Alert.alert(title, message, [{ text: '닫기', style: 'cancel' }, { text: '문의하기', onPress: inquire }]);
+    void confirm({ title, message, cancelLabel: '닫기', confirmLabel: '문의하기' })
+      .then(ok => { if (ok) router.push('/my/inquiry?kind=account'); });
   }
 
 
@@ -202,7 +201,7 @@ export default function A03Login() {
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
-        <View style={styles.top}><IconButton name="chevron-back" label="뒤로" onPress={goBack} /></View>
+        <Header title="" onBack={goBack} />
         <ScrollView contentContainerStyle={styles.body}>
           <Image accessible={false} source={require('../../assets/brand/app-icon-small.png')} style={styles.appIcon} />
           <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를 시작해 볼까요' : '다시 만나서 반가워요'}</Text>
@@ -223,12 +222,11 @@ export default function A03Login() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  top: { flexDirection: 'row', paddingHorizontal: SPACE.s, paddingTop: SPACE.s },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
-  appIcon: { width: 56, height: 56, marginBottom: SPACE.l, borderRadius: RADIUS.chip, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line },
+  body: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.s, paddingBottom: SPACE.xl },
+  appIcon: { width: 56, height: 56, marginBottom: SPACE.l, borderRadius: RADIUS.m, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line },
   title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
   subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
-  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
+  footer: { gap: SPACE.s, paddingHorizontal: GUTTER.cta, paddingTop: SPACE.m },
   copyright: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   copyrightText: { ...TYPE.caption, color: COLORS.sub },
 });

@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../components/AppText';
+import { TextButton } from '../../components/ds';
 import { Button, Screen } from '../../components/ui';
-import { TYPE, SPACE } from '../../theme/tokens';
+import { GUTTER, TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 import { useAppStore } from '../../state/app-store';
 
@@ -123,13 +124,7 @@ export default function A02Intro() {
             contentFit="contain"
             style={styles.brand}
           />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/a03-login', params: { mode: 'login' } })}
-            style={styles.login}
-          >
-            <Text style={[styles.loginText, { color: t.sub }]}>로그인</Text>
-          </Pressable>
+          <TextButton label="로그인" onPress={() => router.push({ pathname: '/a03-login', params: { mode: 'login' } })} />
         </View>
 
         <ScrollView
@@ -193,11 +188,7 @@ export default function A02Intro() {
         <View style={styles.footer}>
           <View style={styles.buttonRow}><Button label={last ? '시작하기' : '다음'} onPress={last ? start : next} /></View>
           <View style={styles.skipSlot}>
-            {!last ? (
-              <Pressable accessibilityRole="button" onPress={start} style={styles.skip}>
-                <Text style={[styles.skipText, { color: t.sub }]}>건너뛰고 시작하기</Text>
-              </Pressable>
-            ) : null}
+            {!last ? <TextButton label="건너뛰고 시작하기" onPress={start} /> : null}
           </View>
         </View>
       </View>
@@ -207,10 +198,8 @@ export default function A02Intro() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.xl, paddingTop: SPACE.s },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: GUTTER.screen },
   brand: { width: 96, height: 26 },
-  login: { minHeight: 44, justifyContent: 'center', paddingLeft: SPACE.m },
-  loginText: TYPE.action,
   pager: { flex: 1 },
   pages: { flexGrow: 1 },
   slide: { flexGrow: 0, flexShrink: 0, height: '100%' },
@@ -218,11 +207,9 @@ const styles = StyleSheet.create({
   art: { alignItems: 'center', justifyContent: 'flex-end' },
   title: { ...TYPE.hero, marginTop: SPACE.l, marginBottom: SPACE.m, textAlign: 'center', letterSpacing: -1 },
   body: { ...TYPE.body, textAlign: 'center', maxWidth: 350 },
-  footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
+  footer: { paddingHorizontal: GUTTER.cta, paddingBottom: SPACE.s },
   indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginBottom: SPACE.l },
   dot: { width: 6, height: 6, borderRadius: 3 },
   buttonRow: { flexDirection: 'row' },
-  skipSlot: { height: 44 },
-  skip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  skipText: TYPE.supporting,
+  skipSlot: { height: 48, alignItems: 'center', justifyContent: 'center' },
 });

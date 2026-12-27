@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Loader } from '../../components/ds';
 import { Toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { loadProfileWithin } from '../../lib/profile-server';
@@ -9,7 +10,7 @@ import { liveProfileDeps, renewSession } from '../../lib/profile-server-live';
 import { useAppStore } from '../../state/app-store';
 import { authStorage } from '../../lib/auth-storage';
 import { readSessionEntry, routeForStep } from '../../lib/onboarding-route';
-import { SPACE } from '../../theme/tokens';
+import { GUTTER } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 /**
@@ -94,19 +95,19 @@ export default function A01Splash() {
         contentFit="contain"
         style={styles.brand}
       />
-      {(entry === 'login' || attempt > 0) && <ActivityIndicator color={t.sub} accessibilityLabel="가입 상태 확인 중" style={styles.spinner} />}
+      {(entry === 'login' || attempt > 0) && <View style={styles.spinner}><Loader label="가입 상태 확인 중" /></View>}
       {offline && <Toast message="연결이 불안정해요. 다시 연결하고 있어요." />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  spinner: { marginTop: SPACE.l },
+  spinner: { position: 'absolute', bottom: '30%' },
   container: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
+    padding: GUTTER.screen,
     overflow: 'hidden',
   },
   texture: { width: '100%', height: '100%' },
