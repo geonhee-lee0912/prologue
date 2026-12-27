@@ -63,7 +63,7 @@ export default async function DashboardPage() {
         />
         <CardLink
           title="문의"
-          desc="이용 문의, 설명 요청, 로그인과 계정 정지 문의 읽기"
+          desc="서비스 이용 문의와 계정 정지 문의 읽기"
           href="/inquiries"
           status={inquiries === null ? '열기' : `기다리는 문의 ${inquiries}건`}
         />

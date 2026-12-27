@@ -10,8 +10,6 @@ import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 const COPY: Record<InquiryKind, { title: string; placeholder: string }> = {
   service: { title: '무엇을 도와드릴까요?', placeholder: '예: 연결권이 어떻게 쓰였는지 궁금해요.' },
-  explanation: { title: '어떤 소개가 궁금하세요?', placeholder: '예: 지난주에 받은 소개의 이유가 궁금해요.' },
-  login: { title: '어디에서 막혔나요?', placeholder: '예: 가입한 카카오 계정을 더 쓸 수 없어요.' },
   account: { title: '사정을 알려 주세요', placeholder: '예: 사실과 다른 점이 있어요.' },
 };
 
@@ -35,7 +33,7 @@ export default function Inquiry() {
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [sent, setSent] = useState(false);
-  const close = () => router.canGoBack() ? router.back() : router.replace(kind === 'account' || kind === 'login' ? '/a03-login?mode=login' : '/my/help');
+  const close = () => router.canGoBack() ? router.back() : router.replace(kind === 'account' ? '/a03-login?mode=login' : '/my/help');
 
   // 보내지 못하면 쓴 글을 남기고 다시 누를 수 있게 한다
   async function submit() {

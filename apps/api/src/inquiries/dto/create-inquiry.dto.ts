@@ -15,8 +15,8 @@ class InquiryDto implements InquiryInput {
 }
 
 export class CreateInquiryDto extends InquiryDto {
-  @ApiProperty({ enum: ['service', 'explanation'] })
-  @IsIn(['service', 'explanation'])
+  @ApiProperty({ enum: ['service'], description: '소개 결정 설명 요청도 이것으로 받는다' })
+  @IsIn(['service'])
   kind!: SignedInInquiryKind;
 }
 

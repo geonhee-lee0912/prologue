@@ -337,7 +337,6 @@ export class AuthService {
       if (joinedWith && cameWith && joinedWith !== cameWith) {
         throw new AppException(ErrorCode.ALREADY_JOINED, '이미 가입한 계정이 있어요.', HttpStatus.CONFLICT, {
           provider: user.kakaoId ? 'kakao' : 'apple',
-          inquiryPass: this.jwtIssuer.issueInquiryPass(user.id, 'login'),
         });
       }
     } else {

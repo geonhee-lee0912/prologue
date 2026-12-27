@@ -90,8 +90,8 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
   });
 
   it('이미 다른 계정으로 가입했으면 가입한 쪽을 돌려주고 로그인하지 않는다', async () => {
-    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError('ALREADY_JOINED', '', 409, { provider: 'kakao', inquiryPass: 'p' }); } });
-    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'joined', provider: 'kakao', pass: 'p' });
+    const { d, calls } = deps({ identityComplete: async () => { throw new ApiError('ALREADY_JOINED', '', 409, { provider: 'kakao' }); } });
+    expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'joined', provider: 'kakao' });
     expect(calls.order).toEqual([]);
   });
 

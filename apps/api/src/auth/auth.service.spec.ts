@@ -185,7 +185,9 @@ describe('가입 — 재요청과 같은 사람', () => {
     ['카카오로 가입하고 다른 카카오 계정으로', { provider: 'kakao', token: 'one' }, { provider: 'kakao', token: 'two' }, 'kakao'],
   ])('%s 오면 막고 가입한 쪽을 알려 준다 — 새 계정도, 토큰도, 잇기도 없다', async (_, first, second, provider) => {
     const { db, result } = await comeBackWith(first, second);
-    await expect(result).rejects.toMatchObject({ code: 'ALREADY_JOINED', details: { provider, inquiryPass: `login:${db.users[0].id}` } });
+    // 문의로 잇지 않는다 — 운영자가 로그인 계정을 바꿔 줄 수 없어서 (운영자 2026-12-27)
+    await expect(result).rejects.toMatchObject({ code: 'ALREADY_JOINED', details: { provider } });
+    expect(Object.keys((await result.catch(e => e)).details)).toEqual(['provider']);
     expect(db.users).toHaveLength(1);
     expect([db.users[0].kakaoId, db.users[0].appleId].filter(Boolean)).toHaveLength(1);
   });

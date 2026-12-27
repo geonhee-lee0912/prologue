@@ -68,7 +68,6 @@ export default function A03Login() {
     else Alert.alert(title, message, [{ text: '닫기', style: 'cancel' }, { text: '문의하기', onPress: inquire }]);
   }
 
-  const toInquiry = () => router.push('/my/inquiry?kind=login');
 
   function onSocial(provider: SocialProvider) {
     if (isDevBuild()) return setPicker(provider);
@@ -146,10 +145,7 @@ export default function A03Login() {
       if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
       sessionId.current = null;
       setIdentityStage('closed');
-      if (result.kind === 'joined') {
-        holdInquiryPass({ kind: 'login', pass: result.pass });
-        return setJoinedWith(result.provider);
-      }
+      if (result.kind === 'joined') return setJoinedWith(result.provider);
       if (result.kind === 'suspended') {
         leaveIdentity();
         toAccounts();
@@ -175,11 +171,11 @@ export default function A03Login() {
     </Modal>
   );
 
-  // Modal 이 아니라 화면으로 둔다 — 여기서 여는 문의 화면이 뒤에 깔리지 않게
+  // Modal 이 아니라 화면으로 둔다 — 계정 고르기 창이 그 위에 뜨게
   if (joinedWith) {
     return (
       <>
-        <AlreadyJoined provider={joinedWith} busy={busy} onContinue={onSocial} onHelp={toInquiry}
+        <AlreadyJoined provider={joinedWith} busy={busy} onContinue={onSocial}
           onBack={() => { leaveIdentity(); toAccounts(); }} />
         {accountPicker}
       </>

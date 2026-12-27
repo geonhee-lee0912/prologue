@@ -19,7 +19,7 @@
 - [로컬에서] 앱을 새로 빌드해 실제 휴대폰에서 앱 아이콘을 확인한다(아이폰, 안드로이드 원 모양)
 - [로컬에서] 운영자 승인 뒤 마이그레이션 `20261225000000_rejoin` 과 `supabase/policies/rejoin_blocks.sql` 을 dev DB 에 적용한다. 적용 전에는 이 브랜치의 서버를 dev 에 올리지 않는다(새 칸을 읽는다)
 - [로컬에서] 운영자 승인 뒤 마이그레이션 `20261227000000_suspension_reason_and_inquiries` 와 `supabase/policies/inquiries.sql` 도 함께 적용한다. 적용 전에는 로그인도 실패하므로 이 브랜치의 서버를 dev 에 올리지 않는다. 일회용 로컬 Postgres 와 임시 서버로 정지·로그인 거절·문의·답함 표시까지는 확인했다
-- [어디서든] 정지 사유 다섯 갈래와 문의(12-27, 정할 것 6번 끝): 문장은 `packages/shared/src/inquiry.ts`, 서버 `apps/api/src/inquiries`·`admin/inquiries`, 앱 `lib/inquiry.ts`·`app/my/inquiry.tsx`. 답장은 운영자가 이메일로 직접 보낸다. 남은 것: 처리방침에 이메일 수집과 보관 기간 적기, 보관 180일 확정(정할 것 30번)
+- [어디서든] 정지 사유 다섯 갈래와 문의(12-27, 정할 것 6번 끝): 문장은 `packages/shared/src/inquiry.ts`, 서버 `apps/api/src/inquiries`·`admin/inquiries`, 앱 `lib/inquiry.ts`·`app/my/inquiry.tsx`. 답장은 운영자가 이메일로 직접 보낸다. 운영자가 설명 요청 메뉴와 가입·로그인 문의를 뺐다 — 문의는 서비스 이용·계정 정지 둘뿐. 남은 것: 설명 요청을 이용 문의로 받아도 되는지 법률 확인, 처리방침에 이메일 수집과 보관 기간 적기, 보관 180일 확정(정할 것 30번)
 - [어디서든] 재가입은 되돌리기 어려운 일(DB·로그인·탈퇴)이다. PR 을 열면 반대편 리뷰와 `/code-review` 를 모두 받는다
 - [어디서든] "내 인증"과 "회원 탈퇴"는 켜 둔 채 15분이 지나면 다시 로그인하라고 한다(`readSessionEntry` 처럼 `renewSession` 을 쓰지 않음)
 - [어디서든] 운영자가 "정할 것"에 답하면 내용 파일의 `asks` 와 규칙을 고치고 페이지를 새로 고친다

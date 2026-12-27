@@ -20,7 +20,7 @@ export const ErrorCode = {
 
   // 가입
   PHONE_ALREADY_REGISTERED: 'PHONE_ALREADY_REGISTERED',
-  /** 같은 사람이 다른 계정으로 가입하려 함 — details.provider 에 가입한 쪽, inquiryPass 에 문의할 때 쓸 확인표 */
+  /** 같은 사람이 다른 계정으로 가입하려 함 — details.provider 에 가입한 쪽 */
   ALREADY_JOINED: 'ALREADY_JOINED',
   AGE_NOT_ELIGIBLE: 'AGE_NOT_ELIGIBLE',
   REQUIRED_CONSENT_MISSING: 'REQUIRED_CONSENT_MISSING',

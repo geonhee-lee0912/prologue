@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { SocialProvider } from '../lib/social-auth';
 import { COLORS, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
@@ -9,12 +9,11 @@ import { Header, Screen } from './ui';
 export const PROVIDER_NAME: Record<SocialProvider, string> = { kakao: '카카오', apple: 'Apple' };
 
 /** 본인인증에서 이미 가입한 사람으로 확인됐을 때 — 그 자리에서 가입한 계정으로 이어 간다 (운영자 2026-12-27) */
-export function AlreadyJoined({ provider, busy, onBack, onContinue, onHelp }: {
+export function AlreadyJoined({ provider, busy, onBack, onContinue }: {
   provider: SocialProvider;
   busy: SocialProvider | 'identity' | null;
   onBack: () => void;
   onContinue: (provider: SocialProvider) => void;
-  onHelp: () => void;
 }) {
   const name = PROVIDER_NAME[provider];
   return (
@@ -27,9 +26,6 @@ export function AlreadyJoined({ provider, busy, onBack, onContinue, onHelp }: {
         </ScrollView>
         <View style={styles.footer}>
           <SocialButton provider={provider} busy={busy} onPress={onContinue} />
-          <Pressable accessibilityRole="button" style={styles.help} onPress={onHelp}>
-            <Text style={styles.helpText}>{`${name} 계정을 쓸 수 없나요?`}</Text>
-          </Pressable>
         </View>
       </View>
     </Screen>
@@ -41,7 +37,5 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: SPACE.xl, paddingTop: 40, paddingBottom: SPACE.xl },
   title: { ...TYPE.hero, color: COLORS.ink },
   text: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
-  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
-  help: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  helpText: { ...TYPE.supporting, color: COLORS.sub, textDecorationLine: 'underline' },
+  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.l },
 });

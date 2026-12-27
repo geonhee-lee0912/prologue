@@ -45,7 +45,7 @@ describe('로그인하지 못한 사람의 문의', () => {
   it('시간이 지난 확인표와 엉터리 확인표는 받지 않는다', async () => {
     const { jwt, service } = setup();
     vi.useFakeTimers({ now: new Date('2026-12-27T00:00:00Z') });
-    const pass = jwt.issueInquiryPass('me', 'login');
+    const pass = jwt.issueInquiryPass('me', 'account');
     vi.setSystemTime(Date.now() + POLICY.inquiry.passMinutes * 60_000 + 1000);
     await expect(service.createWithPass({ ...input, pass })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
     vi.useRealTimers();

@@ -58,7 +58,7 @@ export class JwtIssuerService {
     const secret = this.inquirySecret();
     try {
       const { sub, kind } = this.jwt.verify<{ sub: string; kind: SignedOutInquiryKind }>(pass, { secret, algorithms: ['HS256'] });
-      return { userId: sub, kind };
+      return kind === 'account' ? { userId: sub, kind } : null;
     } catch {
       return null;
     }

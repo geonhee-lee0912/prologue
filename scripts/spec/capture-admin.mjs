@@ -41,7 +41,7 @@ const userDetail = u => ({ ...u, profile: { intro: null, jobCategory: null, life
   relationshipPreference: null, withdrawnAt: null, suspensionReason: u.status === 'suspended' ? 'profile' : null, lastReports: u.reportsReceivedCount ? [{ id: 'r1', reportType: 'rude_message', status: 'pending', createdAt: at('23T14:10'), isReporter: false }] : [] });
 const photos = [{ id: 'p1', userId: 'ex-01', photoType: 'profile', isMain: true, moderationFlags: ['예시: 얼굴 없음'], signedUrl: `http://localhost:${API}/photo`, createdAt: at('23T13:00'), user: { gender: 'female', birthYear: 1995, region1: '서울 마포구' } }];
 const inquiry = (id, kind, day, userId, body, extra = {}) => ({ id, kind, createdAt: at(day), answeredAt: null, body, email: 'name@example.com', memo: null, userId, ...extra });
-const inquiries = [inquiry('q1', 'account', '22T18:20', 'ex-03', '프로필 사진은 제가 맞아요. 다시 확인해 주세요.'), inquiry('q2', 'explanation', '23T09:05', 'ex-01', '이번 주에 받은 소개의 이유가 궁금해요.'), inquiry('q3', 'login', '23T11:40', 'ex-02', '가입한 카카오 계정을 더 쓸 수 없어요.')];
+const inquiries = [inquiry('q1', 'account', '22T18:20', 'ex-03', '프로필 사진은 제가 맞아요. 다시 확인해 주세요.'), inquiry('q2', 'service', '23T09:05', 'ex-01', '멤버십을 멈추면 연결권은 어떻게 되나요?'), inquiry('q3', 'service', '23T11:40', 'ex-02', '알림이 오지 않아요.')];
 const answered = inquiry('q4', 'service', '19T20:10', 'ex-02', '연결권이 어떻게 쓰였는지 궁금해요.', { answeredAt: at('20T10:30'), memo: '이메일로 답함. 연결권이 쓰이는 때를 설명함.' });
 const inquiryDetail = ({ userId, ...q }) => ({ ...q, user: { id: userId, status: users.find(u => u.id === userId).status, suspensionReason: userId === 'ex-03' ? 'profile' : null } });
 let empty = false;

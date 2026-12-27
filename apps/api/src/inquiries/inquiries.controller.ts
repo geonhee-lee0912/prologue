@@ -14,7 +14,7 @@ export class InquiriesController {
   @Post()
   @ApiBearerAuth()
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: '서비스 이용 문의·소개 결정 설명 요청' })
+  @ApiOperation({ summary: '서비스 이용 문의 — 소개 결정 설명 요청도 이것으로 받는다' })
   create(@CurrentUser() user: CurrentUserData, @Body() { kind, ...input }: CreateInquiryDto): Promise<void> {
     return this.service.create(user.userId, kind, input);
   }
@@ -22,7 +22,7 @@ export class InquiriesController {
   @Post('signed-out')
   @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: '로그인하지 못한 사람의 문의 — 로그인을 거절하면서 준 확인표로 보낸다' })
+  @ApiOperation({ summary: '정지돼 로그인하지 못한 사람의 문의 — 로그인을 거절하면서 준 확인표로 보낸다' })
   createSignedOut(@Body() dto: CreateSignedOutInquiryDto): Promise<void> {
     return this.service.createWithPass(dto);
   }

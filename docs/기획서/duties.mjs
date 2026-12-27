@@ -25,6 +25,6 @@ export default [
     why: '정할 것 28번과 29번이 이 결과를 기다립니다.', when: '이 기획서를 읽은 뒤 바로 할 수 있습니다', on: ['galpi-chat', 'letter'], from: 'BACKLOG 10·13' },
   { title: '소개를 여는 비율 넣기', what: '가입한 사람이 모이는 정도를 비율로 넣습니다. 100%가 되면 소개가 열립니다.',
     why: '넣는 화면이 운영 도구에 아직 없어 먼저 만들어야 합니다.', when: '사람을 모으는 동안', on: ['gathering', 'admin-dashboard'], from: '컨셉 v2 8, BACKLOG 12' },
-  { title: '신고, 만남 사정, 문의에 답하기', what: '운영 도구에서 신고와 사정 글을 읽고 정합니다. 문의와 소개 결정 설명 요청은 읽고 이메일로 답한 뒤 표시합니다.',
+  { title: '신고, 만남 사정, 문의에 답하기', what: '운영 도구에서 신고와 사정 글을 읽고 정합니다. 문의는 읽고 이메일로 답한 뒤 표시합니다. 소개 결정에 대한 설명 요청도 문의로 옵니다.',
     why: '소개는 AI가 하지만 이의가 있는 일은 사람이 봐야 합니다. 설명 요청은 법에서 정한 창구입니다.', when: '출시 뒤 계속', on: ['admin-reports', 'admin-appeals', 'admin-inquiries', 'inquiry'], from: 'AGENTS.md 하드룰 7과 10.2d' },
 ];

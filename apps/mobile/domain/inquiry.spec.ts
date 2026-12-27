@@ -29,13 +29,11 @@ describe('문의 보내기 (운영자 결정 2026-12-27)', () => {
     expect(d.sendSignedOut).toHaveBeenCalledWith('p1', clean);
   });
 
-  it('다른 종류의 확인표는 쓰지 않는다. 확인표가 없거나 시간이 지났으면 다시 로그인하게 한다', async () => {
-    holdInquiryPass({ kind: 'account', reason: 'other', pass: 'p1' });
-    expect(await sendInquiry('login', input, deps())).toBe('expired');
-    holdInquiryPass({ kind: 'login', pass: undefined });
-    expect(await sendInquiry('login', input, deps())).toBe('expired');
-    holdInquiryPass({ kind: 'login', pass: 'p2' });
-    expect(await sendInquiry('login', input, deps({ sendSignedOut: refuse(ErrorCode.UNAUTHORIZED, 401) }))).toBe('expired');
+  it('확인표가 없거나 시간이 지났으면 다시 로그인하게 한다', async () => {
+    holdInquiryPass({ kind: 'account', reason: 'other', pass: undefined });
+    expect(await sendInquiry('account', input, deps())).toBe('expired');
+    holdInquiryPass({ kind: 'account', reason: 'other', pass: 'p2' });
+    expect(await sendInquiry('account', input, deps({ sendSignedOut: refuse(ErrorCode.UNAUTHORIZED, 401) }))).toBe('expired');
   });
 
   it('로그인한 사람은 내 계정으로 보내고, 15분이 지났으면 로그인을 이어 한 번 더 보낸다', async () => {

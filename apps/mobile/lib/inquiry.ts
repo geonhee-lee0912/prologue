@@ -7,7 +7,7 @@ import { refreshAccessToken } from './profile-server-live';
  * 문의 보내기 (운영자 결정 2026-12-27). 로그인한 사람은 내 계정으로, 로그인하지 못한 사람은 로그인을 거절당하며 받은 확인표로 보낸다.
  * 확인표는 화면 주소에 싣지 않고 앱이 켜져 있는 동안만 들고 있는다
  */
-export type InquiryPass = { kind: 'account'; reason: SuspensionReason; pass?: string } | { kind: 'login'; pass?: string };
+export type InquiryPass = { kind: 'account'; reason: SuspensionReason; pass?: string };
 
 let held: InquiryPass | null = null;
 export const holdInquiryPass = (pass: InquiryPass): void => { held = pass; };
@@ -32,7 +32,7 @@ const live: Deps = {
   sendSignedOut: (pass, input) => api.sendSignedOutInquiry(pass, input),
 };
 
-const isSignedOut = (kind: InquiryKind): kind is SignedOutInquiryKind => kind === 'account' || kind === 'login';
+const isSignedOut = (kind: InquiryKind): kind is SignedOutInquiryKind => kind === 'account';
 const isExpired = (error: unknown) => error instanceof ApiError && error.status === 401;
 
 /** throw 하지 않는다 — 실패는 이유로 돌려준다 */

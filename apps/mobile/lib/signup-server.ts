@@ -55,7 +55,7 @@ export async function startSignup(deps: SignupDeps, credential: SocialCredential
 }
 
 /** joined — 이미 provider 쪽 계정으로 가입한 사람이다. 그 계정으로 로그인하게 한다 */
-export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'joined'; provider: SocialProvider; pass?: string } | Suspended | { kind: 'underage' | 'onHold' | 'expired' | 'network' | 'failed' };
+export type FinishIdentityResult = { kind: 'ok'; isNewUser: boolean } | { kind: 'joined'; provider: SocialProvider } | Suspended | { kind: 'underage' | 'onHold' | 'expired' | 'network' | 'failed' };
 
 /** 본인인증 결과로 가입을 끝낸다. 실패해도 같은 sessionId 로 다시 부르면 된다 — 서버는 같은 세션에 같은 결과를 준다 */
 export async function finishIdentity(
@@ -74,7 +74,7 @@ export async function finishIdentity(
     if (e.code === ErrorCode.ACCOUNT_SUSPENDED) return suspended(e);
     if (e.code === ErrorCode.ALREADY_JOINED) {
       const provider = detail(e, 'provider');
-      if (provider === 'kakao' || provider === 'apple') return { kind: 'joined', provider, pass: inquiryPass(e) };
+      if (provider === 'kakao' || provider === 'apple') return { kind: 'joined', provider };
     }
     if (e.code === ErrorCode.REJOIN_ON_HOLD) return { kind: 'onHold' };
     if (e.code === ErrorCode.OTP_INVALID) return { kind: 'expired' };

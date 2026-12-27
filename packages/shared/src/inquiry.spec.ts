@@ -19,7 +19,7 @@ describe('정지 사유 (운영자 결정 2026-12-27)', () => {
 
 describe('문의', () => {
   it('종류마다 운영자가 읽을 이름이 있다', () => {
-    expect(Object.keys(INQUIRY_KINDS)).toEqual(['service', 'explanation', 'login', 'account']);
+    expect(Object.keys(INQUIRY_KINDS)).toEqual(['service', 'account']);
   });
 
   it.each([['a@b.co', true], [' a@b.co ', true], ['a.b+c@d-e.co.kr', true], ['a@b', false], ['a b@c.co', false], ['a@b.co, c@d.co', false], ['a@b.co?bcc=c@d.co', false], ['@b.co', false], ['', false]])('이메일 모양 — "%s" %s', (value, ok) => {

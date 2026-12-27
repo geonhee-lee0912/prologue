@@ -17,17 +17,19 @@ export const SUSPENSION_REASON_KEYS = Object.keys(SUSPENSION_REASONS) as Suspens
 export const toSuspensionReason = (value: unknown): SuspensionReason => SUSPENSION_REASON_KEYS.find((key) => key === value) ?? 'other';
 export const suspensionReasonText = (value: unknown): string => SUSPENSION_REASONS[toSuspensionReason(value)].text;
 
-/** 문의 종류. login·account 는 로그인하지 못한 사람이 확인표로 보낸다 */
+/**
+ * 문의 종류. account 는 로그인하지 못한 정지된 사람이 확인표로 보낸다.
+ * 소개 결정 설명 요청(AGENTS.md 10.2d)은 따로 두지 않고 서비스 이용 문의로 받는다.
+ * 가입·로그인 문의는 두지 않는다 — 운영자가 로그인 계정을 바꿔 줄 수 없다 (운영자 2026-12-27)
+ */
 export const INQUIRY_KINDS = {
   service: '서비스 이용 문의',
-  explanation: '소개 결정 설명 요청',
-  login: '가입·로그인 문의',
   account: '계정 정지 문의',
 } as const;
 
 export type InquiryKind = keyof typeof INQUIRY_KINDS;
-export type SignedOutInquiryKind = 'login' | 'account';
-export type SignedInInquiryKind = 'service' | 'explanation';
+export type SignedOutInquiryKind = 'account';
+export type SignedInInquiryKind = 'service';
 
 export interface InquiryInput {
   body: string;

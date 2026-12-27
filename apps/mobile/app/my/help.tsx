@@ -30,7 +30,6 @@ export default function Help() {
     </SettingsGroup>
     <SettingsGroup title="문의">
       <SettingsRow label="서비스 이용 문의" onPress={() => router.push('/my/inquiry')} />
-      <SettingsRow label="소개 결정에 대한 설명 요청" onPress={() => router.push('/my/inquiry?kind=explanation')} />
     </SettingsGroup>
     <SettingsGroup title="약관과 동의">
       <SettingsRow label="개인정보 처리방침" onPress={() => router.push('/my/privacy-policy')} />
