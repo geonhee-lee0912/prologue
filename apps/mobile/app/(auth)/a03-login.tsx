@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -180,10 +181,7 @@ export default function A03Login() {
         <View style={styles.footer}>
           <SocialButton provider="kakao" busy={busy} onPress={onSocial} />
           <SocialButton provider="apple" busy={busy} onPress={onSocial} />
-          {signup ? <View style={styles.note}>
-            <Ionicons name="lock-closed" size={14} color={COLORS.sub} />
-            <Text style={styles.noteText}>어느 계정으로 가입해도 상대에게는 보이지 않아요</Text>
-          </View> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.note}
+          {signup ? <View style={styles.note} /> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.note}
             onPress={() => setShowHelp(value => !value)}>
             <Text style={[styles.noteText, styles.helpLink]}>로그인이 어려우세요?</Text>
           </Pressable>}
@@ -197,12 +195,15 @@ export default function A03Login() {
 }
 
 /**
- * 제공사 버튼은 각 사 가이드의 색을 따른다 — 앱의 흰색·코랄 규칙의 예외.
- * 카카오 말풍선은 공식 심볼 파일을 받기 전 임시 아이콘이다
+ * 제공사 버튼은 각 사 가이드의 색과 공식 그림을 그대로 쓴다 — 앱의 흰색·코랄 규칙의 예외 (출처: docs/previews/brand/asset-provenance.md).
+ * Apple 로고 파일은 여백째 버튼 높이에 맞추고 자르지 않는다(바탕 네모만 뺐다)
  */
+const SOCIAL_HEIGHT = 52;
+/** Apple 로고 파일(31×44)을 버튼 높이에 맞춘 폭. 두 그림의 가운데를 이 폭에 맞춘다 */
+const SOCIAL_ICON_WIDTH = SOCIAL_HEIGHT * 31 / 44;
 const PROVIDERS = {
-  kakao: { label: '카카오로 계속하기', icon: 'chatbubble', background: '#FEE500', text: 'rgba(0,0,0,0.85)' },
-  apple: { label: 'Apple로 계속하기', icon: 'logo-apple', background: '#000000', text: '#FFFFFF' },
+  kakao: { label: '카카오로 계속하기', icon: require('../../assets/login/kakao-symbol.svg'), iconHeight: 18, background: '#FEE500', text: 'rgba(0,0,0,0.85)' },
+  apple: { label: 'Apple로 계속하기', icon: require('../../assets/login/apple-logo-white.svg'), iconHeight: SOCIAL_HEIGHT, background: '#000000', text: '#FFFFFF' },
 } as const;
 
 function SocialButton({ provider, busy, onPress }: {
@@ -210,12 +211,12 @@ function SocialButton({ provider, busy, onPress }: {
   busy: SocialProvider | 'identity' | null;
   onPress: (provider: SocialProvider) => void;
 }) {
-  const { label, icon, background, text } = PROVIDERS[provider];
+  const { label, icon, iconHeight, background, text } = PROVIDERS[provider];
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy !== null}
       onPress={() => onPress(provider)} style={[styles.social, { backgroundColor: background }]}>
       {busy === provider ? <ActivityIndicator color={text} /> : <>
-        <Ionicons name={icon} size={20} color={text} style={styles.socialIcon} />
+        <View style={styles.socialIcon}><Image accessible={false} source={icon} contentFit="contain" style={{ width: SOCIAL_ICON_WIDTH, height: iconHeight }} /></View>
         <Text style={[styles.socialText, { color: text }]}>{label}</Text>
       </>}
     </Pressable>
@@ -234,10 +235,10 @@ const styles = StyleSheet.create({
   inquiry: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, alignSelf: 'flex-start' },
   footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
   social: {
-    minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    height: SOCIAL_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     borderRadius: RADIUS.chip, paddingHorizontal: SPACE.l,
   },
-  socialIcon: { position: 'absolute', left: SPACE.l },
+  socialIcon: { position: 'absolute', left: SPACE.s, top: 0, bottom: 0, justifyContent: 'center' },
   socialText: TYPE.primaryButton,
   note: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
   noteText: { ...TYPE.supporting, color: COLORS.sub },

@@ -20,3 +20,12 @@
 ## 갈피 외형 그림 (2026-10-09)
 
 [갈피 외형 결정 문서](../../superpowers/specs/2026-10-09-브랜드-세계관-갈피-design.md)에 쓴 그림과 폐기한 시안 22장도 같은 방식으로 AI로 생성했다. 원본의 콘텐츠 자격증명에는 OpenAI Media Service API를 이용한 생성, 워터마크 처리와 형식 변환이 기록돼 있다. 저장소의 그림은 생성 작업 식별자와 자격증명을 빼고 AI 생성 설명과 원본 링크(`Source`)를 담았다. 이미지 픽셀은 원본과 같다. 서명된 원본은 [이 고정 버전의 폴더](https://github.com/geonhee-lee0912/prologue/tree/bb08ec90b43ff0b335d4257e4221a325a46650c8/docs/superpowers/specs/assets/2026-10-09-galpi)에서 내려받는다.
+
+## 로그인 버튼의 공식 그림 (2026-12-27)
+
+AI로 만든 그림이 아니다. 두 회사가 나눠 주는 파일에서 꺼냈고 모양과 비율은 그대로다. 저작권과 상표권은 각 회사에 있다.
+
+| 용도 | 파일 | 원본 | 바꾼 것 |
+| --- | --- | --- | --- |
+| 카카오 말풍선 | [kakao-symbol.svg](../../../apps/mobile/assets/login/kakao-symbol.svg) | [카카오 로그인 버튼 그림](https://developers.kakao.com/tool/images/resource/preview/login-complete-ko.svg) ([디자인 가이드](https://developers.kakao.com/docs/ko/kakaologin/design-guide)) | 버튼에서 말풍선만 꺼내고 색을 가이드의 #000000 으로 맞춤 |
+| Apple 로고 | [apple-logo-white.svg](../../../apps/mobile/assets/login/apple-logo-white.svg) | [Logo-Sign-in-with-Apple.dmg](https://devimages-cdn.apple.com/design/resources/download/Logo-Sign-in-with-Apple.dmg) 의 Left-aligned · White · Medium ([지침](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple)) | 버튼과 같은 색인 바탕 네모만 뺌. 여백은 그대로 |

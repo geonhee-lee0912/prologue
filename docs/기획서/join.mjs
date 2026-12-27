@@ -73,10 +73,10 @@ export default {
         { text: '한 사람은 계정 하나만 가집니다. 다른 계정으로 다시 가입하려 하면 "이미 가입한 계정이 있어요"라고 알리고 원래 계정으로 들어갑니다.', status: 'done', from: `${SIGNUP} 6.1` },
         { text: '카카오와 Apple에 실제로 연결하는 일은 남았습니다. 지금은 개발용 테스트 계정을 고릅니다.', status: 'todo', when: '업체 등록 뒤', from: 'BACKLOG 5·6·12' },
         { text: '탈퇴한 사람은 바로 다시 가입할 수 있습니다. 이용이 정지된 사람은 탈퇴해도 {privacy.rejoinBlockYears}년 동안 막고, 확인 중인 신고가 있으면 끝날 때까지 "아직 다시 가입할 수 없어요"라고 알립니다. 신고가 있다는 말은 하지 않습니다.', status: 'done', from: '운영자 2026-12-25' },
-        { text: '카카오 버튼의 말풍선 그림이 임시 그림입니다. 카카오가 나눠 주는 공식 그림으로 바꿔야 합니다.', status: 'fix', when: '출시 전', from: 'BACKLOG 12' },
+        { text: '카카오 말풍선과 Apple 로고는 두 회사가 나눠 주는 공식 그림입니다. 그림의 모양과 색은 바꾸지 않습니다.', status: 'done', from: '운영자 2026-12-27, 두 회사 디자인 지침' },
       ],
       states: [
-        { id: 'signup', name: '가입', shot: { go: '/a03-login?mode=signup', expect: '카카오로 계속하기' }, note: '어느 계정으로 가입해도 상대에게는 보이지 않습니다.' },
+        { id: 'signup', name: '가입', shot: { go: '/a03-login?mode=signup', expect: '카카오로 계속하기' }, note: '카카오와 Apple 중 하나를 고릅니다.' },
         { id: 'back', name: '로그인', shot: { go: '/a03-login?mode=login', expect: '로그인이 어려우세요?' }, note: '가입할 때 고른 계정으로 들어갑니다.' },
         { id: 'help', name: '로그인 도움말', shot: { go: '/a03-login?mode=login&help=1', expect: '어떤 계정으로 가입했는지 모르겠어요' }, note: '어느 계정으로 가입했는지 잊은 사람을 돕습니다.' },
         { id: 'suspended', name: '정지된 계정', shot: { go: '/a03-login?mode=login&notice=suspended', expect: '이용이 정지된 계정이에요' }, note: '정지된 사람이 앱을 켜거나, 로그인하거나, 다른 계정으로 다시 가입하려 할 때 이 안내가 붙습니다.',
