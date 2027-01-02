@@ -1,3 +1,4 @@
+import { POLICY } from '@prologue/shared';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -150,7 +151,12 @@ export default function A03Login() {
         toAccounts();
         return tellSuspended(result);
       }
-      if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
+      if (result.kind === 'onHold') {
+        // 정지로 막힌 때와 같이 계정 고르기로 돌아가 알린다 (운영자 2027-01-02). 신고라는 말은 쓰지 않는다
+        leaveIdentity();
+        toAccounts();
+        return notify('아직 다시 가입할 수 없어요', `확인할 것이 남아 있어요. 보통 ${POLICY.privacy.rejoinHoldNoticeDays}일 안에 끝나요. 결과에 따라 다시 가입하기 어려울 수도 있어요. 며칠 뒤 다시 시도해 주세요.`);
+      }
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
       if (result.kind === 'expired') return notify('본인인증 시간이 지났어요', '다시 시작해 주세요.');
       notify('가입하지 못했어요', '잠시 뒤 다시 시도해 주세요.');

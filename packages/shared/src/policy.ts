@@ -308,6 +308,8 @@ export const POLICY = {
     meetingRecordRetentionDays: 180,
     /** 이용이 정지된 사람이 탈퇴한 뒤 다시 가입하지 못하는 기간 (년) — 운영자 2026-12-25, 출시 전 법률 확인 */
     rejoinBlockYears: 3,
+    /** 탈퇴할 때 확인 중인 신고가 있던 사람에게 알리는, 확인이 끝나는 보통 기간 (일) — 신고를 이 안에 처리하는 운영 약속 (운영자 2027-01-02) */
+    rejoinHoldNoticeDays: 7,
     /** 답한 문의를 이메일까지 지우기까지 (일) — 법무 확인 전의 임시 값 */
     inquiryRetentionDays: 180,
   } as const,
