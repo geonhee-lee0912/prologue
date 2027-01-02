@@ -129,7 +129,7 @@ export default {
         { text: '맨 아래에는 저작권 표시를 둡니다. 연도는 해가 바뀌면 저절로 바뀝니다.', status: 'done', from: '운영자 2026-12-27' },
         { text: '작은 앱 아이콘을 제목 위에 둡니다. 카카오와 Apple 버튼은 두 회사가 정한 노란색과 검은색 그대로 씁니다.', status: 'done', from: '운영자 2026-12-27' },
         { text: '카카오와 Apple에 실제로 연결하는 일은 남았습니다. 지금은 개발용 테스트 계정을 고릅니다.', status: 'todo', when: '업체 등록 뒤', from: 'BACKLOG 5·6·12' },
-        { text: '탈퇴한 사람은 바로 다시 가입할 수 있습니다. 이용이 정지된 사람은 탈퇴해도 {privacy.rejoinBlockYears}년 동안 막습니다. 로그인으로는 알 수 없어서, 본인인증을 마친 순간 막고 그 자리에서 확인창으로 알립니다. 정지된 사람은 정지 확인창을, 확인 중인 신고가 있는 사람은 "아직 다시 가입할 수 없어요"와 확인이 보통 끝나는 기간을 봅니다. 두 경우 모두 계정 고르기 화면으로 돌아갑니다. 신고가 있다는 말은 하지 않습니다. 사진은 본인인증 화면에 있습니다.', status: 'done', from: '운영자 2026-12-25' },
+        { text: '탈퇴한 사람은 바로 다시 가입할 수 있습니다. 이용이 정지된 사람은 탈퇴해도 {privacy.rejoinBlockYears}년 동안 막습니다. 로그인으로는 알 수 없어서, 본인인증을 마친 순간 막고 그 자리에서 확인창으로 알립니다. 정지된 사람은 정지 확인창을, 확인 중인 신고가 있는 사람은 "아직 다시 가입할 수 없어요"와 확인이 보통 끝나는 기간을 봅니다. 두 경우 모두 계정 고르기 화면으로 돌아갑니다(나이가 안 될 때도 같습니다). 신고가 있다는 말은 하지 않습니다. 사진은 본인인증 화면에 있습니다.', status: 'done', from: '운영자 2026-12-25' },
         { text: '카카오 말풍선과 Apple 로고는 두 회사가 나눠 주는 공식 그림입니다. 그림의 모양과 색은 바꾸지 않습니다.', status: 'done', from: '운영자 2026-12-27, 두 회사 디자인 지침' },
       ],
       states: [
@@ -201,7 +201,7 @@ export default {
             { text: '같은 카카오라도 가입할 때와 다른 카카오 계정을 고르면 "가입할 때 쓴 계정이 아니에요"라고 알리고 이 화면에 머뭅니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
           ] },
         { id: 'not-ready', name: '인증 준비 중', shot: { setup: after(newcomer, notReady), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기'], expect: '본인인증 준비 중' }, note: '업체를 연결하기 전에 실제 앱을 열면 "본인인증 준비 중"이라는 알림만 나오고 가입할 수 없습니다.' },
-        { id: 'underage', name: '가입할 수 없는 나이', shot: { setup: after(newcomer, underage, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '가입할 수 없어요' }, note: '"가입할 수 없어요. 만 {account.minAge}세 이상만 가입할 수 있어요."라고 알리고 약관 화면으로 돌아갑니다.',
+        { id: 'underage', name: '가입할 수 없는 나이', shot: { setup: after(newcomer, underage, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '가입할 수 없어요' }, note: '"가입할 수 없어요. 만 {account.minAge}세 이상만 가입할 수 있어요."라고 알립니다. 정지나 신고로 막힌 때와 같이 계정 고르기 화면으로 돌아갑니다.',
           rules: [{ text: '만 나이로 셉니다. 한국 날짜로 생일이 지났는지까지 보고, 태어난 해로는 {account.minAge}세여도 생일 전이면 막습니다. 사진은 생일을 하루 앞둔 사람입니다.', status: 'done', from: '운영자 2027-01-02' }] },
         { id: 'rejoin-blocked', name: '정지로 막힘', shot: { setup: after(newcomer, blockedRejoin, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '이용이 정지된 계정이에요' }, note: '이용이 정지된 채 탈퇴하고 {privacy.rejoinBlockYears}년이 지나지 않은 사람입니다. 계정 고르기 화면으로 돌아가, 정지된 사람이 로그인할 때와 같은 확인창이 뜹니다. "문의하기"를 누르면 정지 사유가 "이용 약속을 지키지 않았어요."로만 보입니다.' },
         { id: 'rejoin-held', name: '신고 확인 중', shot: { setup: after(newcomer, heldRejoin, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '아직 다시 가입할 수 없어요' }, note: '탈퇴할 때 확인 중인 신고가 있던 사람입니다. 정지로 막힌 때와 같이 계정 고르기 화면으로 돌아가 "아직 다시 가입할 수 없어요"라고 알립니다. 보통 {privacy.rejoinHoldNoticeDays}일 안에 끝난다는 것, 결과에 따라 다시 가입하기 어려울 수도 있다는 것, 며칠 뒤 다시 시도하라는 것을 함께 적습니다. 신고라는 말은 쓰지 않고, 문의하기 버튼도 없습니다.',
