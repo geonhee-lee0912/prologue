@@ -28,6 +28,35 @@ const saved = () => {
 const conditions = value => `() => window.app.set({ conditions: ${JSON.stringify(value)} })`;
 const VERIFIED = { level: 2, at: '2026-12-10T10:00:00+09:00' };
 /** 본인인증에서 이미 카카오로 가입한 사람으로 확인된 것처럼 — 개발용 인증 화면의 이름과 태어난 해도 채운다 */
+/** 정지된 계정으로 로그인한 것처럼 */
+const suspendedLogin = () => {
+  const { api, ApiError } = window.app.find('lib/api.ts');
+  api.loginKakao = async () => { throw new ApiError('ACCOUNT_SUSPENDED', '', 403, { reason: 'conversation', inquiryPass: 'example' }); };
+};
+/** 개발용 인증 화면의 이름과 태어난 해를 채운다 */
+const fillIdentity = () => {
+  const timer = setInterval(() => {
+    const inputs = [...document.querySelectorAll('input')];
+    if (inputs.length < 2) return;
+    clearInterval(timer);
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    ['서준', '2009'].forEach((value, i) => { set.call(inputs[i], value); inputs[i].dispatchEvent(new Event('input', { bubbles: true })); });
+  }, 100);
+};
+/** 본인인증에서 나이가 안 된다고 확인된 것처럼 */
+const underage = () => {
+  const { api, ApiError } = window.app.find('lib/api.ts');
+  api.identityStart = async () => ({ sessionId: 'example' });
+  api.identityComplete = async () => { throw new ApiError('AGE_NOT_ELIGIBLE', '', 403); };
+};
+/** 업체를 연결하기 전의 실제 앱처럼 — 본인인증 안내가 뜬 뒤에만 개발용 화면을 끈다 */
+const notReady = () => {
+  const timer = setInterval(() => {
+    if (!document.body.innerText.includes('왜 하나요')) return;
+    clearInterval(timer);
+    globalThis.__DEV__ = false;
+  }, 100);
+};
 const joinedBefore = () => {
   const { api, ApiError } = window.app.find('lib/api.ts');
   api.loginApple = async () => { throw new ApiError('APPLE_NOT_REGISTERED', '', 401); };
@@ -94,7 +123,7 @@ export default {
       states: [
         { id: 'signup', name: '가입', shot: { go: '/a03-login?mode=signup', expect: '카카오로 계속하기' }, note: '카카오와 Apple 중 하나를 고릅니다.' },
         { id: 'back', name: '로그인', shot: { go: '/a03-login?mode=login', expect: 'BraveShine' }, note: '가입할 때 고른 계정으로 들어갑니다.' },
-        { id: 'suspended', name: '정지된 계정', note: '정지된 사람이 직접 로그인하거나 다시 가입하려 할 때만 "이용이 정지된 계정이에요"라는 알림창이 뜹니다. 버튼은 "닫기"와 "문의하기"입니다. 휴대폰의 알림창이라 사진은 없습니다.',
+        { id: 'suspended', name: '정지된 계정', shot: { setup: suspendedLogin, go: '/a03-login?mode=login', tap: ['카카오로 계속하기', '테스트 계정 1'], expect: '이용이 정지된 계정이에요' }, note: '정지된 사람이 직접 로그인하거나 다시 가입하려 할 때만 "이용이 정지된 계정이에요"라는 확인창이 뜹니다. 버튼은 "닫기"와 "문의하기"입니다.',
           rules: [
             { text: '알림창에는 정지됐다는 사실과 문의할 곳만 적습니다. 정지 사유는 문의 화면에서 큰 갈래로만 알립니다. 누가 신고했는지 짐작할 수 있는 말은 하지 않습니다.', status: 'done', from: '운영자 2026-12-27' },
             { text: '"문의하기"를 누르면 "계정 정지 문의"를 쓰는 화면이 열립니다. 로그인하지 않아도 보낼 수 있습니다.', status: 'done', from: '운영자 2026-12-27' },
@@ -157,8 +186,8 @@ export default {
             { text: '가입한 계정을 쓸 수 없게 된 사람을 위한 문의 버튼은 두지 않습니다. 운영자가 로그인 계정을 바꿔 줄 수 없어서입니다. 드문 일이라 앱스토어의 고객지원 연락처로 받습니다.', status: 'done', from: '운영자 2026-12-27' },
             { text: '같은 카카오라도 가입할 때와 다른 카카오 계정을 고르면 "가입할 때 쓴 계정이 아니에요"라고 알리고 이 화면에 머뭅니다.', status: 'done', from: '운영자 2026-12-27의 뜻을 따름' },
           ] },
-        { id: 'not-ready', name: '인증 준비 중', note: '업체를 연결하기 전에 실제 앱을 열면 "본인인증 준비 중"이라는 알림만 나오고 가입할 수 없습니다. 휴대폰의 알림창이라 사진은 없습니다.' },
-        { id: 'underage', name: '가입할 수 없는 나이', note: '"가입할 수 없어요. 만 {account.minAge}세 이상만 가입할 수 있어요."라고 알리고 약관 화면으로 돌아갑니다. 휴대폰의 알림창이라 사진은 없습니다.',
+        { id: 'not-ready', name: '인증 준비 중', shot: { setup: after(newcomer, notReady), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기'], expect: '본인인증 준비 중' }, note: '업체를 연결하기 전에 실제 앱을 열면 "본인인증 준비 중"이라는 알림만 나오고 가입할 수 없습니다.' },
+        { id: 'underage', name: '가입할 수 없는 나이', shot: { setup: after(newcomer, underage, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '가입할 수 없어요' }, note: '"가입할 수 없어요. 만 {account.minAge}세 이상만 가입할 수 있어요."라고 알리고 약관 화면으로 돌아갑니다.',
           rules: [{ text: '안내는 "만 {account.minAge}세"인데 서버는 태어난 해만 셉니다. 올해 생일이 지나지 않은 만 18세도 통과합니다.', status: 'ask', from: '코드 확인' }] },
       ],
     },
