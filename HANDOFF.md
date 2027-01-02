@@ -1,6 +1,6 @@
 # 실제 로그인 준비 — 출시용·개발용 앱 나누기와 카카오·Apple 실제 연결
 
-- 마지막 갱신: 2027-01-02 · 자리: Claude 클라우드 세션
+- 마지막 갱신: 2027-01-02 · 자리: 비어 있음(나중에 로컬에서 이어 받는다)
 - 목표: 운영자가 Apple·카카오에 출시용·개발용 앱을 만들었다. 앱을 두 가지로 빌드할 수 있게 하고, 서버와 앱의 카카오·Apple 로그인을 실제로 잇는다
 
 ## 지금 상태
@@ -10,7 +10,7 @@
 - 어느 서버에 붙는지(`EXPO_PUBLIC_API_BASE_URL`)는 아직 빌드 설정에 넣지 않았다 — 개발 서버·운영 서버 주소가 정해지면 EAS 환경 변수로 넣는다
 
 ## 다음 할 일
-- [어디서든] 앱의 카카오·Apple 실제 로그인 — 운영자 결정 대기: 카카오는 공식 SDK(카카오톡 앱으로 바로 로그인) 추천, 새 패키지 두 개(`expo-apple-authentication`, `@react-native-seoul/kakao-login`) 추가 허락과 설치 자리
+- [로컬에서] 앱의 카카오·Apple 실제 로그인 — 운영자 결정(2027-01-02): 로그인 연동은 나중에 로컬에서 한다. 그때 정할 것: 카카오 방식(공식 SDK 추천 — 카카오톡 앱으로 바로 로그인, https 서버 주소가 필요 없음), 새 패키지 두 개(`expo-apple-authentication`, `@react-native-seoul/kakao-login`) 설치. 카카오 네이티브 앱 키는 빌드 환경 변수로, 안드로이드 키 해시는 첫 빌드 뒤 카카오 콘솔에 등록
 - [어디서든] 기획서 페이지 고치기 — 이 브랜치의 운영자 일 문구와 `claude/spec-screen-fixes` 의 알림창 사진이 갈라져 있어 둘 다 머지된 뒤 한 번에
 - [로컬에서] 지금은 `apps/api/.env` 의 `KAKAO_REST_API_KEY` 에 개발용 키만(모드는 mock 그대로). 앱 로그인이 붙은 뒤 `KAKAO_USER_INFO_PROVIDER=real`, `APPLE_IDENTITY_PROVIDER=real`, `APPLE_AUDIENCES=출시용,개발용 번들 ID` 로 바꾸고 실제 휴대폰으로 확인
 
