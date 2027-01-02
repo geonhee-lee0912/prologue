@@ -50,6 +50,8 @@ const KEYWORDS: Record<SensitiveCategory, readonly string[]> = {
     '우울증', '공황장애', '공황 발작', '조울증', '양극성 장애', '불안장애', '조현병', 'ADHD', '자폐',
     '암 진단', '항암', '수술을 받', '입원했', '입원 중', '지병', '만성질환', '장애등급', '정신과',
     '상담치료', '약을 먹', '복용 중', '치료를 받', '당뇨', '고혈압', '갑상선', '난임', '불임', '자해', '자살',
+    // 만남에 나오지 못한 사정에 흔한 말 — '응급실에서 일해요'·'코로나 때'·유산균·문화유산은 두려고 좁게 적는다
+    '독감', '응급실에 갔', '응급실에 실려', '응급실에 다녀', '코로나 확진', '코로나에 걸', '생리통', '유산을 했', '유산했',
   ],
   SEXUAL: [
     '성관계', '성경험', '성적 취향', '성 정체성', '성정체성', '피임', '임신중절', '낙태', '성병',
@@ -67,7 +69,12 @@ const ENTRIES = CATEGORIES.flatMap((category) => KEYWORDS[category].map((keyword
   (a, b) => keyOf(b.keyword).length - keyOf(a.keyword).length,
 );
 const CATEGORY_OF = new Map(ENTRIES.map((e) => [keyOf(e.keyword), e.category]));
-const KEYWORD_RE = new RegExp(ENTRIES.map((e) => escapeRegExp(e.keyword).replace(/ /g, '\\s*')).join('|'), 'gi');
+/** 앞에 한글이 붙으면 다른 말이 되는 낱말 — 고독감·중독감 */
+const WORD_START: ReadonlySet<string> = new Set(['독감']);
+const KEYWORD_RE = new RegExp(
+  ENTRIES.map((e) => (WORD_START.has(e.keyword) ? '(?<![가-힣])' : '') + escapeRegExp(e.keyword).replace(/ /g, '\\s*')).join('|'),
+  'gi',
+);
 /**
  * 이미 가린 자리 — 두 번 돌려도 다시 가리지 않게 나눠 둔다.
  * 우리가 만드는 이름표만 인정한다. 사용자가 비슷하게 쓴 글(`[민감정보:우울증이 있어요]`)은 자리표시자로 치지 않아 안의 낱말도 가려진다.

@@ -6,6 +6,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import { GalpiAccessService } from '../galpi/access.service';
 import { GalpiNotifier } from '../galpi/notifier';
 import { FakePrisma } from '../galpi/testing/fake-prisma';
+import { ConductService } from './conduct.service';
 import { LettersService } from './letters.service';
 
 const HOUR = 3_600_000;
@@ -57,7 +58,8 @@ async function setup() {
   });
   const prisma = db as unknown as PrismaService;
   const push = new RecordingPush();
-  const service = new LettersService(prisma, new GalpiNotifier(prisma, push), storage, new GalpiAccessService(prisma), config);
+  const notifier = new GalpiNotifier(prisma, push);
+  const service = new LettersService(prisma, notifier, storage, new GalpiAccessService(prisma), config, new ConductService(prisma, notifier));
   return { db, service, intro, push };
 }
 
@@ -96,6 +98,7 @@ describe('편지 읽기', () => {
       badges: ['신원 인증'],
       allowedConditions: ['주거 형태: 자가'],
       stories: ['한강을 자주 걸어요'],
+      leadWithStory: false,
     });
   });
 
@@ -360,5 +363,53 @@ describe('소개 쉬기', () => {
     expect(await service.setPaused('her-id', true)).toEqual({ paused: true });
     expect(db.users.find((u) => u.id === 'her-id')!.introductionsPaused).toBe(true);
     expect((await service.list('her-id', NOW)).paused).toBe(true);
+  });
+});
+
+describe('내 소개 상태 (무시·노쇼·기다림 설계 5.1·6.4·9.3)', () => {
+  const notice = (db: FakePrisma, over: Record<string, unknown> = {}) =>
+    db.noShowCase.create({ data: { userId: 'her-id', appointmentIds: ['appt-secret'], triggeredAt: SENT, noticedAt: SENT, ...over } });
+
+  it('편지 목록에 상태가 함께 온다', async () => {
+    const { db, service } = await setup();
+    await notice(db);
+    const { standing } = await service.list('her-id', NOW);
+    expect(standing).toEqual({ slowedUntil: null, noShow: { stage: 'notice', pauseFrom: EXPIRES.toISOString() }, leadWithStory: false });
+  });
+
+  it('사정은 가려서 저장하고 읽는 중이 된다 — 두 번 보내면 처음 것이 남는다', async () => {
+    const { db, service } = await setup();
+    await notice(db);
+    const sent = await service.sendNoShowAppeal('her-id', '  우울증 약을 먹는 중이었어요. 010-1234-5678 로 연락 주세요 ', NOW);
+    expect(sent.noShow).toEqual({ stage: 'reviewing' });
+    expect(JSON.stringify(sent)).not.toMatch(/appt-secret|연락/);
+    const saved = db.noShowCases[0].appealText as string;
+    expect(saved).not.toMatch(/우울증|1234/);
+    expect(saved).toContain('연락 주세요');
+    expect((await service.sendNoShowAppeal('her-id', '다른 말', NOW)).noShow).toEqual({ stage: 'reviewing' });
+    expect(db.noShowCases[0]).toMatchObject({ appealText: saved, appealAt: NOW });
+  });
+
+  it('비었거나 500자를 넘으면 받지 않고, 3일이 지났거나 안내가 없으면 거절한다', async () => {
+    const { db, service } = await setup();
+    await expect(service.sendNoShowAppeal('her-id', '사정', NOW)).rejects.toMatchObject({ status: 409 });
+    await notice(db);
+    await expect(service.sendNoShowAppeal('her-id', '   ', NOW)).rejects.toMatchObject({ status: 400 });
+    await expect(service.sendNoShowAppeal('her-id', '가'.repeat(501), NOW)).rejects.toMatchObject({ status: 400 });
+    await expect(service.sendNoShowAppeal('her-id', '사정', EXPIRES)).rejects.toMatchObject({ status: 409 });
+    await expect(service.sendNoShowAppeal('him-id', '남의 안내', NOW)).rejects.toMatchObject({ status: 409 });
+    expect(db.noShowCases[0].appealAt).toBeNull();
+    await service.sendNoShowAppeal('her-id', '가'.repeat(500), new Date(EXPIRES.getTime() - 1));
+    expect(db.noShowCases[0].appealAt).not.toBeNull();
+  });
+
+  it('이야기 먼저를 켜면 공개한 뒤 상대 편지에 표시된다', async () => {
+    const { service, intro } = await setup();
+    expect(await service.setLeadWithStory('him-id', true)).toEqual({ leadWithStory: true });
+    expect((await service.list('him-id', NOW)).standing?.leadWithStory).toBe(true);
+    await service.share('him-id', intro.id, NOW);
+    const opened = await service.share('her-id', intro.id, NOW);
+    expect(opened.partner?.leadWithStory).toBe(true);
+    expect((await service.list('him-id', NOW)).letters[0].partner?.leadWithStory).toBe(false);
   });
 });

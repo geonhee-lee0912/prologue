@@ -53,7 +53,7 @@ export function readQuickReply(value: unknown): QuickReplySpec | null {
   if (type === 'meeting_attendance') {
     return typeof appointmentId === 'string' && typeof until === 'string' && !Number.isNaN(Date.parse(until)) ? { type, appointmentId, until } : null;
   }
-  if (type === 'speech_level' || type === 'membership_pitch' || type === 'meeting_area' || type === 'intro_ready') return { type };
+  if (type === 'speech_level' || type === 'membership_pitch' || type === 'meeting_area' || type === 'intro_ready' || type === 'pass_help' || type === 'waiting_note') return { type };
   if (type === 'choice') {
     const read = readChoiceOptions(options);
     return read ? { type, options: read } : null;

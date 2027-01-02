@@ -60,6 +60,8 @@ export interface LetterProfile {
   verifiedConditions?: string[];
   /** 공개하지 않았지만 내 필터에 맞는다고 갈피가 확인했다 — 숫자 없이 사실만 보인다 (컨셉 v2 6장) */
   conditionsConfirmed?: boolean;
+  /** 상대가 이야기를 사진보다 먼저 보여 주기로 했다 (컨셉 v2 3.5 ②) */
+  leadWithStory?: boolean;
   /** 본인이 소개 편지에 쓰도록 확인한 이야기 문단만 담는다. */
   approvedStoryParagraphs?: string[];
   /** 소개에 써도 좋다고 본인이 확인한 가치관과 그 맥락. 대화 원문은 담지 않는다. */

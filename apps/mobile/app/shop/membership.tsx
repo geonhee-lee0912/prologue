@@ -85,6 +85,7 @@ export default function MembershipDetails() {
           <Text style={[TYPE.label, { color: t.ink }]}>기다리는 사람을 지키는 약속</Text>
           {[
             '서로 수락한 뒤 상대의 첫 메시지에 답하지 않거나 두 분 모두 첫인사를 하지 않으면, 구독 중이어도 다음 연결 한 번은 연결권이 필요해요.',
+            '상대가 수락한 편지에 답하지 않거나, 대화하다 말없이 사라져도 같아요.',
             '정중히 넘기거나 대화를 끝내면 해당하지 않아요.',
             '이런 일이 90일 안에 두 번 있으면 멤버십과 관계없이 30일 동안 주 편지가 한 통 줄어요.',
           ].map(line => <Text key={line} style={[TYPE.supporting, { color: t.sub }]}>· {line}</Text>)}

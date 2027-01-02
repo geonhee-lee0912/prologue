@@ -181,12 +181,18 @@ export const POLICY = {
      * 2주에 1통 (2026-12-13 갈피 대화 에이전트 설계 2장). 구독은 ignoreWeeklyCapCut 대로 3통 → 2통
      */
     freeIgnoreIntervalDays: 14,
+    /** 상대가 마감 이만큼(시간) 전까지 수락했을 때만 답하지 않은 편지를 무시로 센다 (무시·노쇼·기다림 설계 4.1) */
+    ignoreMinDecideHours: 24,
+    /** 무시·노쇼·기다림의 말은 한국 시각 이 시각 뒤 회차에. 무시·노쇼는 월요일에 (같은 설계 4.3·5.1) */
+    noticeFromKstHour: 10,
     /** 노쇼 — 컨셉 v2 4.4. 180일 안 서로 다른 상대 2명이 알리면 30일 소개 멈춤. 멈추기 전 3일 소명 */
     noShowWindowDays: 180,
     noShowDistinctPartners: 2,
     noShowPauseDays: 30,
     noShowAppealDays: 3,
     noShowAppealMaxChars: 500,
+    /** 받아들인 소명의 결과를 안내 줄에 보이는 날수 */
+    noShowResultVisibleDays: 7,
     /** 대화 성립 뒤 내 메시지에 이만큼 답이 없으면 남겨진 사람에게만 "끝났는지 알려 주기"를 보인다 — 4.2 ④ */
     fadeNoticeDays: 2,
   } as const,
@@ -211,6 +217,8 @@ export const POLICY = {
     rewardsPerPeriod: 2,
     /** 상대가 연속으로 이만큼 넘기면 갈피가 먼저 "같이 다듬어 볼까요?" 묻는다 */
     passStreakForHelp: 3,
+    /** 연속으로 이만큼 넘겨지면 오래 기다린 사람으로 보고 기준을 조금 넓혀 본다 (3.5, 무시·노쇼·기다림 설계 6.3) */
+    passStreakForWiden: 5,
   } as const,
 
   /** 체험 — 컨셉 v2 5.4. 시작은 사용자가 고르고, 자동으로 유료로 넘어가지 않는다. 한 사람당 한 번 */
@@ -295,6 +303,8 @@ export const POLICY = {
     faceAuthImageTtlHours: 24,
     /** 신고 검토 후 메시지 보관 (일) - 법무 검토 후 확정 */
     messageRetentionAfterReportDays: 90,
+    /** 탈퇴한 사람의 약속·참석·소명 기록과, 결정이 난 소명 글을 지우기까지 (일) — 법무 확인 전의 임시 값 (무시·노쇼·기다림 설계 8장) */
+    meetingRecordRetentionDays: 180,
   } as const,
 } as const;
 

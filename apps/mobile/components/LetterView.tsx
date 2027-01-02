@@ -24,10 +24,13 @@ export function LetterView({
   showPhoto?: boolean;
 }) {
   const t = useTheme();
+  const story = <GalpiProfileStory profile={profile} firstLetter={firstLetter} />;
   return (
     <View style={[styles.paper, { backgroundColor: t.bg }]}>
+      {/* 상대가 고른 순서 — 맞는 이유와 이야기를 사진보다 먼저 (컨셉 v2 3.5 ②) */}
+      {profile.leadWithStory && story}
       <LetterProfileOpening profile={profile} showPhoto={showPhoto} />
-      <GalpiProfileStory profile={profile} firstLetter={firstLetter} />
+      {!profile.leadWithStory && story}
       {footer}
     </View>
   );

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { GalpiModule } from '../galpi/galpi.module';
+import { ConductService } from './conduct.service';
 import { IntroductionScheduler } from './introduction.scheduler';
 import { IntroductionService } from './introduction.service';
 import { LetterPhotosController } from './letter-photos.controller';
@@ -15,6 +16,6 @@ import { RoomsService } from './rooms.service';
 @Module({
   imports: [GalpiModule],
   controllers: [LettersController, LetterPhotosController, RoomsController],
-  providers: [IntroductionService, IntroductionScheduler, LettersService, RoomsService],
+  providers: [ConductService, IntroductionService, IntroductionScheduler, LettersService, RoomsService],
 })
 export class IntroductionModule {}

@@ -8,8 +8,8 @@ import { PreferenceRow, SettingsGroup, SettingsPage, SettingsRow } from '../../c
 import { Text } from '../../components/AppText';
 import { Button } from '../../components/ui';
 import { signOut } from '../../lib/account-session';
-import { noShowStatus } from '../../domain/no-show';
 import { useAppStore } from '../../state/app-store';
+import { useNoShowView } from '../../state/use-standing';
 import { COLORS, SPACE, TYPE } from '../../theme/tokens';
 
 export default function SettingsTab() {
@@ -17,7 +17,7 @@ export default function SettingsTab() {
   const name = useAppStore(s => s.userName);
   const profile = useAppStore(s => s.signupProfile);
   const paused = useAppStore(s => s.settings.pauseLetters);
-  const noShow = useAppStore(s => noShowStatus(s, new Date()).kind);
+  const noShow = useNoShowView().kind;
   const member = useAppStore(s => s.galpiChatAccess === 'member');
   const verifiedCount = useAppStore(s => Object.values(s.conditions).filter(c => c?.verified).length);
   const newsToGalpi = useAppStore(s => s.settings.newsToGalpi !== false);
@@ -41,7 +41,7 @@ export default function SettingsTab() {
       <SettingsRow icon="options-outline" label="소개 기준과 쉬기" detail={paused ? '쉬는 중' : undefined}
         onPress={() => router.push('/me/introduction-settings')} />
       {noShow !== 'none' && <SettingsRow icon="information-circle-outline" label="만남에 관한 안내"
-        detail={noShow === 'paused' ? '소개 멈춤' : noShow === 'reviewing' ? '읽는 중' : '확인 필요'} onPress={() => router.push('/me/no-show-notice')} />}
+        detail={noShow === 'paused' ? '소개 멈춤' : noShow === 'reviewing' ? '읽는 중' : noShow === 'accepted' ? '확인했어요' : '확인 필요'} onPress={() => router.push('/me/no-show-notice')} />}
       <SettingsRow icon="id-card-outline" label="조건 정보" detail={verifiedCount ? `인증 ${verifiedCount}` : undefined}
         onPress={() => router.push('/me/conditions')} />
       <SettingsRow icon="mail-outline" label="내 편지 미리보기" onPress={() => router.push('/me/letter-preview')} />

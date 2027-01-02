@@ -18,8 +18,8 @@ export function openQuickReply(message: GalpiMessage): GalpiQuickReplyDto | unde
  */
 export function shownQuickReply(messages: GalpiMessage[], index: number, now = new Date()): GalpiQuickReplyDto | undefined {
   const reply = openQuickReply(messages[index]);
-  // 지역 확인은 카드로 따로 그리고(MeetingAreaCheck), 준비 끝은 버튼이 없다
-  if (!reply || reply.type === 'meeting_area' || reply.type === 'intro_ready') return undefined;
+  // 지역 확인·같이 다듬기·기다림은 카드로 따로 그리고(GalpiMessageView), 준비 끝은 버튼이 없다
+  if (!reply || ['meeting_area', 'pass_help', 'waiting_note', 'intro_ready'].includes(reply.type)) return undefined;
   // 만난 다음 날 참석 질문은 다른 말을 해도 답 기한(이틀째 끝)까지 남는다 (약속과 만남 설계 5장)
   if (reply.type === 'meeting_attendance') return reply.until && now.getTime() <= Date.parse(reply.until) ? reply : undefined;
   return !messages.slice(index + 1).some(m => m.from === 'me') ? reply : undefined;

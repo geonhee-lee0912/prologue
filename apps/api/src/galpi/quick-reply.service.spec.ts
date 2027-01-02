@@ -349,6 +349,15 @@ describe('선택지와 구독 이야기 버튼 (에이전트 설계 8·12장)', 
     expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(0);
   });
 
+  it('같이 다듬기는 차지만 한다 — 갈피의 답도 내 말도 남기지 않고, 두 번은 받지 않는다 (무시·노쇼·기다림 설계 6.4)', async () => {
+    const { db, service, ask } = await setup();
+    const id = await ask({ type: 'pass_help' });
+    await expect(service.answer('u1', id, 'yes', NOW)).resolves.toEqual({ messages: [] });
+    expect(db.galpiMessages.find((m) => m.id === id)?.answeredKey).toBe('yes');
+    expect(db.galpiMessages.filter((m) => m.sender === 'user')).toHaveLength(0);
+    await expect(service.answer('u1', id, 'no', NOW)).rejects.toMatchObject({ status: HttpStatus.CONFLICT });
+  });
+
   describe('직접 적은 값 (가입 연결 설계 5.2)', () => {
     it('버튼 답(실용)도 같은 규칙 — 직접 적은 흡연은 두고 들은 값만', async () => {
       const { db, service, ask } = await setup();

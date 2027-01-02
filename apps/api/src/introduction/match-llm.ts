@@ -15,6 +15,8 @@ export interface MatchPerson {
   practical: string[];
   /** 민감정보 별도 동의가 있을 때만 (CLAUDE.md 10.2b) */
   religion: string | null;
+  /** 오래 기다린 사람 — 그 사람 쪽 기준만 조금 넓힌다 (무시·노쇼·기다림 설계 6.3) */
+  longWait?: boolean;
 }
 
 export interface SideText {
@@ -75,13 +77,14 @@ const SCORE = /\d+\s*(점|%|퍼센트)/;
 const ALIAS = /(기준|후보\s*\d+)\s*-\s*\d|후보\s*\d/;
 
 /** 보여 줄 글이 지켜야 할 것 — 어긋나면 그 이유, 괜찮으면 null */
-function problem(side: RawSide): string | null {
+function problem(side: RawSide, longWait: boolean): string | null {
   // 이야기는 기록 번호라 여기서 보지 않는다 — 서버가 그 사람의 문장으로 채운다
   const texts = [side.why, side.offPreference ?? ''];
   const forbidden = texts.flatMap((t) => findForbidden(t));
   if (forbidden.length) return `쓰지 않는 말(${[...new Set(forbidden)].join(', ')})`;
   if (texts.some((t) => SCORE.test(t))) return '점수·확률 숫자';
   if (texts.some((t) => ALIAS.test(t))) return '별칭(기준·후보)';
+  if (longWait && texts.some((t) => /오래 기다/.test(t))) return '기다림이 길었다는 말';
   if (texts.some((t) => scrubForStorage(t).categories.length > 0 || scrubForStorage(t).text !== t)) return '민감정보나 연락처';
   return null;
 }
@@ -122,6 +125,8 @@ export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPe
   const groundIds = new Map<string, string>();
   for (const person of [self, ...candidates]) person.claims.forEach((c, i) => groundIds.set(`${person.alias}-${i + 1}`, c.id));
 
+  // 표시한 사람이 없으면 '오래 기다'는 새는 말이 아니라 보통 문장이다
+  const longWait = [self, ...candidates].some((p) => p.longWait);
   const messages: LlmMessage[] = buildMatchMessages(self, candidates);
   for (let attempt = 0; attempt < 2; attempt++) {
     let raw: string;
@@ -133,7 +138,7 @@ export async function judgeMatch(llm: LlmProvider, userId: string, self: MatchPe
     }
     const parsed = parseMatch(raw, aliases);
     if (parsed === 'none') return 'none';
-    const why = parsed === null ? 'JSON 형식' : (problem(parsed.forSelf) ?? problem(parsed.forCandidate));
+    const why = parsed === null ? 'JSON 형식' : (problem(parsed.forSelf, longWait) ?? problem(parsed.forCandidate, longWait));
     if (parsed !== null && why === null) {
       const picked = candidates.find((c) => c.alias === parsed.alias)!;
       return { alias: parsed.alias, forSelf: toSide(parsed.forSelf, groundIds, self), forCandidate: toSide(parsed.forCandidate, groundIds, picked) };

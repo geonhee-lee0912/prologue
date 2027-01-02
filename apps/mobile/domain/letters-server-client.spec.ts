@@ -2,7 +2,7 @@ import { ErrorCode, type LetterDto, type LettersDto } from '@prologue/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { fromServer } from '../lib/galpi-server';
-import { answerServerLetter, blockServerLetter, changeServerLetterStory, fetchServerLetters, pauseServerLetters, shareServerLetter } from '../lib/letters-server';
+import { answerServerLetter, blockServerLetter, changeServerLetterStory, fetchServerLetters, appealServerNoShow, leadServerStory, pauseServerLetters, shareServerLetter } from '../lib/letters-server';
 
 vi.mock('../lib/auth-storage', () => ({ authStorage: {} }));
 
@@ -11,6 +11,8 @@ const letter: LetterDto = {
   mySharing: true, partnerSharing: false, myAnswer: null, myStories: [], partner: null,
 };
 const list: LettersDto = { letters: [letter], paused: false };
+
+const standing = { slowedUntil: null, noShow: { stage: 'reviewing' as const }, leadWithStory: false };
 
 function deps(token: string | null = 'token') {
   return {
@@ -21,6 +23,8 @@ function deps(token: string | null = 'token') {
     answer: vi.fn(async () => letter),
     block: vi.fn(async () => letter),
     pause: vi.fn(async (_t: string, paused: boolean) => ({ paused })),
+    appeal: vi.fn(async () => standing),
+    lead: vi.fn(async (_t: string, on: boolean) => ({ leadWithStory: on })),
   };
 }
 
@@ -41,6 +45,13 @@ describe('편지 서버 연결', () => {
     await answerServerLetter('L1', { answer: 'pass', reason: '이유' }, d);
     expect(d.answer).toHaveBeenCalledWith('token', 'L1', { answer: 'pass', reason: '이유' });
     expect(await pauseServerLetters(true, d)).toEqual({ kind: 'ok', value: { paused: true } });
+  });
+
+  it('사정과 이야기 먼저를 서버에 보낸다', async () => {
+    const d = deps();
+    expect(await appealServerNoShow('사정', d)).toEqual({ kind: 'ok', value: standing });
+    expect(d.appeal).toHaveBeenCalledWith('token', '사정');
+    expect(await leadServerStory(true, d)).toEqual({ kind: 'ok', value: { leadWithStory: true } });
   });
 
   it('편지 상대 차단은 편지 번호로 보낸다 — 상대의 내부 ID 는 앱에 없다', async () => {

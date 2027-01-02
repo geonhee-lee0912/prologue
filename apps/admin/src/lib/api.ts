@@ -83,6 +83,20 @@ export const adminApi = {
     }, accessToken);
   },
 
+  // === 만남 소명 ===
+  listNoShowAppeals(accessToken: string, params: { status: NoShowAppealStatus; page?: number; pageSize?: number }) {
+    const qs = new URLSearchParams({ status: params.status });
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    return request<{ items: NoShowAppealItem[]; total: number }>(`/admin/no-show-appeals?${qs.toString()}`, {}, accessToken);
+  },
+  getNoShowAppeal(accessToken: string, id: string) {
+    return request<NoShowAppealDetail>(`/admin/no-show-appeals/${id}`, {}, accessToken);
+  },
+  decideNoShowAppeal(accessToken: string, id: string, payload: { decision: 'accept' | 'reject'; memo?: string }) {
+    return request<NoShowAppealDetail>(`/admin/no-show-appeals/${id}/decide`, { method: 'POST', body: JSON.stringify(payload) }, accessToken);
+  },
+
   // === FR-K01/K02 사용자 ===
   listUsers(
     accessToken: string,
@@ -153,6 +167,24 @@ export const adminApi = {
     );
   },
 };
+
+export type NoShowAppealStatus = 'waiting' | 'decided' | 'all';
+
+export interface NoShowAppealItem {
+  id: string;
+  noticedAt: string;
+  appealAt: string | null;
+  decision: 'accepted' | 'rejected' | null;
+  decidedAt: string | null;
+}
+
+export interface NoShowAppealDetail extends NoShowAppealItem {
+  userId: string;
+  appealText: string | null;
+  memo: string | null;
+  appointments: { when: string; myAttendance: string | null; triedToChange: boolean }[];
+  past: { noticedAt: string; appealed: boolean; decision: 'accepted' | 'rejected' | null }[];
+}
 
 export interface PendingPhotoView {
   id: string;

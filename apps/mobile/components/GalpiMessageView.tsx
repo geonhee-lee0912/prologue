@@ -17,6 +17,7 @@ import { SubscriptionOfferCard } from './SubscriptionOfferCard';
 import { WaitingNoteCard } from './WaitingNoteCard';
 import { PassHelpCard } from './PassHelpCard';
 import { NewsQuestionCard } from './NewsQuestionCard';
+import { useAppStore } from '../state/app-store';
 import { ChatDateChip, chatBubbleShape, chatSurfaces } from './ChatRoomLayout';
 import { FirstLetterCard, type LetterConcept } from './FirstLetterCard';
 
@@ -30,7 +31,7 @@ function grouped(earlier: GalpiMessage | undefined, later: GalpiMessage | undefi
 }
 
 export function GalpiMessageView({
-  message, maxBubbleWidth, colors, previous, next, letter, isFirstLetter, letterConcept, connectionEnded, now, onOpenLetter, onOpenLightIntro, onProfile,
+  message, maxBubbleWidth, colors, previous, next, letter, isFirstLetter, letterConcept, connectionEnded, now, onOpenLetter, onOpenLightIntro, onProfile, onAnswer,
 }: {
   message: GalpiMessage;
   maxBubbleWidth: number;
@@ -45,16 +46,21 @@ export function GalpiMessageView({
   onOpenLetter: (letterId: string) => void;
   onOpenLightIntro: () => void;
   onProfile: () => void;
+  /** 카드로 그린 서버의 질문에 답하기 — 나머지 버튼은 대화방이 그린다 */
+  onAnswer: (key: string) => void;
 }) {
   const t = useTheme();
   const mine = message.from === 'me';
+  const answerPassHelp = useAppStore(s => s.answerPassHelp);
+  // 서버의 갈피가 한 말이지만 앱의 카드로 그리는 것 (무시·노쇼·기다림 설계 9장)
+  const serverCard = message.kind === 'text' && !mine && (message.quickReply?.type === 'pass_help' || message.quickReply?.type === 'waiting_note') ? message.quickReply : undefined;
   const letterView = letter && letterCardView(letter, now, connectionEnded);
   const openLetter = letterView?.kind === 'card';
   const start = !grouped(previous, message, openLetter);
   const end = !grouped(message, next, openLetter);
   const sentAt = new Date(message.at);
   const dateChip = <ChatDateChip at={message.at} previousAt={previous?.at} />;
-  const isCard = message.kind !== 'text' && message.kind !== 'emoticon';
+  const isCard = !!serverCard || message.kind !== 'text' && message.kind !== 'emoticon';
   const shape = chatBubbleShape(mine, start);
   const cardSurface = [shape, { width: maxBubbleWidth, flexShrink: 0, backgroundColor: colors.incoming }];
   function bubbleLine(bubble: ReactNode, last = true, index = 0) {
@@ -69,6 +75,12 @@ export function GalpiMessageView({
 
   switch (message.kind) {
     case 'text': {
+      if (serverCard) {
+        const key = serverCard.answeredKey;
+        content = bubbleLine(serverCard.type === 'waiting_note' ? <WaitingNoteCard fromServer style={cardSurface} />
+          : <PassHelpCard answer={key === 'yes' || key === 'no' ? key : undefined} onAnswer={onAnswer} style={cardSurface} />);
+        break;
+      }
       const paragraphs = mine ? [message.text] : message.text.split(/\n\s*\n/);
       content = paragraphs.map((text, i) => bubbleLine(
         <View style={[styles.bubble, { backgroundColor: mine ? colors.outgoing : colors.incoming, maxWidth: maxBubbleWidth },
@@ -140,13 +152,13 @@ export function GalpiMessageView({
       break;
     }
     case 'passHelp':
-      content = bubbleLine(<PassHelpCard message={message} style={cardSurface} />);
+      content = bubbleLine(<PassHelpCard answer={message.answer} onAnswer={answer => answerPassHelp(message.id, answer)} style={cardSurface} />);
       break;
     case 'newsQuestion':
       content = bubbleLine(<NewsQuestionCard message={message} style={cardSurface} />);
       break;
     case 'waitingNote':
-      content = bubbleLine(<WaitingNoteCard message={message} style={cardSurface} />);
+      content = bubbleLine(<WaitingNoteCard rewardUntil={message.rewardUntil} style={cardSurface} />);
       break;
     case 'subscriptionOffer':
       content = bubbleLine(<SubscriptionOfferCard message={message} style={cardSurface} />);

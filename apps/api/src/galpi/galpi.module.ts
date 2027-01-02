@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
+import { RecordedOutsideFacts } from '../introduction/outside-facts';
 import { GalpiAccessService } from './access.service';
-import { EmptyOutsideFacts, OUTSIDE_FACTS } from './agent/outside-facts';
+import { OUTSIDE_FACTS } from './agent/outside-facts';
 import { ConversationService } from './conversation.service';
 import { GalpiController } from './galpi.controller';
 import { GalpiScheduler } from './galpi.scheduler';
@@ -34,7 +35,7 @@ import { WikiService } from './wiki/wiki.service';
     PendingReplyService,
     PushTokenService,
     GalpiScheduler,
-    { provide: OUTSIDE_FACTS, useClass: EmptyOutsideFacts },
+    { provide: OUTSIDE_FACTS, useClass: RecordedOutsideFacts },
   ],
   // 소개 엔진이 편지 알림과 서고 읽기에 쓴다
   exports: [GalpiNotifier, WikiService, GalpiAccessService],

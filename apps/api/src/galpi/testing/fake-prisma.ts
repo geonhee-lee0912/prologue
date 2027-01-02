@@ -31,6 +31,8 @@ export interface FakeUserInput {
   targetAgeMax?: number | null;
   region1?: string;
   introductionsPaused?: boolean;
+  leadWithStory?: boolean;
+  withdrawnAt?: Date | null;
   membershipType?: 'free' | 'plus' | 'trust_plus';
 }
 
@@ -229,12 +231,13 @@ function simpleTable(name: string, rows: Row[], defaults: () => Row, uniques: st
     if (key === 'id') return rows.find((r) => r.id === where.id);
     const fields = uniques.find((u) => u.join('_') === key);
     if (!fields) unsupported(`${name}.findUnique key "${key}"`);
-    return rows.find((r) => fields.every((f) => same(r[f], where[key][f])));
+    // 한 칸짜리 유일 키는 값을 바로 준다 ({ userId: 'a' })
+    return rows.find((r) => fields.every((f) => same(r[f], fields.length === 1 ? where[key] : where[key][f])));
   };
-  const find = (method: string, args: { where?: Where; orderBy?: Row; take?: number }) => {
-    checkArgs(`${name}.${method}`, args, ['where', 'orderBy', 'take']);
+  const find = (method: string, args: { where?: Where; orderBy?: Row; take?: number; skip?: number }) => {
+    checkArgs(`${name}.${method}`, args, ['where', 'orderBy', 'take', 'skip']);
     const take = checkTake(`${name}.${method}`, args.take);
-    const found = sortRows(filterRows(rows, args.where), args.orderBy);
+    const found = sortRows(filterRows(rows, args.where), args.orderBy).slice(args.skip ?? 0);
     return take === undefined ? found : found.slice(0, take);
   };
   return {
@@ -254,7 +257,7 @@ function simpleTable(name: string, rows: Row[], defaults: () => Row, uniques: st
       return clone(byUnique(args.where) ?? null);
     },
     findFirst: async (args: { where?: Where; orderBy?: Row; select?: Row } = {}) => clone(find('findFirst', args)[0] ?? null),
-    findMany: async (args: { where?: Where; orderBy?: Row; take?: number; select?: Row } = {}) => find('findMany', args).map(clone),
+    findMany: async (args: { where?: Where; orderBy?: Row; take?: number; skip?: number; select?: Row } = {}) => find('findMany', args).map(clone),
     count: async (args: { where?: Where } = {}) => {
       checkArgs(`${name}.count`, args, ['where']);
       return filterRows(rows, args.where).length;
@@ -271,6 +274,12 @@ function simpleTable(name: string, rows: Row[], defaults: () => Row, uniques: st
       const found = filterRows(rows, args.where);
       found.forEach((r) => applyData(r, args.data));
       return { count: found.length };
+    },
+    deleteMany: async (args: { where: Where }) => {
+      checkArgs(`${name}.deleteMany`, args, ['where']);
+      const doomed = filterRows(rows, args.where);
+      for (const row of doomed) rows.splice(rows.indexOf(row), 1);
+      return { count: doomed.length };
     },
   };
 }
@@ -304,6 +313,8 @@ export class FakePrisma {
       targetAgeMax: input.targetAgeMax ?? null,
       region1: input.region1 ?? '서울',
       introductionsPaused: input.introductionsPaused ?? false,
+      leadWithStory: input.leadWithStory ?? false,
+      withdrawnAt: input.withdrawnAt ?? null,
       membershipType: input.membershipType ?? 'free',
     });
   }
@@ -696,6 +707,37 @@ export class FakePrisma {
     createdAt: new Date(),
     updatedAt: new Date(),
   }), []);
+
+  // ── 무시·노쇼·기다림 ──
+  noShowCases: Row[] = [];
+  introductionWaits: Row[] = [];
+  adminAuditLogs: Row[] = [];
+
+  noShowCase = simpleTable('noShowCase', this.noShowCases, () => ({
+    id: randomUUID(),
+    appointmentIds: [],
+    appealText: null,
+    appealAt: null,
+    decision: null,
+    decidedAt: null,
+    decidedBy: null,
+    memo: null,
+    resultNotedAt: null,
+  }), [['userId', 'triggeredAt']]);
+
+  introductionWait = simpleTable('introductionWait', this.introductionWaits, () => ({
+    days: 0,
+    sinceAt: null,
+    countedOn: null,
+    longSince: null,
+    noteDays: 0,
+    notedAt: null,
+    passHelpAt: null,
+    slowNotedFrom: null,
+    lastNoticeOn: null,
+  }), [['userId']]);
+
+  adminAuditLog = simpleTable('adminAuditLog', this.adminAuditLogs, () => ({ id: randomUUID(), createdAt: new Date() }), []);
 
   async $transaction<T>(fn: (tx: this) => Promise<T>): Promise<T> {
     return fn(this);

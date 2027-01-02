@@ -28,8 +28,17 @@ export const MATCH_SYSTEM_PROMPT = [
   '고르지 않으면 {"pick": null}.',
 ].join('\n');
 
+/** 오래 기다린 사람이 있을 때만 고정 지시문 뒤에 붙는다 — 없을 때의 지시문과 캐시는 그대로 (무시·노쇼·기다림 설계 6.3) */
+export const LONG_WAIT_PROMPT = [
+  '이번에는 "오래 기다림" 표시가 있는 사람이 있다. 위의 규칙에 이것을 더한다:',
+  '- 표시가 있는 사람은 그 사람 쪽의 근거가 한 가지만 분명해도 고를 수 있다. 표시가 없는 사람 쪽의 기준은 그대로다.',
+  '- 한쪽 기준만 넓혀도 되는 후보를 먼저 보고, 없을 때만 양쪽 모두 넓혀야 하는 후보를 본다.',
+  '- 결혼이나 아이에 대한 뜻처럼 서로 어긋나는 것이 있으면 표시가 있어도 고르지 않는다. 고르지 않는 것은 여전히 좋은 답이다.',
+  '- 바라던 것과 다른 점은 offPreference 에 솔직하게 쓴다. 누가 오래 기다렸다거나 기준을 넓혔다는 말은 글에 쓰지 않는다.',
+].join('\n');
+
 function describe(person: MatchPerson): string {
-  const lines = [`[${person.alias}] 나이 ${person.age} · 생활권 ${person.area}`];
+  const lines = [`[${person.alias}] 나이 ${person.age} · 생활권 ${person.area}${person.longWait ? ' · 오래 기다림' : ''}`];
   if (person.practical.length) lines.push(`실용 정보: ${person.practical.join(' / ')}`);
   if (person.religion) lines.push(`종교: ${person.religion}`);
   person.claims.forEach((claim, i) => lines.push(`[${person.alias}-${i + 1}] ${redactContacts(claim.text)} (${WIKI_PAGE_TITLES[claim.page]})`));
@@ -39,6 +48,7 @@ function describe(person: MatchPerson): string {
 export function buildMatchMessages(self: MatchPerson, candidates: MatchPerson[]): LlmMessage[] {
   return [
     { role: 'system', content: MATCH_SYSTEM_PROMPT },
+    ...([self, ...candidates].some((p) => p.longWait) ? [{ role: 'system' as const, content: LONG_WAIT_PROMPT }] : []),
     { role: 'user', content: [describe(self), ...candidates.map(describe)].join('\n\n') },
   ];
 }

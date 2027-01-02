@@ -51,6 +51,11 @@ describe('버튼', () => {
     expect(quickReplyOptions({ type: 'intro_ready' })).toEqual([]);
   });
 
+  it('같이 다듬기는 괜찮아요가 먼저, 기다림은 버튼이 없다 (무시·노쇼·기다림 설계 6장)', () => {
+    expect(quickReplyOptions({ type: 'pass_help' })).toEqual([{ key: 'no', label: '괜찮아요' }, { key: 'yes', label: '같이 볼래요' }]);
+    expect(quickReplyOptions({ type: 'waiting_note' })).toEqual([]);
+  });
+
   it('실용 정보는 칸마다 선택지가 다르다', () => {
     expect(quickReplyOptions({ type: 'practical', fact: 'smoking' }).map((o) => o.key)).toEqual(['no', 'sometimes', 'yes']);
     expect(quickReplyOptions({ type: 'practical', fact: 'children_intent' })).toHaveLength(3);

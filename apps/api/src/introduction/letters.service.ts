@@ -5,6 +5,7 @@ import {
   CONDITION_FACTS,
   ErrorCode,
   GALPI_COPY,
+  type IntroductionStandingDto,
   LETTER_STORY_MAX,
   type LetterAnswerInput,
   type LetterDto,
@@ -15,6 +16,7 @@ import {
   type LetterStoryDto,
   PHOTO_STORAGE_PROVIDER,
   type PhotoStorage,
+  POLICY,
   PROFILE_ITEMS,
   redactContacts,
   scrubForStorage,
@@ -25,6 +27,7 @@ import { advanceLastUserMessageAt, orderedAt } from '../galpi/messages';
 import { GalpiNotifier } from '../galpi/notifier';
 import { profileLines } from '../galpi/prompt/reply-prompt';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConductService } from './conduct.service';
 import { appendGalpiLine, clearClosedText } from './introduction.service';
 import { signLetterPhoto, verifyLetterPhoto } from './letter-photo-token';
 import { ageAt } from './rules';
@@ -70,6 +73,7 @@ export class LettersService {
     @Inject(PHOTO_STORAGE_PROVIDER) private readonly storage: PhotoStorage,
     private readonly access: GalpiAccessService,
     private readonly config: ConfigService,
+    private readonly conduct: ConductService,
   ) {}
 
   /**
@@ -111,7 +115,7 @@ export class LettersService {
     const intros = await this.prisma.introduction.findMany({ where: { id: { in: mine.map((s) => s.introductionId) } }, orderBy: { sentAt: 'desc' } });
     const visible = intros.filter((i) => i.status === 'open' || i.status === 'connected' || (i.closedAt && now.getTime() - i.closedAt.getTime() < CLOSED_VISIBLE_MS));
     const letters = await Promise.all(visible.map((intro) => this.toDto(intro, userId, now)));
-    return { letters, paused: user?.introductionsPaused ?? false };
+    return { letters, paused: user?.introductionsPaused ?? false, standing: await this.conduct.standing(userId, now) };
   }
 
   async share(userId: string, id: string, now = new Date()): Promise<LetterDto> {
@@ -185,6 +189,22 @@ export class LettersService {
     await this.access.assertVerified(userId);
     await this.prisma.user.update({ where: { id: userId }, data: { introductionsPaused: paused } });
     return { paused };
+  }
+
+  /** 만남에 관한 안내에 사정 보내기 — 한 번만. 이미 보냈으면 지금 상태를 돌려준다 (무시·노쇼·기다림 설계 5.1) */
+  async sendNoShowAppeal(userId: string, text: string, now = new Date()): Promise<IntroductionStandingDto> {
+    await this.access.assertVerified(userId);
+    const trimmed = text.trim();
+    if (!trimmed || [...trimmed].length > POLICY.conduct.noShowAppealMaxChars) throw invalid(`사정은 ${POLICY.conduct.noShowAppealMaxChars}자까지 적을 수 있어요.`);
+    await this.conduct.appeal(userId, trimmed, now);
+    return this.conduct.standing(userId, now);
+  }
+
+  /** 상대에게 가는 내 편지에서 이야기를 사진보다 먼저 (같은 설계 6.4) */
+  async setLeadWithStory(userId: string, on: boolean): Promise<{ leadWithStory: boolean }> {
+    await this.access.assertVerified(userId);
+    await this.prisma.user.update({ where: { id: userId }, data: { leadWithStory: on } });
+    return { leadWithStory: on };
   }
 
   private async accept(userId: string, id: string, now: Date): Promise<LetterDto> {
@@ -280,7 +300,7 @@ export class LettersService {
     const [user, photos, facts] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: side.userId },
-        select: { birthYear: true, region1: true, profile: { select: { displayName: true } }, auth: { select: { identityVerified: true } } },
+        select: { birthYear: true, region1: true, leadWithStory: true, profile: { select: { displayName: true } }, auth: { select: { identityVerified: true } } },
       }),
       this.visiblePhotos(side.userId),
       this.prisma.profileFact.findMany({ where: { userId: side.userId }, select: { key: true, value: true, letterAllowed: true } }),
@@ -301,6 +321,7 @@ export class LettersService {
       badges: user?.auth?.identityVerified ? ['신원 인증'] : [],
       allowedConditions: profileLines(byKey((key, allowed) => (CONDITION_FACTS as readonly string[]).includes(key) && allowed === true)),
       stories: readStories(side.stories).filter((s) => s.state === 'approved').map((s) => s.text),
+      leadWithStory: user?.leadWithStory ?? false,
     };
   }
 }

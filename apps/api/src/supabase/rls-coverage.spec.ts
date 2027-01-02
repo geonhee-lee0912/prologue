@@ -44,6 +44,17 @@ describe('RLS 적용 범위 (CLAUDE.md 7장·14장)', () => {
     }
   });
 
+  it('노쇼 사안과 기다림 표는 만들 때부터 RLS 를 켜고 앱 역할의 권한을 거둔다', () => {
+    const migration = read(resolve(ROOT, 'apps/api/prisma/migrations/20261224000000_conduct_and_waiting/migration.sql'));
+    const policy = read(resolve(POLICIES, 'conduct.sql'));
+    expect(policy).not.toMatch(/CREATE POLICY/i);
+    for (const table of ['no_show_cases', 'introduction_waits']) {
+      expect(migration).toMatch(new RegExp(`BEGIN;[\\s\\S]*ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;[\\s\\S]*COMMIT;`));
+      for (const role of ['PUBLIC', 'anon', 'authenticated']) expect(migration).toContain(`REVOKE ALL ON ${table} FROM ${role};`);
+      expect(policy).toContain(`REVOKE ALL ON ${table} FROM PUBLIC, anon, authenticated;`);
+    }
+  });
+
   it('장소 방문 테이블은 생성 시점부터 RLS를 켜고 모바일 역할의 원본 접근 권한을 회수한다', () => {
     const migration = read(resolve(ROOT, 'apps/api/prisma/migrations/20261129000000_verified_venue_feedback/migration.sql'));
     const policy = read(resolve(POLICIES, 'verified_venue_visits.sql'));

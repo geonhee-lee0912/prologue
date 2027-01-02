@@ -1,11 +1,13 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
+import type { IntroductionStandingDto, LetterDto, LettersDto, LetterStoryChangeInput } from '@prologue/shared';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { CurrentUserData } from '../auth/types/jwt-payload';
+import { LeadWithStoryDto } from './dto/lead-with-story.dto';
 import { LetterAnswerDto } from './dto/letter-answer.dto';
 import { LetterPauseDto } from './dto/letter-pause.dto';
 import { LetterStoryDto } from './dto/letter-story.dto';
+import { NoShowAppealDto } from './dto/no-show-appeal.dto';
 import { LettersService } from './letters.service';
 
 /**
@@ -28,6 +30,19 @@ export class LettersController {
   @ApiOperation({ summary: '소개 쉬기 켜기·끄기' })
   pause(@CurrentUser() user: CurrentUserData, @Body() dto: LetterPauseDto): Promise<{ paused: boolean }> {
     return this.letters.setPaused(user.userId, dto.paused);
+  }
+
+  @Put('lead-with-story')
+  @ApiOperation({ summary: '상대에게 가는 내 편지에서 이야기 먼저 보여 주기 켜기·끄기' })
+  leadWithStory(@CurrentUser() user: CurrentUserData, @Body() dto: LeadWithStoryDto): Promise<{ leadWithStory: boolean }> {
+    return this.letters.setLeadWithStory(user.userId, dto.on);
+  }
+
+  @Post('no-show-appeal')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: '만남에 관한 안내에 사정 보내기 — 한 번만, 안내가 놓인 때부터 3일 안에' })
+  noShowAppeal(@CurrentUser() user: CurrentUserData, @Body() dto: NoShowAppealDto): Promise<IntroductionStandingDto> {
+    return this.letters.sendNoShowAppeal(user.userId, dto.text);
   }
 
   @Post(':id/sharing')

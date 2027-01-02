@@ -3,6 +3,7 @@
  * 후보가 둘이면 이야기 한 줄로 고르고, 고른 쪽만 열린다(revealedProfile).
  * 넘긴 이유는 자유 입력, 건너뛸 수 있고, 상대에게 전달되지 않는다고 적는다.
  */
+import { CONDUCT_COPY } from '@prologue/shared';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } from 'react';
@@ -237,6 +238,7 @@ export default function LetterScreen() {
               <Text style={[TYPE.supporting, { color: t.sub }]}>두 분 모두 동의하면 서로의 전체 프로필이 열려요. 대화는 그다음에 결정해요.</Text>
             </View>
           </View>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>{CONDUCT_COPY.beforeAccept}</Text>
           <View style={styles.row}><Button label="프로필 공개에 동의하기" disabled={!!sending} onPress={() => allowSharing(letter.id)} /></View>
           {failureLine('share')}
           <Pressable accessibilityRole="button" onPress={() => setAsking(true)} style={styles.pass}>
@@ -250,6 +252,7 @@ export default function LetterScreen() {
     if (letter.status === 'profileOpen') {
       footer = (
         <>
+          <Text style={[TYPE.supporting, { color: t.sub }]}>{CONDUCT_COPY.beforeAccept}</Text>
           {/* 결정 버튼은 첫 편지와 같은 모양 — 주 버튼 아래 글자 버튼 (운영자 화면 검토 2026-12-10) */}
           <View style={styles.row}>
             <Button label="이야기 나눠볼게요" disabled={!!sending} onPress={() => free ? answer(letter.id, 'accept') : setChoosingFor(letter.id)} />

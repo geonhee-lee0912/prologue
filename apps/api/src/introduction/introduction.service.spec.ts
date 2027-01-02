@@ -1,17 +1,17 @@
 import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { GALPI_COPY, type LlmCompletionRequest, MEETING_COPY, MockLlmProvider, type PushMessage, type PushProvider, type PushSendResult } from '@prologue/shared';
+import { GALPI_COPY, type LlmCompletionRequest, MEETING_COPY, MockLlmProvider } from '@prologue/shared';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
 import { openThread } from '../galpi/agent/thread';
 import { galpiMockRespond } from '../galpi/mock-responder';
 import { GalpiNotifier } from '../galpi/notifier';
-import { FakePrisma, type FakeUserInput } from '../galpi/testing/fake-prisma';
+import { FakePrisma } from '../galpi/testing/fake-prisma';
 import { WikiService } from '../galpi/wiki/wiki.service';
+import { ConductService } from './conduct.service';
 import { IntroductionService } from './introduction.service';
+import { her, him, kst, ready, type ReadyOptions, RecordingPush } from './testing/members';
 
-/** 한국 시간 2026-12-(day) h시 */
-const kst = (h: number, day = 21, m = 0) => new Date(Date.UTC(2026, 11, day, h - 9, m));
 const NOW = kst(14);
 const HOUR = 3_600_000;
 
@@ -22,42 +22,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-class RecordingPush implements PushProvider {
-  readonly sent: PushMessage[] = [];
-  async send(message: PushMessage): Promise<PushSendResult> {
-    this.sent.push(message);
-    return { id: 'p', status: 'ok' };
-  }
-}
-
-interface ReadyOptions extends Partial<FakeUserInput> {
-  readyAt?: Date;
-  known?: boolean;
-  introReady?: boolean;
-  photo?: 'approved' | 'rejected' | 'none';
-}
-
-async function ready(db: FakePrisma, id: string, opts: ReadyOptions = {}) {
-  const { readyAt = kst(9, 10), known = true, introReady = true, photo = 'approved', ...user } = opts;
-  db.addUser({ id, displayName: `실명${id}`, meetingAreas: ['서울'], ...user });
-  await db.galpiState.create({ data: { userId: id, firstMeetingAt: kst(9, 1), knownAt: known ? readyAt : null } });
-  if (introReady) {
-    await db.galpiMessage.create({ data: { userId: id, sender: 'galpi', content: '소개 준비', quickReply: { type: 'intro_ready' }, createdAt: readyAt } });
-  }
-  if (photo !== 'none') await db.photo.create({ data: { userId: id, isMain: true, storageKey: `k/${id}`, reviewStatus: photo } });
-  await db.wikiClaim.create({ data: { userId: id, page: 'now', text: "요즘 주말마다 걷는다" } });
-  await db.pushToken.upsert({ where: { userId: id }, create: { userId: id, token: `tok-${id}` }, update: {} });
-}
-
-const her = (over: ReadyOptions = {}): ReadyOptions => ({ gender: 'female', targetGender: 'male', ...over });
-const him = (over: ReadyOptions = {}): ReadyOptions => ({ gender: 'male', targetGender: 'female', ...over });
-
 function make(db: FakePrisma, opts: { open?: boolean; llm?: MockLlmProvider } = {}) {
   const prisma = db as unknown as PrismaService;
   const llm = opts.llm ?? new MockLlmProvider({ respond: galpiMockRespond });
   const push = new RecordingPush();
   const config = { get: (key: string) => (key === 'INTRODUCTIONS_OPEN' && opts.open !== false ? 'true' : undefined) } as unknown as ConfigService;
-  const service = new IntroductionService(prisma, llm, new GalpiNotifier(prisma, push), new WikiService(prisma), config);
+  const notifier = new GalpiNotifier(prisma, push);
+  const service = new IntroductionService(prisma, llm, notifier, new WikiService(prisma), config, new ConductService(prisma, notifier));
   return { service, llm, push };
 }
 
@@ -316,6 +287,19 @@ describe('만료와 알림', () => {
     for (const id of ['a', 'b']) expect(db.galpiMessages.some((m) => m.userId === id && m.content === GALPI_COPY.letter.expired)).toBe(true);
   });
 
+  it('할 일을 한 사람에게는 상대가 답하지 못한 채 닫혔다고, 답하지 않은 사람에게는 지금 말로 (무시·노쇼·기다림 설계 6.1)', async () => {
+    const said = (db: FakePrisma, id: string) => db.galpiMessages.filter((m) => m.userId === id).at(-1)?.content;
+    const shared = new FakePrisma();
+    await openLetter(shared, kst(13, 18));
+    shared.introductionSides[0].sharedAt = kst(14, 18);
+    await make(shared, { open: false }).service.runOnce(kst(13, 21));
+    expect([said(shared, 'a'), said(shared, 'b')]).toEqual([GALPI_COPY.letter.partnerSilent, GALPI_COPY.letter.expired]);
+    const accepted = new FakePrisma();
+    await openLetter(accepted, kst(13, 18), { b: 'accept' });
+    await make(accepted, { open: false }).service.runOnce(kst(13, 21));
+    expect([said(accepted, 'a'), said(accepted, 'b')]).toEqual([GALPI_COPY.letter.expired, GALPI_COPY.letter.partnerSilent]);
+  });
+
   it.each([
     ['차단', (db: FakePrisma) => db.block.create({ data: { blockerId: 'b', blockedId: 'a' } })],
     ['탈퇴', (db: FakePrisma) => db.user.update({ where: { id: 'b' }, data: { status: 'withdrawn' } })],
@@ -551,5 +535,138 @@ describe('만난 다음 날 참석 묻기 (약속과 만남 설계 5장)', () =>
     expect(asks(db, 'a')).toHaveLength(1);
     await service.askAttendance(kst(11, 11));
     expect(asks(db, 'a').map((m) => (m.quickReply as { appointmentId: string }).appointmentId)).toEqual([db.appointments[0].id, second.id]);
+  });
+});
+
+describe('무시·노쇼·기다림이 짝 찾기에 미치는 것 (무시·노쇼·기다림 설계 4.2·5.1·6장)', () => {
+  type Side = { sharedAt?: Date | null; answer?: string | null; answeredAt?: Date | null };
+  let n = 0;
+  /** 이미 닫힌 편지 — 상대는 짝 찾기에 나오지 않는 사람 */
+  async function past(db: FakePrisma, me: string, sentAt: Date, mine: Side, theirs: Side, over: Record<string, unknown> = {}) {
+    const other = `old${++n}`;
+    const intro = await db.introduction.create({ data: { userAId: me, userBId: other, sentAt, expiresAt: new Date(sentAt.getTime() + 72 * HOUR), status: 'expired', closedReason: 'expired', closedAt: new Date(sentAt.getTime() + 72 * HOUR), ...over } });
+    await db.introductionSide.create({ data: { introductionId: intro.id, userId: me, ...mine } });
+    await db.introductionSide.create({ data: { introductionId: intro.id, userId: other, ...theirs } });
+    return other;
+  }
+  const at = (d: Date, h: number) => new Date(d.getTime() + h * HOUR);
+  /** 상대는 바로 수락했고 나는 공개만 하고 답하지 않은 편지 */
+  const ignored = (db: FakePrisma, me: string, sentAt: Date) =>
+    past(db, me, sentAt, { sharedAt: at(sentAt, 1) }, { sharedAt: at(sentAt, 1), answer: 'accept', answeredAt: at(sentAt, 2) });
+  /** 상대가 바로 넘긴 편지 */
+  const passed = (db: FakePrisma, me: string, sentAt: Date) =>
+    past(db, me, sentAt, {}, { answer: 'pass', answeredAt: at(sentAt, 1) }, { status: 'passed', closedReason: 'pass', closedAt: at(sentAt, 1) });
+  async function pair(db: FakePrisma) {
+    await ready(db, 'a', her({ readyAt: kst(9, 1) }));
+    await ready(db, 'b', him({ readyAt: kst(9, 2) }));
+  }
+  const prompts = (llm: MockLlmProvider) => llm.calls.flatMap((c) => c.messages.map((m) => m.content)).join('\n');
+
+  it('받지 못한 편지는 이번 주·오늘 상한에도, 줄 서는 순서에도 들지 않는다', async () => {
+    const db = new FakePrisma();
+    await pair(db);
+    await ready(db, 'z', her({ readyAt: kst(9, 3) }));
+    // 금요일(12-25)에 다시 돈다 — a 는 이번 월요일 편지에 공개했지만 상대가 답하지 않았다
+    await past(db, 'a', kst(9, 21), { sharedAt: kst(10, 21) }, {});
+    const { service, llm } = make(db);
+    expect(await service.runOnce(kst(14, 25))).toBe(1);
+    expect(llm.calls[0].userId).toBe('a');
+  });
+
+  it('내가 답하지 않은 편지는 받은 편지다', async () => {
+    const db = new FakePrisma();
+    await pair(db);
+    await past(db, 'a', kst(9, 21), {}, { sharedAt: kst(10, 21) });
+    expect(await make(db).service.runOnce(kst(14, 25))).toBe(0);
+  });
+
+  it('답 없이 지나간 일이 거듭된 무료 사용자는 마지막 편지 14일 뒤에야 받는다', async () => {
+    const db = new FakePrisma();
+    await pair(db);
+    await ignored(db, 'a', kst(12, 8)); // 12-11(금) 닫힘
+    await ignored(db, 'a', kst(12, 9)); // 12-12(토) 닫힘 → 14일(월)부터 준다
+    expect(await make(db).service.runOnce(kst(11, 23))).toBe(0);
+    expect(await make(db).service.runOnce(kst(12, 23))).toBe(1);
+  });
+
+  it('노쇼로 멈춘 사람은 기준도 후보도 되지 않고, 안내 중·읽는 중에는 그대로 받는다', async () => {
+    for (const [over, sent] of [[{ noticedAt: kst(10, 14) }, 0], [{ noticedAt: kst(10, 21) }, 1], [{ noticedAt: kst(10, 14), appealAt: kst(10, 15) }, 1]] as const) {
+      const db = new FakePrisma();
+      await pair(db);
+      await db.noShowCase.create({ data: { userId: 'b', triggeredAt: kst(9, 10), ...over } });
+      const { service, llm } = make(db);
+      expect(await service.runOnce(NOW)).toBe(sent);
+      if (!sent) expect(llm.calls).toHaveLength(0);
+    }
+  });
+
+  it('갈피가 판단하는 사이 멈춤이 시작돼도 보내지 않는다', async () => {
+    const db = new FakePrisma();
+    await pair(db);
+    const llm = new MockLlmProvider({
+      respond: (request) => {
+        if (!db.noShowCases.length) void db.noShowCase.create({ data: { userId: 'b', triggeredAt: kst(9, 1), noticedAt: kst(10, 14) } });
+        return galpiMockRespond(request);
+      },
+    });
+    expect(await make(db, { llm }).service.runOnce(NOW)).toBe(0);
+    expect(db.introductions).toHaveLength(0);
+  });
+
+  const waited = (db: FakePrisma, userId: string, longSince = kst(10, 20)) => db.introductionWait.create({ data: { userId, days: 10, longSince } });
+
+  it('오래 기다린 사람에게만 표시와 규칙이 붙는다 — 노쇼·넘겨짐·이름·횟수는 가지 않는다', async () => {
+    const plain = new FakePrisma();
+    await pair(plain);
+    const first = make(plain);
+    await first.service.runOnce(NOW);
+    expect(prompts(first.llm)).not.toContain('오래 기다림');
+
+    const db = new FakePrisma();
+    await pair(db);
+    await waited(db, 'a');
+    for (let d = 1; d <= 5; d++) await passed(db, 'b', kst(10, d));
+    const { service, llm } = make(db);
+    await service.runOnce(NOW);
+    const text = llm.calls[0].messages.map((m) => m.content).join('\n');
+    expect(text.match(/\] 나이 \d+ · 생활권 서울 · 오래 기다림/g)).toHaveLength(2);
+    expect(text).not.toMatch(/노쇼|넘겨|실명|10일|5번/);
+  });
+
+  it('오래 기다린 사람도 성별·나이·지역·차단·이미 소개됨은 넘지 못한다', async () => {
+    const cases: [string, ReadyOptions, ((db: FakePrisma) => Promise<unknown>)?][] = [
+      ['성별', her()],
+      ['나이', him({ targetAgeMin: 50 })],
+      ['지역', him({ meetingAreas: ['부산'] })],
+      ['차단', him(), (db) => db.block.create({ data: { blockerId: 'b', blockedId: 'a' } })],
+      ['이미 소개됨', him(), async (db) => {
+        const old = await db.introduction.create({ data: { userAId: 'a', userBId: 'b', status: 'expired', closedReason: 'expired', sentAt: kst(10, 1), expiresAt: kst(10, 4), closedAt: kst(10, 4) } });
+        for (const userId of ['a', 'b']) await db.introductionSide.create({ data: { introductionId: old.id, userId } });
+      }],
+    ];
+    for (const [name, partner, setup] of cases) {
+      const db = new FakePrisma();
+      await ready(db, 'a', her({ birthYear: 1996 }));
+      await ready(db, 'b', partner);
+      await setup?.(db);
+      await waited(db, 'a');
+      await waited(db, 'b');
+      const { service, llm } = make(db);
+      expect(await service.runOnce(NOW), name).toBe(0);
+      expect(llm.calls, name).toHaveLength(0);
+    }
+  });
+
+  it('오늘 보내지 않음을 받은 뒤 표시가 새로 붙으면 그 사람만 한 번 더 판단한다', async () => {
+    const db = new FakePrisma();
+    await pair(db);
+    const { service, llm } = make(db, { llm: new MockLlmProvider({ respond: () => '{"pick": null}' }) });
+    await service.runOnce(kst(9));
+    llm.calls.length = 0;
+    await waited(db, 'a', kst(10));
+    await service.runOnce(new Date(kst(10).getTime() + 40));
+    expect(llm.calls.map((c) => c.userId)).toEqual(['a']);
+    await service.runOnce(kst(11));
+    expect(llm.calls).toHaveLength(1);
   });
 });

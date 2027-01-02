@@ -14,10 +14,11 @@ import { roomAnnouncements } from '../../domain/chat-announcements';
 import { GalpiMessageView } from '../../components/GalpiMessageView';
 import { GalpiQuickReplies, GalpiSkip, GalpiWriting } from '../../components/GalpiQuickReplies';
 import { shownQuickReply, skipOffered } from '../../domain/galpi-quick-reply';
+import { lastConductNote } from '../../domain/standing';
 import { ATTENDANCE_KEYS, GALPI_SKIP_TEXT, type AttendanceKey } from '@prologue/shared';
 import { LetterTasteComposer, LetterTastePrompt } from '../../components/LetterTasteCorrection';
 import { editableTasteReason } from '../../domain/letter-taste';
-import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow } from '../../components/IntroductionRequestRow';
+import { IntroductionRequestRow, LaunchProgressRow, NoShowNoticeRow, SlowedLettersRow } from '../../components/IntroductionRequestRow';
 import { IconButton } from '../../components/ui';
 import { pinnedLetter } from '../../domain/letters';
 import { timeLeftLabel } from '../../domain/time';
@@ -205,6 +206,9 @@ function GalpiChat({ colors, noticeColors, ruling }: {
   // 편지 카드가 새로 왔는데 그 편지를 아직 받지 않았으면 편지를 받는다. 닫힌 지 오래된 편지는 서버가 주지 않아 카드가 보이지 않는다
   const missingLetter = source === 'server' && galpiMessages.some(m => m.kind === 'letter' && !letters.some(l => l.id === m.letterId));
   useEffect(() => { if (missingLetter) void refreshServerLetters(); }, [missingLetter]);
+  // 안내·결과·편지 줄음을 갈피가 새로 말했으면 입력창 위 줄이 바로 따라오게 내 소개 상태를 다시 받는다
+  const conductNote = source === 'server' ? lastConductNote(galpiMessages) : undefined;
+  useEffect(() => { if (conductNote) void refreshServerLetters(); }, [conductNote]);
   // "만났어요"로 답한 만남이 이 기기에 없으면(나간·끊긴 대화방, 앱을 다시 켬) 내 후기 자리를 받는다 — 장소 후기 줄 (리뷰 12-21)
   const missingVisit = source === 'server' && galpiMessages.some(m => m.kind === 'text' && m.quickReply?.type === 'meeting_attendance' && m.quickReply.answeredKey === 'met'
     && !meetings.some(meeting => meeting.reviewAppointmentId === m.quickReply?.appointmentId));
@@ -333,6 +337,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
       style={[chatSurfaces.composer, styles.composer, { backgroundColor: t.bg, borderColor: t.line }]}
     >
       <NoShowNoticeRow />
+      <SlowedLettersRow />
       <LaunchProgressRow />
       <IntroductionRequestRow />
       {galpiInput === 'reply_only' && <Text style={[TYPE.caption, styles.inputHint, { color: t.sub }]}>오늘은 갈피가 꺼낸 이야기에 답할 수 있어요</Text>}
@@ -400,6 +405,7 @@ function GalpiChat({ colors, noticeColors, ruling }: {
           now={now}
           onOpenLetter={(id) => router.push(`/letter/${id}`)}
           onOpenLightIntro={() => router.push('/light-intro')}
+          onAnswer={key => void answerAndScroll(m.id, key)}
         />;
         const failedReply = failed.find(reply => reply.id === m.id);
         return <View key={m.id} onLayout={e => {

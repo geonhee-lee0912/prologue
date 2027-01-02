@@ -17,6 +17,7 @@ export interface Member {
   plan: 'free' | 'member';
   /** 갈피가 소개 준비를 마친 때 */
   readyAt: Date;
+  /** 받은 것으로 친 마지막 편지 (무시·노쇼·기다림 설계 6.1) */
   lastLetterAt: Date | null;
 }
 
@@ -31,9 +32,14 @@ export interface History {
   blockedWith: Set<string>;
 }
 
-export function canReceive(m: Member, h: History): boolean {
+/** slowedAt 은 답 없이 지나간 일이 거듭돼 편지가 준 사람만 — 그때의 지금 (무시·노쇼·기다림 설계 4.2) */
+export function canReceive(m: Member, h: History, slowedAt?: Date): boolean {
   const { dailyCap, weeklyCapByPlan } = POLICY.introduction;
-  return !h.unanswered && h.lettersToday < dailyCap && h.lettersThisWeek < weeklyCapByPlan[m.plan];
+  if (h.unanswered || h.lettersToday >= dailyCap || h.lettersThisWeek >= weeklyCapByPlan[m.plan]) return false;
+  if (!slowedAt) return true;
+  const { ignoreWeeklyCapCut, freeIgnoreIntervalDays } = POLICY.conduct;
+  if (m.plan === 'member') return h.lettersThisWeek < weeklyCapByPlan.member - ignoreWeeklyCapCut;
+  return !m.lastLetterAt || slowedAt.getTime() - m.lastLetterAt.getTime() >= freeIgnoreIntervalDays * DAY_MS;
 }
 
 function inRange(age: number, min: number | null, max: number | null): boolean {

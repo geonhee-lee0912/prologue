@@ -70,6 +70,12 @@ describe('서버 편지 → 앱 편지', () => {
     });
   });
 
+  it('상대가 이야기를 먼저 보여 주기로 했으면 편지에 담는다', () => {
+    const open = { ...base, mySharing: true, partnerSharing: true };
+    expect(letterFromServer({ ...open, partner: { ...partner, leadWithStory: true } }).profiles[SERVER_PARTNER].leadWithStory).toBe(true);
+    expect(letterFromServer({ ...open, partner: { ...partner, leadWithStory: false } }).profiles[SERVER_PARTNER]).not.toHaveProperty('leadWithStory');
+  });
+
   it('내가 수락하고 상대 답 전이면 acceptedWaiting, 서로 수락하면 connected', () => {
     expect(status({ mySharing: true, partnerSharing: true, partner, myAnswer: 'accept' })).toBe('acceptedWaiting');
     expect(status({ status: 'connected', mySharing: true, partnerSharing: true, partner, myAnswer: 'accept' })).toBe('connected');

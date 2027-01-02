@@ -5,11 +5,14 @@ import { AppState, Pressable, StyleSheet, View } from 'react-native';
 import { remainingIntroductions } from '../domain/introduction-criteria';
 import { pinnedLetter } from '../domain/letters';
 import { ignoreCapCut } from '../domain/ticket-wallet';
-import { introductionsPausedForNoShow, noShowStatus } from '../domain/no-show';
+import { CONDUCT_COPY } from '@prologue/shared';
+import { introductionsPausedForNoShow } from '../domain/no-show';
+import { slowedUntil } from '../domain/standing';
 import { gathering } from '../domain/launch';
 import { endOfLocalDay, untilLabel } from '../domain/time';
 import { galpiUsesServer } from '../lib/galpi-server';
 import { useAppStore } from '../state/app-store';
+import { useNoShowView } from '../state/use-standing';
 import { SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
@@ -76,12 +79,11 @@ export function IntroductionRequestRow() {
 export function NoShowNoticeRow() {
   const t = useTheme();
   const router = useRouter();
-  const reports = useAppStore(s => s.noShowReports);
-  const appeal = useAppStore(s => s.noShowAppeal);
-  const status = noShowStatus({ noShowReports: reports, noShowAppeal: appeal }, new Date());
+  const status = useNoShowView();
   if (status.kind === 'none') return null;
   const label = status.kind === 'notice' ? '만남에 관한 안내가 있어요'
-    : status.kind === 'reviewing' ? '보내 주신 사정을 읽고 있어요' : '새 소개를 잠시 멈췄어요';
+    : status.kind === 'reviewing' ? '보내 주신 사정을 읽고 있어요'
+    : status.kind === 'accepted' ? '보내 주신 사정을 확인했어요' : '새 소개를 잠시 멈췄어요';
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => router.push('/me/no-show-notice')}
     style={[styles.row, { backgroundColor: t.fill }]}>
     <Ionicons name="information-circle-outline" size={17} color={t.sub} />
@@ -93,6 +95,19 @@ export function NoShowNoticeRow() {
       {status.kind === 'paused' && <Text style={[TYPE.caption, { color: t.sub }]}>{untilLabel(new Date(status.until))}</Text>}
     </View>
   </Pressable>;
+}
+
+/** 서버 계정 — 새 편지가 준 동안 끝나는 날만 보인다. 까닭은 갈피가 대화에서 한 번 말한다 (무시·노쇼·기다림 설계 4장) */
+export function SlowedLettersRow() {
+  const t = useTheme();
+  const serverLetters = useAppStore(s => s.serverLetters);
+  const serverStanding = useAppStore(s => s.serverStanding);
+  const until = slowedUntil({ serverLetters, serverStanding }, new Date());
+  if (!until) return null;
+  return <View style={[styles.row, { backgroundColor: t.fill }]}>
+    <Ionicons name="mail-outline" size={17} color={t.sub} />
+    <Text style={[TYPE.action, styles.info, { color: t.ink }]}>{CONDUCT_COPY.slowedRow} · {untilLabel(until)}</Text>
+  </View>;
 }
 
 /** 출시 전 진행률 — 운영자가 넣은 숫자를 그대로 보인다 (컨셉 v2 8장) */
