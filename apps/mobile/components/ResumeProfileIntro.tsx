@@ -5,7 +5,7 @@ import { introductionLimit } from '../domain/signup-profile';
 import { saveResumeIntro, validResumeIntro } from '../domain/resume-profile-intro';
 import { api, sessionReadFailure } from '../lib/api';
 import { authStorage } from '../lib/auth-storage';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { COLORS, SPACE, TYPE, RADIUS } from '../theme/tokens';
 import { Text, TextInput } from './AppText';
 import { Button } from './ui';
 
@@ -75,6 +75,6 @@ const styles = StyleSheet.create({
   body: { gap: SPACE.s },
   action: { flexDirection: 'row' },
   hint: { ...TYPE.supporting, color: COLORS.sub },
-  input: { ...TYPE.body, minHeight: 120, padding: SPACE.m, backgroundColor: COLORS.fill, color: COLORS.ink, borderRadius: 12 },
+  input: { ...TYPE.body, minHeight: 120, padding: SPACE.m, backgroundColor: COLORS.fill, color: COLORS.ink, borderRadius: RADIUS.chip },
   count: { ...TYPE.caption, color: COLORS.sub, textAlign: 'right' },
 });

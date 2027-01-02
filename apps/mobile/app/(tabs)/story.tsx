@@ -1,17 +1,17 @@
 import type { GalpiMemoryDto } from '@prologue/shared';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
-import { Ionicons } from '@expo/vector-icons';
 import { ForgetMemorySheet } from '../../components/ForgetMemorySheet';
-import { Button, Header, Screen, SectionLabel } from '../../components/ui';
+import { Button, Result, TextButton } from '../../components/ds';
+import { Header, Screen, SectionLabel } from '../../components/ui';
 import { libraryTitle, shelfSections, storyMode } from '../../domain/story-shelf';
 import { galpiUsesServer } from '../../lib/galpi-server';
 import { forgetGalpiMemory, loadGalpiMemories } from '../../lib/galpi-memories';
 import { localDateKey } from '../../domain/time';
 import { useAppStore } from '../../state/app-store';
-import { SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function StoryTab() {
@@ -71,18 +71,12 @@ export default function StoryTab() {
         <Header title={libraryTitle(state.userName)} onBack={close} />
         <ScrollView contentContainerStyle={styles.scroll}>
           {memories === null && loadFailed && (
-            <View style={styles.welcome}>
-              <Text style={[TYPE.label, { color: t.ink }]}>서고를 불러오지 못했어요</Text>
-              <View style={styles.emptyAction}><Button compact variant="secondary" label="다시 시도" onPress={load} /></View>
-            </View>
+            <Result icon="alert-circle-outline" title="서고를 불러오지 못했어요"
+              action={<Button size={38} display="inline" kind="secondary" label="다시 시도" onPress={load} />} />
           )}
           {memories !== null && empty && (
-            <View style={styles.welcome}>
-              <View style={[styles.book, { backgroundColor: t.fill }]}><Ionicons name="book-outline" size={24} color={t.sub} /></View>
-              <Text style={[TYPE.label, { color: t.ink }]}>아직 담긴 이야기가 없어요</Text>
-              <Text style={[TYPE.supporting, { color: t.sub }]}>갈피에게 들려준 이야기를 갈피가 장마다 정리해 여기에 꽂아 둬요. 다른 사람에게는 보이지 않아요.</Text>
-              <View style={styles.emptyAction}><Button compact variant="secondary" label="갈피와 이야기하기" onPress={() => router.push('/galpi/chat')} /></View>
-            </View>
+            <Result icon="book-outline" title="아직 담긴 이야기가 없어요" description="갈피에게 들려준 이야기를 갈피가 장마다 정리해 여기에 꽂아 둬요. 다른 사람에게는 보이지 않아요."
+              action={<Button size={38} display="inline" kind="secondary" label="갈피와 이야기하기" onPress={() => router.push('/galpi/chat')} />} />
           )}
           {memories !== null && !empty && <>
             <Text style={[TYPE.notice, styles.intro, { color: t.sub }]}>갈피가 대화에서 기억해 둔 이야기예요. 다른 사람에게는 보이지 않아요.</Text>
@@ -92,10 +86,7 @@ export default function StoryTab() {
                 {section.memories.length ? section.memories.map(memory => (
                   <View key={memory.id} style={[styles.row, { borderBottomColor: t.line }]}>
                     <Text style={[TYPE.body, styles.entry, { color: t.ink }]}>{memory.text}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={memory.text + ' 기억 빼기'}
-                      onPress={() => { setForgetFailed(false); setForgetting(memory); }} style={styles.control}>
-                      <Text style={[TYPE.supporting, { color: t.sub }]}>빼기</Text>
-                    </Pressable>
+                    <TextButton label="빼기" accessibilityLabel={memory.text + ' 기억 빼기'} onPress={() => { setForgetFailed(false); setForgetting(memory); }} />
                   </View>
                 )) : (
                   <Text style={[TYPE.supporting, styles.none, { color: t.sub, borderBottomColor: t.line }]}>아직 담긴 이야기가 없어요</Text>
@@ -124,12 +115,8 @@ export default function StoryTab() {
       <Header title="내 이야기" onBack={close} />
       <ScrollView contentContainerStyle={styles.scroll}>
         {records.length === 0 && (
-          <View style={styles.welcome}>
-            <View style={[styles.book, { backgroundColor: t.fill }]}><Ionicons name="book-outline" size={24} color={t.sub} /></View>
-            <Text style={[TYPE.label, { color: t.ink }]}>아직 담긴 이야기가 없어요</Text>
-            <Text style={[TYPE.supporting, { color: t.sub }]}>소식에서 고른 취향과 갈피에게 들려준 이야기가 여기에 모여요.</Text>
-            <View style={styles.emptyAction}><Button compact variant="secondary" label="갈피와 이야기하기" onPress={() => router.push('/galpi/chat')} /></View>
-          </View>
+          <Result icon="book-outline" title="아직 담긴 이야기가 없어요" description="소식에서 고른 취향과 갈피에게 들려준 이야기가 여기에 모여요."
+            action={<Button size={38} display="inline" kind="secondary" label="갈피와 이야기하기" onPress={() => router.push('/galpi/chat')} />} />
         )}
         {records.length > 0 && <>
           <SectionLabel>내 이야기 기록</SectionLabel>
@@ -140,17 +127,10 @@ export default function StoryTab() {
                 <Text style={[TYPE.body, { color: t.ink }]}>{record.title}</Text>
               </View>
               {confirming === record.key ? <>
-                <Pressable accessibilityRole="button" onPress={() => setConfirming(null)} style={styles.control}>
-                  <Text style={[TYPE.supporting, { color: t.sub }]}>취소</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={() => { record.remove(); setConfirming(null); }} style={styles.control}>
-                  <Text style={[TYPE.action, { color: t.danger }]}>빼기 확인</Text>
-                </Pressable>
+                <TextButton label="취소" onPress={() => setConfirming(null)} />
+                <TextButton label="빼기 확인" tone="danger" onPress={() => { record.remove(); setConfirming(null); }} />
               </> : (
-                <Pressable accessibilityRole="button" accessibilityLabel={record.title + ' 기록에서 빼기'}
-                  onPress={() => setConfirming(record.key)} style={styles.control}>
-                  <Text style={[TYPE.supporting, { color: t.sub }]}>빼기</Text>
-                </Pressable>
+                <TextButton label="빼기" accessibilityLabel={record.title + ' 기록에서 빼기'} onPress={() => setConfirming(record.key)} />
               )}
             </View>
           ))}
@@ -162,13 +142,9 @@ export default function StoryTab() {
 
 const styles = StyleSheet.create({
   scroll: { paddingBottom: SPACE.xl },
-  welcome: { marginHorizontal: SPACE.l, marginVertical: 40, gap: SPACE.s },
-  book: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginBottom: SPACE.s },
-  emptyAction: { marginTop: SPACE.m, alignSelf: 'flex-start', minWidth: 164 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, marginHorizontal: SPACE.l,
-    paddingVertical: SPACE.s, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s, marginHorizontal: GUTTER.screen,
+    minHeight: 56, paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth },
   entry: { flex: 1, gap: SPACE.xs },
-  control: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  intro: { marginHorizontal: SPACE.l, marginTop: SPACE.m },
-  none: { marginHorizontal: SPACE.l, paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth },
+  intro: { marginHorizontal: GUTTER.screen, marginTop: SPACE.m },
+  none: { marginHorizontal: GUTTER.screen, paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth },
 });

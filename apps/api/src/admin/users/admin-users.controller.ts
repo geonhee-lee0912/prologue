@@ -62,7 +62,7 @@ export class AdminUsersController {
     @CurrentAdmin() admin: CurrentAdminData,
     @Req() req: Request,
   ) {
-    return this.service.setStatus(id, dto.status, admin, dto.note, {
+    return this.service.setStatus(id, dto, admin, {
       ip: req.ip,
       userAgent: req.headers['user-agent'],
     });

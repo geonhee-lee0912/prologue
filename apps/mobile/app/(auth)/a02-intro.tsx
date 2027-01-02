@@ -1,43 +1,49 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../components/AppText';
+import { TextButton } from '../../components/ds';
 import { Button, Screen } from '../../components/ui';
-import { TYPE, SPACE } from '../../theme/tokens';
+import { COLORS, GUTTER, TYPE, SPACE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 import { useAppStore } from '../../state/app-store';
 
+// art: 그림마다 여백과 채운 넓이가 달라 눈에 보이는 크기와 가운데를 맞춘다. 아래를 맞춰 제목과의 간격을 같게 둔다
 // Approved copy and artwork from the reviewed onboarding screens.
 const PAGES = [
   {
     title: '프롤로그는 프로필을\n진열하지 않아요',
     body: '프롤로그에서는 소개받는 한 사람에게만\n내 프로필이 편지로 전해져요.',
     image: require('../../../../docs/previews/onboarding/intro-envelope.png'),
+    art: { scale: 0.88, x: 0.01 },
     imageLabel: '살짝 열린 봉투 속 크림색 편지 한 장',
   },
   {
     title: '소개팅을 주선하는\nAI 친구, 갈피예요',
-    body: '어떤 사람과 있을 때 편한지,\n친구에게 말하듯 들려주세요.',
+    body: '어떤 사람과 있을 때 마음이 편한지,\n친구에게 말하듯 갈피에게 들려주세요.',
     image: require('../../../../docs/previews/onboarding/intro-2.png'),
+    art: { scale: 1, x: 0.005 },
     imageLabel: '고개를 기울여 이야기를 듣는 갈피',
   },
   {
-    title: '서로 원할 때만\n대화가 시작돼요',
-    body: '편지에는 상대의 프로필과,\n갈피가 두 분을 이어 주고 싶은 이유가 담겨요.',
+    title: '두 사람 모두 원할 때만\n대화가 시작돼요',
+    body: '편지에는 상대의 프로필과,\n갈피가 이어 주고 싶은 이유가 담겨요.',
     image: require('../../assets/onboarding/first-hello.png'),
+    art: { scale: 1, x: 0.035 },
     imageLabel: '코랄색 니트를 입은 사람이 손을 들자 맞은편 사람이 미소로 인사하는 모습',
   },
   {
-    title: '만나고 나면, 어땠는지\n갈피에게 들려주세요',
-    body: '편했던 순간도, 아쉬웠던 점도\n갈피에게만 이야기할 수 있어요.\n상대에게는 전해지지 않고,\n다음 소개에만 반영돼요.',
+    title: '소개받은 뒤 어땠는지\n갈피에게 들려주세요',
+    body: '소개 편지에서 마음이 가지 않은 이유도,\n만나서 편했던 순간도 갈피만 알아요.',
     image: require('../../assets/onboarding/after-the-meeting.png'),
+    art: { scale: 0.9, x: 0.01 },
     imageLabel: '코랄색 소매를 입은 사람이 머그잔 옆에서 휴대폰에 이야기를 적는 모습',
   },
 ] as const;
 
 /** 아직 보지 않은 장의 점 — 테두리 없이 채운 연회색 (운영자 선택 A, 2026-12-06) */
-const INDICATOR_IDLE = '#DADADA';
+const INDICATOR_IDLE = COLORS.indicatorIdle;
 
 export default function A02Intro() {
   const router = useRouter();
@@ -118,13 +124,7 @@ export default function A02Intro() {
             contentFit="contain"
             style={styles.brand}
           />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push({ pathname: '/a03-login', params: { mode: 'login' } })}
-            style={styles.login}
-          >
-            <Text style={[styles.loginText, { color: t.sub }]}>로그인</Text>
-          </Pressable>
+          <TextButton label="로그인" onPress={() => router.push({ pathname: '/a03-login', params: { mode: 'login' } })} />
         </View>
 
         <ScrollView
@@ -154,7 +154,14 @@ export default function A02Intro() {
               aria-hidden={index !== page}
               importantForAccessibility={index === page ? 'auto' : 'no-hide-descendants'}
             >
-              <Image source={item.image} accessibilityLabel={item.imageLabel} contentFit="contain" style={{ width: imageSize, height: imageSize }} />
+              <View style={[styles.art, { width: imageSize, height: imageSize }]}>
+                <Image
+                  source={item.image}
+                  accessibilityLabel={item.imageLabel}
+                  contentFit="contain"
+                  style={{ width: imageSize * item.art.scale, height: imageSize * item.art.scale, transform: [{ translateX: imageSize * item.art.x }] }}
+                />
+              </View>
               <Text accessibilityRole="header" style={[styles.title, { color: t.ink }]}>{item.title}</Text>
               <Text style={[styles.body, { color: t.sub }]}>{item.body}</Text>
             </ScrollView>
@@ -181,11 +188,7 @@ export default function A02Intro() {
         <View style={styles.footer}>
           <View style={styles.buttonRow}><Button label={last ? '시작하기' : '다음'} onPress={last ? start : next} /></View>
           <View style={styles.skipSlot}>
-            {!last ? (
-              <Pressable accessibilityRole="button" onPress={start} style={styles.skip}>
-                <Text style={[styles.skipText, { color: t.sub }]}>건너뛰고 시작하기</Text>
-              </Pressable>
-            ) : null}
+            {!last ? <TextButton label="건너뛰고 시작하기" onPress={start} /> : null}
           </View>
         </View>
       </View>
@@ -195,21 +198,18 @@ export default function A02Intro() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.xl, paddingTop: SPACE.s },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: GUTTER.screen },
   brand: { width: 96, height: 26 },
-  login: { minHeight: 44, justifyContent: 'center', paddingLeft: SPACE.m },
-  loginText: TYPE.action,
   pager: { flex: 1 },
   pages: { flexGrow: 1 },
   slide: { flexGrow: 0, flexShrink: 0, height: '100%' },
   page: { flexGrow: 1, paddingHorizontal: SPACE.xl, paddingVertical: SPACE.m, alignItems: 'center', justifyContent: 'center' },
+  art: { alignItems: 'center', justifyContent: 'flex-end' },
   title: { ...TYPE.hero, marginTop: SPACE.l, marginBottom: SPACE.m, textAlign: 'center', letterSpacing: -1 },
   body: { ...TYPE.body, textAlign: 'center', maxWidth: 350 },
-  footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
+  footer: { paddingHorizontal: GUTTER.cta, paddingBottom: SPACE.s },
   indicator: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: SPACE.s, minHeight: 16, marginBottom: SPACE.l },
   dot: { width: 6, height: 6, borderRadius: 3 },
   buttonRow: { flexDirection: 'row' },
-  skipSlot: { height: 44 },
-  skip: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  skipText: TYPE.supporting,
+  skipSlot: { height: 48, alignItems: 'center', justifyContent: 'center' },
 });

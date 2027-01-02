@@ -1,20 +1,24 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
+import { AlreadyJoined, PROVIDER_NAME } from '../../components/AlreadyJoined';
 import { IdentityIntro } from '../../components/IdentityIntro';
 import { MockAccountPicker } from '../../components/MockAccountPicker';
 import { MockIdentitySheet } from '../../components/MockIdentitySheet';
 import { SignupConsent } from '../../components/SignupConsent';
-import { IconButton, Screen } from '../../components/ui';
+import { SocialButton } from '../../components/SocialButton';
+import { alertDialog, confirm } from '../../components/ds';
+import { Header, Screen } from '../../components/ui';
 import { ApiError, api } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
 import type { MockIdentityInput } from '../../lib/identity-verification';
-import { finishIdentity, startSignup, type SignupDeps } from '../../lib/signup-server';
+import { holdInquiryPass } from '../../lib/inquiry';
+import { finishIdentity, startSignup, type SignupDeps, type Suspended } from '../../lib/signup-server';
 import { isDevBuild, socialAuth, type SocialCredential, type SocialProvider } from '../../lib/social-auth';
 import { useAppStore } from '../../state/app-store';
-import { COLORS, RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 
 /** 고른 계정 — 약관 화면으로 넘어가도 본인인증 시작 때까지 들고 있는다. 앱을 새로 열면 다시 고른다 */
 let pendingCredential: SocialCredential | null = null;
@@ -38,23 +42,31 @@ const ALREADY_JOINED = ['이미 가입한 계정이 있어요', '그 계정으�
  */
 export default function A03Login() {
   const router = useRouter();
-  const { mode, step, returnTo, help } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string; help?: string }>();
+  const { mode, step, returnTo } = useLocalSearchParams<{ mode?: string; step?: string; returnTo?: string }>();
   const signup = mode === 'signup';
-  const [showHelp, setShowHelp] = useState(help === '1');
   const [picker, setPicker] = useState<SocialProvider | null>(null);
   const [identityStage, setIdentityStage] = useState<'closed' | 'intro' | 'mock'>('closed');
+  const [joinedWith, setJoinedWith] = useState<SocialProvider | null>(null);
   const [identityCancelled, setIdentityCancelled] = useState(false);
   const [identityError, setIdentityError] = useState<string | null>(null);
   const [busy, setBusy] = useState<SocialProvider | 'identity' | null>(null);
   const sessionId = useRef<string | null>(null);
 
   function notify(title: string, message: string) {
-    if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-    else Alert.alert(title, message);
+    void alertDialog(title, message);
   }
 
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/a02-intro');
   const toSplash = () => router.replace({ pathname: '/a01-splash', params: { entry: 'login', ...(returnTo === 'verification' && { returnTo }) } });
+
+  /** 정지된 계정으로 로그인하거나 다시 가입하려 할 때만 알린다. 사유는 문의 화면에서 큰 갈래로만 보인다 */
+  function tellSuspended({ reason, pass }: Suspended) {
+    holdInquiryPass({ kind: 'account', reason, pass });
+    const title = '이용이 정지된 계정이에요', message = '정지 사유를 확인하고 문의할 수 있어요.';
+    void confirm({ title, message, cancelLabel: '닫기', confirmLabel: '문의하기' })
+      .then(ok => { if (ok) router.push('/my/inquiry?kind=account'); });
+  }
+
 
   function onSocial(provider: SocialProvider) {
     if (isDevBuild()) return setPicker(provider);
@@ -67,10 +79,16 @@ export default function A03Login() {
     try {
       const credential = await socialAuth.signIn(provider, testAccount);
       const next = await startSignup(signupDeps, credential);
+      // 이미 가입한 사람인데 가입할 때와 다른 계정을 골랐다 — 약관으로 되돌리지 않고 그 자리에서 다시 고르게 한다
+      if (joinedWith && next.kind === 'consent') {
+        return notify('가입할 때 쓴 계정이 아니에요', `다른 ${PROVIDER_NAME[provider]} 계정으로 다시 시도해 주세요.`);
+      }
+      if (joinedWith) leaveIdentity();
       if (next.kind === 'loggedIn') {
-        if (signup) notify(...ALREADY_JOINED);
+        if (signup && !joinedWith) notify(...ALREADY_JOINED);
         return toSplash();
       }
+      if (next.kind === 'suspended') return tellSuspended(next);
       pendingCredential = credential;
       sessionId.current = null;
       router.push({ pathname: '/a03-login', params: { mode: 'signup', step: 'consent' } });
@@ -80,6 +98,16 @@ export default function A03Login() {
       setBusy(null);
     }
   }
+
+  /** 이미 가입한 사람으로 확인된 뒤 — 고른 계정과 본인인증을 버린다 */
+  function leaveIdentity() {
+    pendingCredential = null;
+    sessionId.current = null;
+    setJoinedWith(null);
+    setIdentityStage('closed');
+  }
+
+  const toAccounts = () => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } });
 
   function closeIdentity() {
     setIdentityStage('closed');
@@ -116,6 +144,13 @@ export default function A03Login() {
       if (result.kind === 'network') return setIdentityError('연결이 불안정해요. 다시 시도해 주세요.');
       sessionId.current = null;
       setIdentityStage('closed');
+      if (result.kind === 'joined') return setJoinedWith(result.provider);
+      if (result.kind === 'suspended') {
+        leaveIdentity();
+        toAccounts();
+        return tellSuspended(result);
+      }
+      if (result.kind === 'onHold') return notify('아직 다시 가입할 수 없어요', '확인할 것이 남아 있어요. 확인이 끝나면 다시 가입할 수 있어요.');
       if (result.kind === 'underage') return notify('가입할 수 없어요', '만 19세 이상만 가입할 수 있어요.');
       if (result.kind === 'expired') return notify('본인인증 시간이 지났어요', '다시 시작해 주세요.');
       notify('가입하지 못했어요', '잠시 뒤 다시 시도해 주세요.');
@@ -129,100 +164,69 @@ export default function A03Login() {
     }
   }
 
+  const accountPicker = (
+    <Modal visible={picker !== null} onRequestClose={() => setPicker(null)} animationType="fade">
+      {picker && <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />}
+    </Modal>
+  );
+
+  // Modal 이 아니라 화면으로 둔다 — 계정 고르기 창이 그 위에 뜨게
+  if (joinedWith) {
+    return (
+      <>
+        <AlreadyJoined provider={joinedWith} busy={busy} onContinue={onSocial}
+          onBack={() => { leaveIdentity(); toAccounts(); }} />
+        {accountPicker}
+      </>
+    );
+  }
+
   if (signup && step === 'consent') {
     return (
       <>
         <SignupConsent
-          onBack={() => router.canGoBack() ? router.back() : router.replace({ pathname: '/a03-login', params: { mode: 'signup' } })}
+          onBack={toAccounts}
           onContinue={() => { setIdentityCancelled(false); setIdentityStage('intro'); }}
           identityCancelled={identityCancelled}
         />
         <Modal visible={identityStage !== 'closed'} onRequestClose={closeIdentity} animationType="fade">
-          {identityStage === 'mock'
-            ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
+          {identityStage === 'mock' ? <MockIdentitySheet busy={busy === 'identity'} error={identityError} onBack={closeIdentity} onDone={onIdentityDone} />
             : <IdentityIntro onBack={closeIdentity} onStart={startIdentity} />}
         </Modal>
       </>
     );
   }
 
-  // 그림 없이 왼쪽 정렬 제목·설명, 아래 계정 버튼 (운영자 2차 검토 2026-12-06)
+  // 작은 앱 아이콘, 왼쪽 정렬 제목·설명, 아래 계정 버튼 (운영자 2026-12-27)
   return (
     <Screen edges={['top', 'bottom']}>
       <View style={styles.screen}>
-        <View style={styles.top}><IconButton name="chevron-back" label="뒤로" onPress={goBack} /></View>
+        <Header title="" onBack={goBack} />
         <ScrollView contentContainerStyle={styles.body}>
-          <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를\n시작해 볼까요' : '다시 만나서\n반가워요'}</Text>
+          <Image accessible={false} source={require('../../assets/brand/app-icon-small.png')} style={styles.appIcon} />
+          <Text accessibilityRole="header" style={styles.title}>{signup ? '프롤로그를 시작해 볼까요' : '다시 만나서 반가워요'}</Text>
           <Text style={styles.subtitle}>
             {signup ? '가입할 계정을 골라 주세요.\n다음에 로그인할 때도 같은 계정을 써요.' : '가입할 때 고른 계정으로 로그인해 주세요.'}
           </Text>
-          {!signup && showHelp && <View style={styles.helpBody}>
-            <Text style={styles.helpTitle}>어떤 계정으로 가입했는지 모르겠어요</Text>
-            <Text style={styles.helpText}>카카오와 Apple 중 가입할 때 고른 쪽으로 로그인해 주세요. 휴대폰 번호 하나로는 계정을 하나만 만들 수 있어서, 다른 쪽으로 새로 가입할 수는 없어요.</Text>
-          </View>}
         </ScrollView>
         <View style={styles.footer}>
           <SocialButton provider="kakao" busy={busy} onPress={onSocial} />
           <SocialButton provider="apple" busy={busy} onPress={onSocial} />
-          {signup ? <View style={styles.note}>
-            <Ionicons name="lock-closed" size={14} color={COLORS.sub} />
-            <Text style={styles.noteText}>어느 계정으로 가입해도 상대에게는 보이지 않아요</Text>
-          </View> : <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHelp }} style={styles.note}
-            onPress={() => setShowHelp(value => !value)}>
-            <Text style={[styles.noteText, styles.helpLink]}>로그인이 어려우세요?</Text>
-          </Pressable>}
+          <View style={styles.copyright}><Text style={styles.copyrightText}>© {new Date().getFullYear()} BraveShine</Text></View>
         </View>
       </View>
-      <Modal visible={picker !== null} onRequestClose={() => setPicker(null)} animationType="fade">
-        {picker && <MockAccountPicker provider={picker} onBack={() => setPicker(null)} onPick={n => void continueWith(picker, n)} />}
-      </Modal>
+      {accountPicker}
     </Screen>
-  );
-}
-
-/**
- * 제공사 버튼은 각 사 가이드의 색을 따른다 — 앱의 흰색·코랄 규칙의 예외.
- * 카카오 말풍선은 공식 심볼 파일을 받기 전 임시 아이콘이다
- */
-const PROVIDERS = {
-  kakao: { label: '카카오로 계속하기', icon: 'chatbubble', background: '#FEE500', text: 'rgba(0,0,0,0.85)' },
-  apple: { label: 'Apple로 계속하기', icon: 'logo-apple', background: '#000000', text: '#FFFFFF' },
-} as const;
-
-function SocialButton({ provider, busy, onPress }: {
-  provider: SocialProvider;
-  busy: SocialProvider | 'identity' | null;
-  onPress: (provider: SocialProvider) => void;
-}) {
-  const { label, icon, background, text } = PROVIDERS[provider];
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy !== null}
-      onPress={() => onPress(provider)} style={[styles.social, { backgroundColor: background }]}>
-      {busy === provider ? <ActivityIndicator color={text} /> : <>
-        <Ionicons name={icon} size={20} color={text} style={styles.socialIcon} />
-        <Text style={[styles.socialText, { color: text }]}>{label}</Text>
-      </>}
-    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  top: { flexDirection: 'row', paddingHorizontal: SPACE.s, paddingTop: SPACE.s },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl },
+  body: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.s, paddingBottom: SPACE.xl },
+  appIcon: { width: 56, height: 56, marginBottom: SPACE.l, borderRadius: RADIUS.m, borderWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line },
   title: { ...TYPE.hero, color: COLORS.ink, letterSpacing: -1 },
-  subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.s },
-  helpBody: { gap: SPACE.xs, marginTop: SPACE.xl, padding: SPACE.l, borderRadius: RADIUS.chip, backgroundColor: COLORS.fill },
-  helpTitle: { ...TYPE.action, color: COLORS.ink },
-  helpText: { ...TYPE.supporting, color: COLORS.sub },
-  footer: { gap: SPACE.s, paddingHorizontal: SPACE.xl, paddingTop: SPACE.m, paddingBottom: SPACE.s },
-  social: {
-    minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-    borderRadius: RADIUS.chip, paddingHorizontal: SPACE.l,
-  },
-  socialIcon: { position: 'absolute', left: SPACE.l },
-  socialText: TYPE.primaryButton,
-  note: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xs },
-  noteText: { ...TYPE.supporting, color: COLORS.sub },
-  helpLink: { textDecorationLine: 'underline' },
+  subtitle: { ...TYPE.body, color: COLORS.sub, marginTop: SPACE.m },
+  footer: { gap: SPACE.s, paddingHorizontal: GUTTER.cta, paddingTop: SPACE.m },
+  copyright: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  copyrightText: { ...TYPE.caption, color: COLORS.sub },
 });

@@ -83,6 +83,14 @@ model User {
   updatedAt   DateTime  @updatedAt @map("updated_at")
   withdrawnAt DateTime? @map("withdrawn_at")
 
+  // 정지 사유의 큰 갈래 — SUSPENSION_REASONS. 본인에게만 알린다. 풀거나 탈퇴하면 비운다 (운영자 결정 2026-12-27)
+  suspensionReason String? @map("suspension_reason")
+
+  // 탈퇴한 뒤 다시 가입한 사람의 바로 앞 계정 — 차단·신고·노쇼 기록과 무료 체험을 쓴 사실을 잇는다 (운영자 2026-12-25)
+  rejoinedFromId String? @unique @map("rejoined_from_id") @db.Uuid
+  rejoinedFrom   User?   @relation("Rejoined", fields: [rejoinedFromId], references: [id], onDelete: SetNull)
+  rejoinedAs     User?   @relation("Rejoined")
+
   // 관계
   consents                    UserConsent[]
   auth                        UserAuth?
@@ -103,6 +111,7 @@ model User {
   blocksReceived              Block[]                 @relation("BlockedUser")
   refreshTokens               RefreshToken[]
   noShowCases                 NoShowCase[]
+  inquiries                   Inquiry[]
   introductionWait            IntroductionWait?
   // 갈피 AI 엔진 (10절)
   galpiState                  GalpiState?
@@ -141,6 +150,40 @@ model VerifiedVenueVisit {
   @@id([reviewerId, appointmentId])
   @@index([venueId, useForRecommendations, reviewerId, visitedAt], map: "verified_venue_feedback_summary_idx")
   @@map("verified_venue_visits")
+}
+
+// 이용이 정지된 채 탈퇴한 사람의 재가입을 막는 기록 — 까닭·신고·번호는 담지 않고 사용자 표와 잇지 않는다.
+// 기간이 지나면 매일 새벽에 지운다 (docs/superpowers/specs/2026-12-25-조사-재가입-제한-기간.md)
+model RejoinBlock {
+  ciHash String   @id @map("ci_hash")
+  since  DateTime
+  until  DateTime
+
+  @@index([until])
+  @@map("rejoin_blocks")
+}
+
+// 문의 — 운영 도구에서 읽고, 답은 적어 준 이메일로 사람이 보낸다 (운영자 결정 2026-12-27).
+// 답한 문의는 POLICY.privacy.inquiryRetentionDays 뒤 통째로 지운다
+model Inquiry {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id") @db.Uuid
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // INQUIRY_KINDS — service | explanation | login | account
+  kind       String
+  // 민감정보와 연락처를 가려서 저장한다
+  body       String    @db.Text
+  // 답할 때만 쓴다. 로그와 다른 사용자의 응답에 넣지 않는다
+  email      String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  answeredAt DateTime? @map("answered_at")
+  // 운영자 번호 — 운영자 계정이 지워져도 남도록 관계를 두지 않는다
+  answeredBy String?   @map("answered_by")
+  memo       String?   @db.Text
+
+  @@index([answeredAt, createdAt])
+  @@index([userId, createdAt])
+  @@map("inquiries")
 }
 
 model RefreshToken {

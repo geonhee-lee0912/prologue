@@ -8,6 +8,7 @@ import { Text } from './AppText';
 import { GalpiPostage, PostagePhotoViewer } from './GalpiPostage';
 import { LetterProfileOpening } from './LetterProfileOpening';
 import { profileSheetEdges } from './profile-sheet-insets';
+import { Segmented } from './ds';
 import { IconButton } from './ui';
 
 const stages = ['첫 편지', '서로 동의한 뒤'] as const;
@@ -30,11 +31,7 @@ export function ProfileDisclosurePreview({ draft, age, onClose }: {
             <Text accessibilityRole="header" style={s.title}>상대에게 보이는 모습</Text>
             <IconButton name="close" label="미리보기 닫기" onPress={onClose} />
           </View>
-          <View accessibilityRole="tablist" style={s.tabs}>{stages.map(item =>
-            <Pressable accessibilityRole="tab" accessibilityState={{ selected: stage === item }} aria-selected={stage === item} key={item}
-              onPress={() => setStage(item)} style={[s.tab, item === stage && s.selectedTab]}>
-              <Text style={[s.tabText, item === stage && s.selectedText]}>{item}</Text>
-            </Pressable>)}</View>
+          <Segmented items={stages.map(key => ({ key, label: key }))} value={stage} onChange={setStage} />
           <ScrollView key={stage} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
             {stage === '첫 편지' ? <>
               <View style={s.postcard}>
@@ -61,19 +58,14 @@ export function ProfileDisclosurePreview({ draft, age, onClose }: {
 }
 
 const s = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.32)' },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: c.dim },
   sheet: { width: '100%', maxWidth: 520, maxHeight: '88%', alignSelf: 'center', flexShrink: 1,
-    paddingHorizontal: SPACE.l, paddingTop: SPACE.s, backgroundColor: c.bg,
-    borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
+    paddingHorizontal: SPACE.xl, paddingTop: SPACE.s, backgroundColor: c.bg,
+    borderTopLeftRadius: RADIUS.sheet, borderTopRightRadius: RADIUS.sheet, overflow: 'hidden' },
   tallSheet: { height: '85%' },
-  handle: { width: 32, height: 4, borderRadius: 2, backgroundColor: c.line, alignSelf: 'center', marginBottom: SPACE.s },
+  handle: { width: 36, height: 5, borderRadius: 3, backgroundColor: c.lineStrong, alignSelf: 'center', marginBottom: SPACE.s },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACE.s },
   title: { ...TYPE.heading, flex: 1, color: c.ink },
-  tabs: { flexDirection: 'row', padding: 3, backgroundColor: c.fill, borderRadius: RADIUS.chip },
-  tab: { minHeight: 42, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: RADIUS.chip - 2,
-    borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
-  selectedTab: { backgroundColor: c.bg, borderColor: c.line },
-  tabText: { ...TYPE.supporting, color: c.sub }, selectedText: { ...TYPE.action, color: c.ink },
   content: { gap: SPACE.l, paddingTop: SPACE.l, paddingBottom: SPACE.xl },
   postcard: { borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth, borderColor: '#D7DED9', padding: SPACE.l },
   address: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: SPACE.s,

@@ -1,3 +1,4 @@
+import { ErrorCode } from '@prologue/shared';
 import { ApiError, sessionReadFailure, type OnboardingStatus, type OnboardingStep } from './api';
 
 type PendingStep = Exclude<OnboardingStep, 'completed'>;
@@ -16,18 +17,29 @@ export function routeForStep(step: OnboardingStep, returnTo?: string) {
 export type SessionEntry =
   | { kind: 'ready'; destination: '/friends' | '/my/j03-verifications' }
   | { kind: 'pending'; step: PendingStep }
-  | { kind: 'guest' | 'expired' | 'denied' | 'error' };
+  /** closed — 정지되거나 탈퇴한 계정. 남은 로그인을 지우고 처음 온 사람처럼 시작한다 (운영자 2026-12-27) */
+  | { kind: 'guest' | 'expired' | 'closed' | 'error' };
 
+const refused = (error: unknown, code: string) => error instanceof ApiError && error.code === code;
+
+/** refresh — 401 이면 로그인을 새로 이어 한 번 더 묻는다(접근 토큰은 15분). 이을 수 없으면 null 이나 까닭이 담긴 오류 */
 export async function readSessionEntry(readToken: () => Promise<string | null>,
-  fetchStatus: (token: string) => Promise<Pick<OnboardingStatus, 'nextStep'>>, returnTo?: string): Promise<SessionEntry> {
+  fetchStatus: (token: string) => Promise<Pick<OnboardingStatus, 'nextStep'>>, returnTo?: string,
+  refresh?: () => Promise<string | null>): Promise<SessionEntry> {
   try {
     const token = await readToken();
     if (!token) return { kind: 'guest' };
-    const step = (await fetchStatus(token))?.nextStep;
+    const status = await fetchStatus(token).catch(async error => {
+      const fresh = sessionReadFailure(error) === 'expired' ? await refresh?.() : null;
+      if (!fresh) throw error;
+      return fetchStatus(fresh);
+    });
+    const step = status?.nextStep;
     if (step === 'completed') return { kind: 'ready', destination: routeForStep(step, returnTo) };
     if (typeof step === 'string' && Object.hasOwn(stepLabels, step)) return { kind: 'pending', step };
     return { kind: 'error' };
   } catch (error) {
-    return { kind: error instanceof ApiError && error.status === 403 ? 'denied' : sessionReadFailure(error) };
+    if (refused(error, ErrorCode.ACCOUNT_SUSPENDED) || refused(error, ErrorCode.ACCOUNT_WITHDRAWN)) return { kind: 'closed' };
+    return { kind: error instanceof ApiError && error.status === 403 ? 'expired' : sessionReadFailure(error) };
   }
 }

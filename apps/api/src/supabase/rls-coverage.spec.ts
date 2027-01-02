@@ -55,6 +55,15 @@ describe('RLS 적용 범위 (CLAUDE.md 7장·14장)', () => {
     }
   });
 
+  it('문의 표는 만들 때부터 RLS 를 켜고 앱 역할의 권한을 거둔다 — 이메일이 들어 있다', () => {
+    const migration = read(resolve(ROOT, 'apps/api/prisma/migrations/20261227000000_suspension_reason_and_inquiries/migration.sql'));
+    const policy = read(resolve(POLICIES, 'inquiries.sql'));
+    expect(migration).toMatch(/BEGIN;[\s\S]*ALTER TABLE inquiries ENABLE ROW LEVEL SECURITY;[\s\S]*COMMIT;/);
+    for (const role of ['PUBLIC', 'anon', 'authenticated']) expect(migration).toContain(`REVOKE ALL ON inquiries FROM ${role};`);
+    expect(policy).toContain('REVOKE ALL ON inquiries FROM PUBLIC, anon, authenticated;');
+    expect(policy).not.toMatch(/CREATE POLICY/i);
+  });
+
   it('장소 방문 테이블은 생성 시점부터 RLS를 켜고 모바일 역할의 원본 접근 권한을 회수한다', () => {
     const migration = read(resolve(ROOT, 'apps/api/prisma/migrations/20261129000000_verified_venue_feedback/migration.sql'));
     const policy = read(resolve(POLICIES, 'verified_venue_visits.sql'));

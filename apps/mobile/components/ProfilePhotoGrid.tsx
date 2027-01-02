@@ -82,7 +82,7 @@ const s = StyleSheet.create({
   tile: { position: 'absolute', overflow: 'hidden', backgroundColor: c.fill, borderRadius: RADIUS.chip,
     justifyContent: 'center', alignItems: 'center', gap: SPACE.xs },
   badge: { position: 'absolute', bottom: SPACE.s, left: SPACE.s, backgroundColor: c.ink, color: c.onInk,
-    ...TYPE.caption, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+    ...TYPE.caption, paddingHorizontal: SPACE.xs, paddingVertical: 2, borderRadius: RADIUS.tag },
   label: { ...TYPE.label, color: c.ink }, lifted: { opacity: 0.55 },
   target: { borderWidth: 2, borderColor: c.mark },
   ghost: { position: 'absolute', width: 56, height: 56, borderRadius: RADIUS.chip, overflow: 'hidden' },

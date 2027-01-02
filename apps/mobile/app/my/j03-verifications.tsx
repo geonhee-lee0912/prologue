@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { SettingsGroup, SettingsPage } from '../../components/SettingsList';
-import { Button, type IconName } from '../../components/ui';
+import { Button, Result, SkeletonRows } from '../../components/ds';
+import { type IconName } from '../../components/ui';
 import { fetchVerificationState, verificationLabels, verificationStatus, type VerificationKind, type VerificationState } from '../../domain/verification-display';
 import { api, type MyVerifications } from '../../lib/api';
 import { authStorage } from '../../lib/auth-storage';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, RADIUS, COLORS, SPACE, TYPE } from '../../theme/tokens';
 
 const checks: { kind: VerificationKind; name: string; icon: IconName; hint: string }[] = [
   { kind: 'identity', name: '본인인증', icon: 'person-circle-outline', hint: '가입할 때 진행한 본인인증의 결과예요.' },
@@ -29,7 +30,7 @@ function VerificationRow({ check, data }: { check: typeof checks[number]; data?:
       <Text style={[styles.value, status === 'verified' && styles.verified]}>
         {status ? verificationLabels[status] : '로그인 후 확인'}
       </Text>
-      <Ionicons accessible={false} name={expanded ? 'chevron-up' : 'chevron-down'} size={15} color={COLORS.sub} />
+      <Ionicons accessible={false} name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.placeholder} />
     </Pressable>
     {expanded && <View style={styles.detail}>
       <Text style={styles.hint}>{check.hint}</Text>
@@ -64,33 +65,31 @@ export default function Verifications() {
   const goBack = () => router.canGoBack() ? router.back() : router.replace(entry === 'onboarding' ? '/a01-splash' : '/settings');
   const login = () => router.push({ pathname: '/a03-login', params: { mode: 'login', returnTo: 'verification' } });
   return <SettingsPage title="내 인증" back={goBack}>
-    {state.kind === 'loading' ? <View style={styles.notice}>
-      <ActivityIndicator accessibilityLabel="인증 상태 불러오는 중" color={COLORS.ink} />
-    </View> : state.kind === 'expired' || state.kind === 'error' ? <View style={styles.notice}>
-      <Ionicons name="alert-circle-outline" size={28} color={COLORS.sub} />
-      <Text accessibilityRole="header" style={styles.title}>{state.kind === 'expired' ? '다시 로그인해 주세요' : '인증 상태를 불러오지 못했어요'}</Text>
-      <View style={styles.action}><Button variant="secondary" label={state.kind === 'expired' ? '로그인' : '다시 불러오기'}
-        onPress={state.kind === 'expired' ? login : () => setAttempt(value => value + 1)} /></View>
-    </View> : <>
+    {state.kind === 'loading' ? <SkeletonRows count={3} />
+    : state.kind === 'expired' || state.kind === 'error' ? <Result icon="alert-circle-outline"
+      title={state.kind === 'expired' ? '다시 로그인해 주세요' : '인증 상태를 불러오지 못했어요'}
+      action={<Button size={38} display="inline" kind="secondary" label={state.kind === 'expired' ? '로그인' : '다시 불러오기'}
+        onPress={state.kind === 'expired' ? login : () => setAttempt(value => value + 1)} />} />
+    : <>
       <SettingsGroup title="가입 인증"><VerificationRow check={checks[0]} data={state.kind === 'loaded' ? state.data : undefined} /></SettingsGroup>
       <SettingsGroup title="추가 인증">{checks.slice(1).map(check =>
         <VerificationRow key={check.kind} check={check} data={state.kind === 'loaded' ? state.data : undefined} />)}</SettingsGroup>
-      {state.kind === 'guest' && <View style={styles.footer}><Button variant="secondary" label="로그인하고 내 인증 확인" onPress={login} /></View>}
+      {state.kind === 'guest' && <View style={styles.footer}><Button kind="secondary" label="로그인하고 내 인증 확인" onPress={login} /></View>}
       {entry !== 'onboarding' && state.kind === 'loaded' && state.data.faceMatchStatus === 'rejected'
-        && <View style={styles.notice}><Button variant="secondary" label="고객센터" onPress={() => router.push('/my/help')} /></View>}
-      {entry === 'onboarding' && <View style={styles.footer}><Button variant="secondary" label="가입 상태 다시 확인" onPress={goBack} /></View>}
+        && <View style={styles.footer}><Button kind="secondary" label="고객센터" onPress={() => router.push('/my/help')} /></View>}
+      {entry === 'onboarding' && <View style={styles.footer}><Button kind="secondary" label="가입 상태 다시 확인" onPress={goBack} /></View>}
     </>}
   </SettingsPage>;
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: SPACE.s, paddingVertical: SPACE.s },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l },
   rowLabel: { ...TYPE.body, flex: 1, color: COLORS.ink },
   value: { ...TYPE.supporting, color: COLORS.sub }, verified: { color: COLORS.ink },
-  detail: { padding: SPACE.m, marginBottom: SPACE.s, gap: SPACE.xs, backgroundColor: COLORS.fill, borderRadius: 12 },
+  detail: { padding: SPACE.l, marginHorizontal: GUTTER.screen, marginBottom: SPACE.s, gap: SPACE.xs, backgroundColor: COLORS.fill, borderRadius: RADIUS.l },
   hint: { ...TYPE.supporting, color: COLORS.sub },
   notice: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, alignItems: 'center', gap: SPACE.m },
   title: { ...TYPE.label, color: COLORS.ink, textAlign: 'center' },
   action: { flexDirection: 'row', alignSelf: 'stretch' },
-  footer: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, flexDirection: 'row' },
+  footer: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl, flexDirection: 'row' },
 });

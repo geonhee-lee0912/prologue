@@ -11,7 +11,11 @@ import { logoutAction } from '../login/actions';
 export default async function DashboardPage() {
   const { admin, accessToken } = await requireSession();
   // 수를 못 읽어도 대시보드는 연다
-  const waiting = await adminApi.listNoShowAppeals(accessToken, { status: 'waiting', pageSize: 1 }).then((r) => r.total, () => null);
+  const count = (list: Promise<{ total: number }>) => list.then((r) => r.total, () => null);
+  const [waiting, inquiries] = await Promise.all([
+    count(adminApi.listNoShowAppeals(accessToken, { status: 'waiting', pageSize: 1 })),
+    count(adminApi.listInquiries(accessToken, { status: 'waiting', pageSize: 1 })),
+  ]);
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-12">
@@ -56,6 +60,12 @@ export default async function DashboardPage() {
           desc="만남에 나오지 않았다는 안내에 본인이 보낸 사정 읽기"
           href="/no-show"
           status={waiting === null ? '열기' : `기다리는 사정 ${waiting}건`}
+        />
+        <CardLink
+          title="문의"
+          desc="서비스 이용 문의와 계정 정지 문의 읽기"
+          href="/inquiries"
+          status={inquiries === null ? '열기' : `기다리는 문의 ${inquiries}건`}
         />
       </section>
     </main>

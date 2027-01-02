@@ -3,14 +3,15 @@ import { VENUE_FEEDBACK_NOTE_MAX_LENGTH, VENUE_FEEDBACK_TAG_PAIRS, VENUE_FEEDBAC
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../../components/AppText';
-import { Button, Header, Screen } from '../../../components/ui';
+import { Text } from '../../../components/AppText';
+import { BottomCTA, Button, CheckMark, confirm, TextButton, TextField } from '../../../components/ds';
+import { Header, Screen } from '../../../components/ui';
 import type { Meeting } from '../../../domain/types';
 import { canReviewVenue, reviewKey, hasServerVisit } from '../../../domain/venue-reviews';
 import { api } from '../../../lib/api';
 import { authStorage } from '../../../lib/auth-storage';
 import { useAppStore } from '../../../state/app-store';
-import { COLORS, SPACE, TYPE } from '../../../theme/tokens';
+import { COLORS, GUTTER, RADIUS, SPACE, TYPE } from '../../../theme/tokens';
 
 const groupLabels = ['대화 분위기', '자리 간격', '찾아가는 길'];
 
@@ -21,7 +22,7 @@ export default function VenueReviewScreen() {
   const meeting = useAppStore(s => s.meetings.find(m => reviewKey(m) === id));
   const preview = useAppStore(s => s.venueReviewPreview);
   const available = meeting && canReviewVenue(meeting, new Date()) && (hasServerVisit(meeting) || (__DEV__ && preview));
-  return <Screen edges={['top', 'bottom']}>
+  return <Screen>
     <Header title="장소 후기" onBack={back} />
     {available ? <VenueForm key={id} id={id} meeting={meeting} back={back} /> :
       <View style={styles.body}><Text style={styles.description}>방문한 약속에서 장소를 확인한 뒤 후기를 남길 수 있어요.</Text></View>}
@@ -34,11 +35,9 @@ function VenueForm({ id, meeting, back }: { id: string; meeting: Meeting; back: 
   const [original, setOriginal] = useState<VenueFeedbackInput | null>(null);
   const [tags, setTags] = useState<VenueFeedbackTag[]>([]);
   const [note, setNote] = useState('');
-  const [noteFocused, setNoteFocused] = useState(false);
   const [share, setShare] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const lock = useRef(false);
@@ -124,57 +123,45 @@ function VenueForm({ id, meeting, back }: { id: string; meeting: Meeting; back: 
             <View style={styles.privacy}><Ionicons accessible={false} name="lock-closed-outline" size={13} color={COLORS.sub} />
               <Text style={styles.smallText}>나만 보기</Text></View>
           </View>
-          <View style={[styles.noteBox, noteFocused && styles.noteFocused]}>
-            <TextInput accessibilityLabel="장소에 대한 한 줄" accessibilityHint="작성한 글은 나만 볼 수 있어요."
-              value={note} onChangeText={setNote} editable={!busy} multiline textAlignVertical="top"
-              onFocus={() => setNoteFocused(true)} onBlur={() => setNoteFocused(false)}
-              maxLength={VENUE_FEEDBACK_NOTE_MAX_LENGTH} placeholder="창가 자리는 음악 소리가 작아서 좋았어요."
-              placeholderTextColor={COLORS.sub} style={styles.noteInput} />
-            <Text style={[styles.smallText, styles.counter]}>{note.length}/{VENUE_FEEDBACK_NOTE_MAX_LENGTH}</Text>
-          </View>
+          <TextField accessibilityLabel="장소에 대한 한 줄" accessibilityHint="작성한 글은 나만 볼 수 있어요."
+            value={note} onChangeText={setNote} editable={!busy} multiline style={styles.noteInput}
+            maxLength={VENUE_FEEDBACK_NOTE_MAX_LENGTH} placeholder="창가 자리는 음악 소리가 작아서 좋았어요." />
+          <Text style={[styles.smallText, styles.counter]}>{note.length}/{VENUE_FEEDBACK_NOTE_MAX_LENGTH}</Text>
         </View>
         {meeting.venueId ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: share, disabled: busy || !tags.length }} disabled={busy || !tags.length}
           onPress={() => setShare(!share)} style={styles.consent}>
-          <Ionicons name={share ? 'checkbox' : 'square-outline'} size={23} color={share ? COLORS.ink : COLORS.sub} />
-          <View style={{ flex: 1, gap: 4 }}><Text style={TYPE.action}>고른 항목을 장소 추천에 보태기</Text>
+          <CheckMark checked={share} />
+          <View style={{ flex: 1, gap: SPACE.xs }}><Text style={TYPE.action}>고른 항목을 장소 추천에 보태기</Text>
             <Text style={styles.description}>동의하면 선택한 항목만 익명으로 모아요.</Text></View>
         </Pressable> : <Text style={styles.description}>직접 입력한 장소는 내 후기로만 저장해요.</Text>}
-        {original && (deleting ? <View style={styles.remove}>
-          <Text style={styles.description}>내 후기를 지우면 장소 추천 집계에서도 빠져요.</Text>
-          <View style={styles.removeActions}>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => setDeleting(false)}><Text style={styles.link}>유지하기</Text></Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void save(true)}><Text style={[styles.link, { color: COLORS.danger }]}>삭제하기</Text></Pressable>
-          </View></View> :
-          <Pressable accessibilityRole="button" onPress={() => setDeleting(true)} disabled={busy}><Text style={styles.link}>후기 삭제</Text></Pressable>)}
+        {original && <View style={styles.remove}><TextButton label="후기 삭제" disabled={busy} onPress={async () => {
+          if (await confirm({ title: '내 후기를 지울까요?', message: '내 후기를 지우면 장소 추천 집계에서도 빠져요.', confirmLabel: '삭제하기', cancelLabel: '유지하기', danger: true })) void save(true);
+        }} /></View>}
       </> : !error && <Text style={styles.description}>내 후기를 불러오는 중이에요.</Text>}
       {!!error && <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>}
     </ScrollView>
-    <View style={styles.footer}>{!loaded && error ?
+    <BottomCTA>{!loaded && error ?
       <Button label="다시 불러오기" onPress={() => setAttempt(a => a + 1)} /> :
-      <Button label={busy ? '저장 중' : '후기 저장'} disabled={!loaded || !hasFeedback || busy || deleting} onPress={() => void save(false)} />}</View>
+      <Button label="후기 저장" loading={busy} disabled={!loaded || !hasFeedback} onPress={() => void save(false)} />}</BottomCTA>
   </KeyboardAvoidingView>;
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  body: { paddingHorizontal: SPACE.l, paddingTop: SPACE.m, paddingBottom: SPACE.xl, gap: SPACE.xl },
-  venue: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.fill, borderRadius: 16, padding: 16 },
-  pin: { backgroundColor: COLORS.bg, borderRadius: 12, padding: 9 }, meta: { ...TYPE.notice, color: COLORS.sub, marginTop: 2 },
-  lead: { gap: 5 }, description: { ...TYPE.supporting, color: COLORS.sub }, group: { gap: SPACE.s },
+  body: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.m, paddingBottom: SPACE.xl, gap: SPACE.xl },
+  venue: { flexDirection: 'row', alignItems: 'center', gap: SPACE.m, backgroundColor: COLORS.fill, borderRadius: RADIUS.l, padding: SPACE.l },
+  pin: { backgroundColor: COLORS.bg, borderRadius: RADIUS.s, padding: SPACE.s }, meta: { ...TYPE.notice, color: COLORS.sub, marginTop: 2 },
+  lead: { gap: SPACE.xs }, description: { ...TYPE.supporting, color: COLORS.sub }, group: { gap: SPACE.s },
   noteHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.s },
   privacy: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-  noteBox: { borderWidth: 1, borderColor: COLORS.fill, borderRadius: 12, backgroundColor: COLORS.fill, paddingHorizontal: SPACE.m, paddingBottom: SPACE.s },
-  noteFocused: { borderColor: COLORS.sub },
-  noteInput: { minHeight: 74, paddingHorizontal: 0, paddingTop: SPACE.m, paddingBottom: SPACE.xs, color: COLORS.ink,
-    ...Platform.select({ web: { outlineStyle: 'solid', outlineWidth: 0 } }) },
+  noteInput: { minHeight: 96 },
   smallText: { ...TYPE.caption, color: COLORS.sub },
   counter: { alignSelf: 'flex-end', fontVariant: ['tabular-nums'] },
   options: { flexDirection: 'row', gap: SPACE.s }, option: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 5, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: COLORS.line },
+    paddingHorizontal: SPACE.xs, paddingVertical: SPACE.xs, borderRadius: RADIUS.m, backgroundColor: COLORS.fill },
   optionText: { ...TYPE.action, textAlign: 'center', color: COLORS.sub }, selected: { backgroundColor: COLORS.ink, borderColor: COLORS.ink },
-  selectedText: { color: COLORS.bg }, consent: { flexDirection: 'row', gap: 10, alignItems: 'flex-start',
+  selectedText: { color: COLORS.bg }, consent: { flexDirection: 'row', gap: SPACE.s, alignItems: 'flex-start',
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: COLORS.line, paddingTop: SPACE.l },
-  footer: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.s }, remove: { gap: 6 },
-  removeActions: { flexDirection: 'row', gap: 16 }, link: { ...TYPE.action, color: COLORS.sub, paddingVertical: 8 },
+  remove: { alignItems: 'flex-start' },
   error: { ...TYPE.supporting, color: COLORS.danger },
 });

@@ -4,6 +4,7 @@
     "slug": "prologue",
     "version": "0.0.1",
     "orientation": "portrait",
+    "icon": "./assets/brand/app-icon.png",
     "userInterfaceStyle": "light",
     "scheme": "prologue",
     "ios": {
@@ -11,7 +12,12 @@
       "bundleIdentifier": "app.prologue.dev"
     },
     "android": {
-      "package": "app.prologue.dev"
+      "package": "app.prologue.dev",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/app-icon-android-foreground.png",
+        "backgroundImage": "./assets/brand/app-icon-android-background.png",
+        "backgroundColor": "#FFF6E8"
+      }
     },
     "web": {
       "bundler": "metro"

@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type UserStatus } from '@prisma/client';
 import {
   ErrorCode,
   isBasicProfileComplete,
@@ -43,14 +43,26 @@ export class OnboardingService {
 
   /** 로그인 응답이 함께 쓰는 남은 가입 단계 */
   async nextStepFor(userId: string): Promise<OnboardingStep> {
-    return (await this.getStatus(userId)).nextStep;
+    return (await this.read(userId)).view.nextStep;
+  }
+
+  /** 앱을 켤 때 묻는 가입 단계 — 정지·탈퇴한 계정은 남은 토큰으로 들어오지 못하고 그 사실을 듣는다 */
+  async getStatus(userId: string): Promise<OnboardingStatusView> {
+    const { accountStatus, view } = await this.read(userId);
+    if (accountStatus === 'suspended') {
+      throw new AppException(ErrorCode.ACCOUNT_SUSPENDED, '이용이 정지된 계정이에요.', HttpStatus.FORBIDDEN);
+    }
+    if (accountStatus === 'withdrawn') {
+      throw new AppException(ErrorCode.ACCOUNT_WITHDRAWN, '탈퇴한 계정이에요.', HttpStatus.FORBIDDEN);
+    }
+    return view;
   }
 
   /**
    * 상태(status)가 아니라 데이터로 본다 — 본인이 적은 칸·사진으로 기본 프로필을 다시 만들어
    * 앱과 같은 필수 항목 검사를 돌린다. 갈피가 들은 칸은 세지 않는다.
    */
-  async getStatus(userId: string): Promise<OnboardingStatusView> {
+  private async read(userId: string): Promise<{ accountStatus: UserStatus; view: OnboardingStatusView }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { auth: true } });
     if (!user) {
       throw new AppException(ErrorCode.NOT_FOUND, '사용자를 찾을 수 없습니다.', HttpStatus.NOT_FOUND);
@@ -68,7 +80,7 @@ export class OnboardingService {
       displayName: profile?.displayName ?? null,
     });
     const view = { identityVerified: user.auth?.identityVerified ?? false, basicProfileComplete: isBasicProfileComplete(basic) };
-    return { ...view, nextStep: computeNextStep(view) };
+    return { accountStatus: user.status, view: { ...view, nextStep: computeNextStep(view) } };
   }
 
   async saveRelationshipPreference(

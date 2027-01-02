@@ -1,11 +1,10 @@
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS as c, RADIUS, SPACE, TYPE } from '../theme/tokens';
+import { StyleSheet, View } from 'react-native';
+import { COLORS as c, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
 import { ProfilePhotoGrid } from './ProfilePhotoGrid';
-import { profileSheetEdges } from './profile-sheet-insets';
+import { Button, ListRow, Sheet, TextButton } from './ds';
 import { profilePhotoLimit, reorderProfilePhotos } from '../domain/signup-profile';
 
 export function ProfilePhotos({ photos, onChange }: {
@@ -43,38 +42,30 @@ export function ProfilePhotos({ photos, onChange }: {
     <ProfilePhotoGrid photos={photos} onChange={onChange} onEdit={setEditing} onAdd={() => pick()} />
     {photos.length > profilePhotoLimit && <View>
       <Text style={s.hint}>기존 사진 중 프로필에 남길 {profilePhotoLimit}장을 골라 주세요.</Text>
-      {photos.slice(profilePhotoLimit).map((uri, i) => <Pressable key={uri} accessibilityRole="button"
-        style={s.action} onPress={() => setEditing(uri)}><Text>기존 사진 {i + profilePhotoLimit + 1} 편집</Text></Pressable>)}
+      {photos.slice(profilePhotoLimit).map((uri, i) => <TextButton key={uri} tone="ink" label={`기존 사진 ${i + profilePhotoLimit + 1} 편집`} onPress={() => setEditing(uri)} />)}
     </View>}
     {!!error && <Text accessibilityRole="alert" style={s.hint}>{error}</Text>}
-    <Modal visible={editing !== null} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
-      <View style={s.overlay}>
-        <Pressable accessibilityLabel="닫기" accessibilityRole="button" onPress={() => setEditing(null)} style={StyleSheet.absoluteFill} />
-        {editing !== null && <SafeAreaView edges={profileSheetEdges} style={s.sheet}>
-          {editing !== photos[0] && <Pressable accessibilityRole="button" style={s.action} onPress={() => {
-            onChange([editing, ...photos.filter(uri => uri !== editing)]); setEditing(null);
-          }}><Text style={s.label}>대표로 지정</Text></Pressable>}
-          {photos.indexOf(editing) > 1 && <Pressable accessibilityRole="button" style={s.action} onPress={() => {
-            const at = photos.indexOf(editing);
-            onChange(reorderProfilePhotos(photos, at, at - 1)); setEditing(null);
-          }}><Text style={s.label}>한 칸 앞으로</Text></Pressable>}
-          <Pressable accessibilityRole="button" style={s.action} onPress={() => pick(editing)}><Text style={s.label}>사진 교체</Text></Pressable>
-          <Pressable accessibilityRole="button" style={s.action} onPress={() => {
-            onChange(photos.filter(uri => uri !== editing)); setEditing(null);
-          }}><Text style={[s.label, { color: c.danger }]}>삭제</Text></Pressable>
-          <Pressable accessibilityRole="button" style={[s.action, s.lastAction]} onPress={() => setEditing(null)}><Text style={s.label}>취소</Text></Pressable>
-        </SafeAreaView>}
-      </View>
-    </Modal>
+    <Sheet visible={editing !== null} onClose={() => setEditing(null)} scroll={false}
+      footer={<Button kind="secondary" label="취소" onPress={() => setEditing(null)} />}>
+      {editing !== null && <View>
+        {editing !== photos[0] && <ListRow inset={false} title="대표로 지정" onPress={() => {
+          onChange([editing, ...photos.filter(uri => uri !== editing)]); setEditing(null);
+        }} />}
+        {photos.indexOf(editing) > 1 && <ListRow inset={false} title="한 칸 앞으로" onPress={() => {
+          const at = photos.indexOf(editing);
+          onChange(reorderProfilePhotos(photos, at, at - 1)); setEditing(null);
+        }} />}
+        <ListRow inset={false} title="사진 교체" onPress={() => pick(editing)} />
+        <ListRow inset={false} accessibilityLabel="삭제" title={<Text style={s.danger}>삭제</Text>} onPress={() => {
+          onChange(photos.filter(uri => uri !== editing)); setEditing(null);
+        }} />
+      </View>}
+    </Sheet>
   </View>;
 }
 
 const s = StyleSheet.create({
   block: { alignItems: 'center', gap: SPACE.s },
-  label: { ...TYPE.label, color: c.ink }, hint: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)', justifyContent: 'flex-end' },
-  sheet: { width: '100%', maxWidth: 520, alignSelf: 'center', backgroundColor: c.bg,
-    borderTopLeftRadius: RADIUS.card, borderTopRightRadius: RADIUS.card, paddingHorizontal: SPACE.l, paddingVertical: SPACE.s },
-  action: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: c.line },
-  lastAction: { borderBottomWidth: 0 },
+  hint: { ...TYPE.supporting, color: c.sub, textAlign: 'center' },
+  danger: { ...TYPE.body, color: c.danger },
 });

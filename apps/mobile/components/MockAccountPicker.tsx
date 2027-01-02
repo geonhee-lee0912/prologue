@@ -1,8 +1,9 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { TEST_ACCOUNT_COUNT, type SocialProvider } from '../lib/social-auth';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
-import { Button, Header, Screen } from './ui';
+import { ListRow } from './ds';
+import { Header, Screen } from './ui';
 
 const PROVIDER_LABEL: Record<SocialProvider, string> = { kakao: '카카오', apple: 'Apple' };
 
@@ -15,7 +16,7 @@ export function MockAccountPicker({ provider, onBack, onPick }: { provider: Soci
         <ScrollView contentContainerStyle={styles.body}>
           <Text style={styles.note}>개발용 화면이에요. 실제 {PROVIDER_LABEL[provider]} 로그인 대신 테스트 계정을 골라요.</Text>
           {Array.from({ length: TEST_ACCOUNT_COUNT }, (_, i) => i + 1).map(n => (
-            <Button key={n} variant="secondary" label={`테스트 계정 ${n}`} onPress={() => onPick(n)} />
+            <ListRow key={n} title={`테스트 계정 ${n}`} arrow onPress={() => onPick(n)} />
           ))}
         </ScrollView>
       </View>
@@ -25,6 +26,6 @@ export function MockAccountPicker({ provider, onBack, onPick }: { provider: Soci
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl, gap: SPACE.m },
-  note: { ...TYPE.supporting, color: COLORS.sub, marginBottom: SPACE.s },
+  body: { paddingTop: SPACE.s, paddingBottom: SPACE.xl },
+  note: { ...TYPE.supporting, color: COLORS.sub, paddingHorizontal: GUTTER.screen, marginBottom: SPACE.s },
 });

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { PriceRow, ShopCheckout } from '../../components/ShopCheckout';
 import { Header, Screen } from '../../components/ui';
-import { RADIUS, SPACE, TYPE } from '../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function ConnectionTicketDetails() {
@@ -11,7 +11,7 @@ export default function ConnectionTicketDetails() {
   const t = useTheme();
   const goBack = () => router.canGoBack() ? router.back() : router.replace('/shop');
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top']}>
       <Header title="연결권" onBack={goBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text accessibilityRole="header" style={[TYPE.title, { color: t.ink }]}>연결권 1장</Text>
@@ -28,6 +28,6 @@ export default function ConnectionTicketDetails() {
   );
 }
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: SPACE.l, paddingVertical: SPACE.xl, gap: SPACE.s },
-  note: { marginVertical: SPACE.m, padding: SPACE.l, gap: SPACE.xs, borderRadius: RADIUS.card },
+  content: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl, gap: SPACE.s },
+  note: { marginVertical: SPACE.m, padding: SPACE.l, gap: SPACE.xs, borderRadius: RADIUS.l },
 });

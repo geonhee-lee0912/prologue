@@ -1,18 +1,10 @@
-import { COLORS, TYPE } from '../theme/tokens';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { Text, TextInput } from '../components/AppText';
-import { Button, Header, Screen } from '../components/ui';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/AppText';
+import { BottomCTA, Box, Button, CheckCircle, FormField, ListHeader, ListRow, PageTitle, Result, TextField, alertDialog } from '../components/ds';
+import { Header, Screen } from '../components/ui';
+import { COLORS, GUTTER, SPACE, TYPE } from '../theme/tokens';
 import { findSafetySubject } from '../domain/connection-safety';
 import { roomActionFailureText } from '../domain/room-action';
 import { ApiError, api } from '../lib/api';
@@ -92,10 +84,7 @@ export default function ReportScreen() {
     else router.replace('/friends');
   };
 
-  const notify = (title: string, message: string) => {
-    if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-    else Alert.alert(title, message);
-  };
+  const notify = (title: string, message: string) => { void alertDialog(title, message); };
 
   async function onSubmit() {
     if (serverRoom && params.previewRoom) {
@@ -151,162 +140,68 @@ export default function ReportScreen() {
     }
   }
 
-  if (preview && !newsReport && !partnerName) return <Screen edges={['top', 'bottom']}>
-    <Header title="신고" onBack={close} /><View style={styles.receipt}><Text style={TYPE.heading}>이 소개는 닫혔어요.</Text>
-      <Button label="돌아가기" onPress={close} /></View></Screen>;
+  if (preview && !newsReport && !partnerName) return <Screen edges={['top']}>
+    <Header title="신고" onBack={close} />
+    <View style={styles.flex}><Result icon="lock-closed-outline" title="이 소개는 닫혔어요." /></View>
+    <BottomCTA><Button label="돌아가기" onPress={close} /></BottomCTA>
+  </Screen>;
 
   if (complete) return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top']}>
       <Header title="신고" onBack={close} />
-      <View style={styles.receipt}>
-        <Text accessibilityRole="header" style={TYPE.title}>{preview ? '신고 완료 화면 예시예요' : '신고가 접수됐어요'}</Text>
-        <Text style={styles.intro}>{preview ? '미리보기에서는 실제 신고가 전송되지 않아요.' : '운영팀에서 내용을 검토할게요. 상대에게 신고자 정보는 공개되지 않아요.'}</Text>
+      <View style={styles.flex}>
+        <PageTitle title={preview ? '신고 완료 화면 예시예요' : '신고가 접수됐어요'}
+          description={preview ? '미리보기에서는 실제 신고가 전송되지 않아요.' : '운영팀에서 내용을 검토할게요. 상대에게 신고자 정보는 공개되지 않아요.'} />
       </View>
-      <View style={styles.receiptAction}><Button label={params.from === 'safety' ? '안전 관리로 돌아가기' : newsReport ? '질문으로 돌아가기' : params.previewRoom ? '대화방으로 돌아가기' : '확인'} onPress={close} /></View>
+      <BottomCTA><Button label={params.from === 'safety' ? '안전 관리로 돌아가기' : newsReport ? '질문으로 돌아가기' : params.previewRoom ? '대화방으로 돌아가기' : '확인'} onPress={close} /></BottomCTA>
     </Screen>
   );
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <View style={styles.header}>
-        <Pressable onPress={close}>
-          <Text style={styles.back}>‹ 취소</Text>
-        </Pressable>
-        <Text style={styles.headerTitle}>{newsReport ? postLabel + ' 신고' : '신고'}</Text>
-        <View style={{ width: 60 }} />
-      </View>
+    <Screen edges={['top']}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Header title={newsReport ? postLabel + ' 신고' : '신고'} onBack={close} close />
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          {newsReport ? <Box style={styles.post}>
+            <Text style={[TYPE.label, styles.ink]}>{'신고할 ' + postLabel}</Text>
+            <Text style={[TYPE.body, styles.ink]}>{post?.text ?? '글을 찾을 수 없어요.'}</Text>
+          </Box> : <Text style={styles.intro}>
+            {partnerName ? `${partnerName} 님과의 대화에서 어떤 점이 불편하셨나요?` : '어떤 점이 불편하셨나요?'} 신고 내용은 운영팀에서만 확인합니다. 상대에게는 누가 신고했는지
+            공유되지 않아요.
+          </Text>}
 
-      <ScrollView contentContainerStyle={styles.body}>
-        {newsReport ? <View style={styles.postPreview}>
-          <Text style={TYPE.label}>{'신고할 ' + postLabel}</Text>
-          <Text style={TYPE.body}>{post?.text ?? '글을 찾을 수 없어요.'}</Text>
-        </View> : <Text style={styles.intro}>
-          {partnerName ? `${partnerName} 님과의 대화에서 어떤 점이 불편하셨나요?` : '어떤 점이 불편하셨나요?'} 신고 내용은 운영팀에서만 확인합니다. 상대에게는 누가 신고했는지
-          공유되지 않아요.
-        </Text>}
+          <ListHeader title="신고 사유" />
+          <View accessibilityRole="radiogroup">
+            {reasons.map(r => {
+              const selected = reportType === r.value;
+              return <ListRow key={r.value} title={r.label} onPress={() => setReportType(r.value)} accessibilityState={{ checked: selected }}
+                left={<CheckCircle checked={selected} />} />;
+            })}
+          </View>
 
-        <Text style={styles.sectionTitle}>신고 사유</Text>
-        <View style={styles.reasonList}>
-          {reasons.map((r) => {
-            const selected = reportType === r.value;
-            return (
-              <Pressable
-                key={r.value}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                style={[styles.reasonItem, selected && styles.reasonItemSelected]}
-                onPress={() => setReportType(r.value)}
-              >
-                <View style={[styles.radio, selected && styles.radioSelected]} />
-                <Text style={[styles.reasonText, selected && styles.reasonTextSelected]}>
-                  {r.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={styles.sectionTitle}>상세 설명 (선택)</Text>
-        <TextInput
-          style={styles.descInput}
-          placeholder="상황을 자세히 적어주시면 검토에 도움이 됩니다."
-          value={description}
-          onChangeText={setDescription}
-          multiline
-          maxLength={2000}
-          textAlignVertical="top"
-        />
-        <Text style={styles.charCount}>{description.length}/2000</Text>
-
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.submitBtn, (!reportType || submitting || (newsReport && !post)) && styles.disabled]}
-          disabled={!reportType || submitting || (newsReport ? !post : preview && !partnerName)}
-          onPress={onSubmit}
-        >
-          {submitting ? (
-            <ActivityIndicator color="#FFF" />
-          ) : (
-            <Text style={styles.submitText}>{preview ? '완료 화면 미리보기' : '신고 접수'}</Text>
-          )}
-        </Pressable>
-
-        <Text style={styles.footer}>
-          {preview ? '미리보기에서는 실제 신고가 전송되지 않아요.' : '허위 신고가 반복되면 서비스 이용이 제한될 수 있어요.'}
-        </Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <View style={styles.field}>
+            <FormField label="상세 설명 (선택)" help={<Text style={styles.count}>{description.length}/2000</Text>}>
+              <TextField placeholder="상황을 자세히 적어주시면 검토에 도움이 됩니다." value={description} onChangeText={setDescription}
+                multiline maxLength={2000} style={styles.long} />
+            </FormField>
+          </View>
+        </ScrollView>
+        <BottomCTA below={preview ? '미리보기에서는 실제 신고가 전송되지 않아요.' : '허위 신고가 반복되면 서비스 이용이 제한될 수 있어요.'}>
+          <Button label={preview ? '완료 화면 미리보기' : '신고 접수'} loading={submitting}
+            disabled={!reportType || (newsReport ? !post : preview && !partnerName)} onPress={() => void onSubmit()} />
+        </BottomCTA>
+      </KeyboardAvoidingView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  postPreview: { backgroundColor: '#F6F6F6', padding: 16, borderRadius: 12, gap: 6 },
-  container: { flex: 1, backgroundColor: '#FFF' },
-  receipt: { flex: 1, padding: 24, gap: 12 },
-  receiptAction: { padding: 20 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 12,
-    paddingTop: 50,
-    borderBottomWidth: 1,
-    borderBottomColor: '#EAEAEA',
-  },
-  back: { ...TYPE.action, color: '#666' },
-  headerTitle: { ...TYPE.heading, color: '#1A1A1A' },
-  body: { padding: 16, paddingBottom: 32 },
-  intro: { ...TYPE.supporting, color: '#555', marginBottom: 20 },
-  sectionTitle: {
-    ...TYPE.label,
-    color: '#1A1A1A',
-    marginTop: 12,
-    marginBottom: 8,
-  },
-  reasonList: { gap: 6 },
-  reasonItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#EAEAEA',
-    backgroundColor: '#FAFAFA',
-  },
-  reasonItemSelected: { borderColor: '#1A1A1A', backgroundColor: '#FFF' },
-  radio: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#BBB',
-    marginRight: 10,
-  },
-  radioSelected: { borderColor: '#1A1A1A', backgroundColor: '#1A1A1A' },
-  reasonText: { ...TYPE.supporting, color: '#555' },
-  reasonTextSelected: { color: '#1A1A1A', fontWeight: '600' },
-  descInput: {
-    ...TYPE.body,
-    borderWidth: 1,
-    borderColor: '#DDD',
-    borderRadius: 8,
-    padding: 12,
-    minHeight: 100,
-    backgroundColor: '#FFF',
-  },
-  charCount: { ...TYPE.caption, textAlign: 'right', color: COLORS.sub, marginTop: 4 },
-  submitBtn: {
-    backgroundColor: '#1A1A1A',
-    paddingVertical: 14,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginTop: 24,
-  },
-  submitText: { ...TYPE.action, color: '#FFF' },
-  disabled: { opacity: 0.5 },
-  footer: { ...TYPE.caption, color: COLORS.sub, textAlign: 'center', marginTop: 16 },
+  flex: { flex: 1 },
+  ink: { color: COLORS.ink },
+  body: { paddingTop: SPACE.s, paddingBottom: SPACE.xl },
+  post: { gap: SPACE.xs, marginHorizontal: GUTTER.screen },
+  intro: { ...TYPE.supporting, color: COLORS.sub, paddingHorizontal: GUTTER.screen },
+  field: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.xl },
+  long: { minHeight: 120 },
+  count: { ...TYPE.caption, color: COLORS.sub, textAlign: 'right' },
 });

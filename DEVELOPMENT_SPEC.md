@@ -45,7 +45,7 @@ BullMQ·ioredis 의존성은 남아 있지만, 현재 갈피 예약 작업이 Bu
 
 ### 사용자·운영자 인증
 
-현재 사용자 JWT는 **API의 `JwtIssuerService`가 `SUPABASE_JWT_SECRET`으로 발급**하는 Supabase 호환 HS256 토큰이다. `sub`, `role=authenticated`, `aud=authenticated`, `iss=prologue`를 담고 15분 유효하다. refresh token은 30일, DB에는 SHA-256 해시만 저장하며 회전한다. `SupabaseJwtStrategy`가 Bearer 토큰을 검증한다. “Supabase Auth가 발급하고 API는 검증만 한다”는 옛 설명은 현재 코드와 다르다.
+현재 사용자 JWT는 **API의 `JwtIssuerService`가 `SUPABASE_JWT_SECRET`으로 발급**하는 Supabase 호환 HS256 토큰이다. `sub`, `role=authenticated`, `aud=authenticated`, `iss=prologue`를 담고 15분 유효하다. refresh token은 90일(`POLICY.security.refreshTokenTtlDays`), DB에는 SHA-256 해시만 저장하며 회전한다. `SupabaseJwtStrategy`가 Bearer 토큰을 검증한다. “Supabase Auth가 발급하고 API는 검증만 한다”는 옛 설명은 현재 코드와 다르다.
 
 운영자는 `AdminAuthService`의 이메일·bcrypt 비밀번호 검증과 `ADMIN_JWT_SECRET`으로 서명한 별도 JWT(8시간)를 쓴다. Next.js 쪽은 iron-session을 사용한다. 역할 강제·세션 비밀값 기본값 등 남은 점검은 BACKLOG 9절을 따른다. Realtime이 사용자 토큰을 신뢰하도록 맞추는 일은 2단계 전 확인한다.
 

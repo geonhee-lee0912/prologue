@@ -23,5 +23,6 @@ import { SupabaseJwtStrategy } from './supabase-jwt.strategy';
     KakaoUserInfoService,
     AppleIdentityService,
   ],
+  exports: [JwtIssuerService],
 })
 export class AuthModule {}

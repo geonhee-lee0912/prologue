@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text, TextInput } from '../../../components/AppText';
+import { Text } from '../../../components/AppText';
+import { Button, TextButton, TextField } from '../../../components/ds';
 import { Empty, Header, Screen } from '../../../components/ui';
 import { canEditOwnLetter, MAX_LETTER_STORY, sharedOwnParagraphs, type OwnStoryChange } from '../../../domain/own-letter-stories';
 import { letterActionFailureText } from '../../../domain/letter-action';
@@ -10,13 +11,10 @@ import type { OwnLetterStory } from '../../../domain/types';
 import { useAppStore } from '../../../state/app-store';
 import { useLetterDeadline } from '../../../state/use-letter-deadline';
 import { changeOwnStoryOn, type LetterSyncResult } from '../../../lib/letters-sync';
-import { COLORS, SPACE, TYPE } from '../../../theme/tokens';
+import { COLORS, GUTTER, RADIUS, SPACE, TYPE } from '../../../theme/tokens';
 
 function Action({ label, onPress, primary = false, disabled = false }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.action, primary && styles.primary, (pressed || disabled) && styles.dim]}>
-    <Text style={[TYPE.action, { color: primary ? COLORS.onInk : COLORS.ink }]}>{label}</Text>
-  </Pressable>;
+  return <Button size={38} display="inline" kind={primary ? 'primary' : 'secondary'} label={label} disabled={disabled} onPress={onPress} />;
 }
 
 /** 서버의 답을 기다렸다가 성공했을 때만 입력창을 닫는다 — 실패하면 쓴 글을 두고 안내한다 (PR #25 Codex 리뷰) */
@@ -36,10 +34,10 @@ function StoryRow({ story, change, cancelNew, saved }: { story?: OwnLetterStory;
     if (result === 'ok') done?.();
     else setFailure(letterActionFailureText('story', result));
   }
-  const failureLine = failure && <Text style={styles.hint} accessibilityLiveRegion="polite">{failure}</Text>;
+  const failureLine = failure && <Text style={[styles.hint, { color: COLORS.danger }]} accessibilityLiveRegion="polite">{failure}</Text>;
   return <View style={styles.story}>
     {editing ? <>
-      <TextInput accessibilityLabel="이번 편지에 담을 내 이야기" multiline textAlignVertical="top" value={draft} onChangeText={setDraft}
+      <TextField accessibilityLabel="이번 편지에 담을 내 이야기" multiline value={draft} onChangeText={setDraft}
         placeholder="상대에게 전하고 싶은 이야기를 적어 주세요" maxLength={MAX_LETTER_STORY} style={styles.input} />
       <View style={styles.actions}>
         <Action label="취소" onPress={() => { setFailure(undefined); if (cancelNew) cancelNew(); else setEditing(false); }} />
@@ -86,9 +84,7 @@ export default function OwnLetterStories() {
       <Text style={styles.hint}>내가 확인한 문장만 서로 프로필을 공개한 뒤 상대에게 보여요. 이야기를 담지 않아도 소개는 이어져요.</Text>
       {stories.map(story => <StoryRow key={story.id} story={story} change={edit => changeOwnStoryOn(letter.id, story.id, edit)} />)}
       {adding ? <StoryRow cancelNew={() => setAdding(false)} change={edit => changeOwnStoryOn(letter.id, null, edit)} saved={() => setAdding(false)} /> :
-        <Pressable style={styles.add} accessibilityRole="button" onPress={() => setAdding(true)}>
-          <Ionicons name="add" size={18} color={COLORS.ink} /><Text style={styles.link}>내 문장 추가</Text>
-        </Pressable>}
+        <View style={styles.add}><TextButton tone="ink" label="＋ 내 문장 추가" onPress={() => setAdding(true)} /></View>}
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: preview }} style={styles.preview}
         onPress={() => setPreview(value => !value)}>
         <Ionicons name="eye-outline" color={COLORS.sub} size={18} />
@@ -101,14 +97,13 @@ export default function OwnLetterStories() {
   </Screen>;
 }
 const styles = StyleSheet.create({
-  page: { padding: SPACE.l, gap: SPACE.m, paddingBottom: SPACE.xl },
+  page: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.l, gap: SPACE.m, paddingBottom: SPACE.xl },
   title: { ...TYPE.heading, color: COLORS.ink, marginTop: SPACE.m }, hint: { ...TYPE.supporting, color: COLORS.sub },
-  story: { gap: SPACE.s, paddingVertical: SPACE.m, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
+  story: { gap: SPACE.s, paddingVertical: SPACE.l, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   status: { ...TYPE.caption, color: COLORS.sub }, sentence: { ...TYPE.body, color: COLORS.ink }, muted: { color: COLORS.sub },
-  input: { ...TYPE.body, minHeight: 100, padding: SPACE.m, borderColor: COLORS.line, borderWidth: 1, borderRadius: 12, color: COLORS.ink },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs }, action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: SPACE.s },
-  primary: { backgroundColor: COLORS.ink, paddingHorizontal: SPACE.m, borderRadius: 12 }, dim: { opacity: 0.55 },
-  add: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: SPACE.s, minHeight: 44 },
+  input: { minHeight: 100 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.s },
+  add: { alignItems: 'flex-start', minHeight: 44, justifyContent: 'center' },
   link: { ...TYPE.action, color: COLORS.ink }, preview: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: SPACE.s, marginTop: SPACE.m },
-  published: { ...TYPE.body, color: COLORS.ink, backgroundColor: COLORS.fill, padding: SPACE.m, borderRadius: 12 },
+  published: { ...TYPE.body, color: COLORS.ink, backgroundColor: COLORS.fill, padding: SPACE.l, borderRadius: RADIUS.m },
 });

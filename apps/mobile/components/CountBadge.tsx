@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import { useTheme } from '../theme/use-theme';
+import { RADIUS, SPACE } from '../theme/tokens';
 import { Text } from './AppText';
 
 export function CountBadge({ count, compact = false }: { count: number; compact?: boolean }) {
@@ -15,9 +16,9 @@ export function CountBadge({ count, compact = false }: { count: number; compact?
 }
 
 const styles = StyleSheet.create({
-  badge: { alignItems: 'center', justifyContent: 'center', alignSelf: 'center', borderRadius: 99, flexShrink: 0 },
+  badge: { alignItems: 'center', justifyContent: 'center', alignSelf: 'center', borderRadius: RADIUS.pill, flexShrink: 0 },
   small: { minWidth: 16, minHeight: 16, paddingHorizontal: 3 },
-  regular: { minWidth: 20, minHeight: 20, paddingHorizontal: 5 },
+  regular: { minWidth: 20, minHeight: 20, paddingHorizontal: SPACE.xs },
   number: { fontWeight: '700', fontVariant: ['tabular-nums'], includeFontPadding: false },
   smallText: { fontSize: 11, lineHeight: 14 },
   regularText: { fontSize: 12, lineHeight: 16 },

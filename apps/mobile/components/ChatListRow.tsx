@@ -3,7 +3,7 @@ import { Feather } from '@expo/vector-icons';
 import type { GalpiRow } from '../domain/chat-list';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { calendarDayDiff } from '../domain/time';
-import { SPACE, TYPE } from '../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 import { CountBadge } from './CountBadge';
@@ -52,10 +52,10 @@ export function ChatListRow({ avatar, title, preview, event, at, unread, divider
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: 80, paddingHorizontal: SPACE.l, flexDirection: 'row' },
-  photo: { justifyContent: 'center', paddingRight: 14 },
+  row: { minHeight: 80, paddingHorizontal: GUTTER.screen, flexDirection: 'row' },
+  photo: { justifyContent: 'center', paddingRight: SPACE.m },
   chat: { flex: 1, minWidth: 0, justifyContent: 'center', gap: SPACE.xs, paddingVertical: SPACE.m },
-  time: { ...TYPE.caption, color: '#707070', flexShrink: 0, fontVariant: ['tabular-nums'] },
+  time: { ...TYPE.caption, color: COLORS.sub, flexShrink: 0, fontVariant: ['tabular-nums'] },
   line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
   textSpace: { flex: 1, minWidth: 0 },
   preview: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },

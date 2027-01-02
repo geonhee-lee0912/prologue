@@ -3,6 +3,7 @@ import { ErrorCode } from '@prologue/shared';
 import { AppException } from '../common/exceptions/app.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { withdrawUser } from './rejoin';
 
 const PHOTOS_BUCKET = 'photos';
 const SIGNED_URL_TTL_SEC = 60 * 60; // 1시간
@@ -132,6 +133,7 @@ export class UsersService {
    *
    * - User.status='withdrawn', withdrawnAt=now()
    * - 모든 refresh token revoke
+   * - 로그인 계정·번호를 놓아 바로 다시 가입할 수 있게 한다. 정지된 사람은 재가입을 막는다 (rejoin.ts)
    * - 추천/매칭/대화 노출 중단은 status='withdrawn' 으로 후속 쿼리에서 제외 (별도 작업)
    * - 법적 보관이 필요한 데이터 (신고 등) 는 보존 정책에 따라 유지
    */
@@ -140,24 +142,13 @@ export class UsersService {
     if (!user) {
       throw new AppException(ErrorCode.NOT_FOUND, '사용자를 찾을 수 없습니다.', HttpStatus.NOT_FOUND);
     }
-    if (user.status === 'withdrawn') {
+    if (!(await this.prisma.$transaction((tx) => withdrawUser(tx, userId, new Date())))) {
       throw new AppException(
         ErrorCode.VALIDATION_ERROR,
         '이미 탈퇴 처리된 계정이에요.',
         HttpStatus.BAD_REQUEST,
       );
     }
-
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: userId },
-        data: { status: 'withdrawn', withdrawnAt: new Date() },
-      }),
-      this.prisma.refreshToken.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
 
     this.logger.log(`user withdrawn ${userId}`);
     return { withdrawn: true };

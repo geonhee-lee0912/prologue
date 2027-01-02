@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SPACE, TYPE } from '../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 
@@ -71,7 +71,7 @@ export function HomeBanner() {
 }
 
 const styles = StyleSheet.create({
-  frame: { height: 96, marginHorizontal: SPACE.l, borderRadius: 16, overflow: 'hidden' },
+  frame: { height: 96, marginHorizontal: GUTTER.screen, borderRadius: RADIUS.l, overflow: 'hidden' },
   slide: { height: 96, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 39 },
   title: { flex: 1 },
   art: { width: '34%', height: 84 },

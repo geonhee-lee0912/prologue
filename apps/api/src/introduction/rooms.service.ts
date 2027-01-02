@@ -38,6 +38,7 @@ import { AppException } from '../common/exceptions/app.exception';
 import { GalpiAccessService } from '../galpi/access.service';
 import { GalpiNotifier } from '../galpi/notifier';
 import { PrismaService } from '../prisma/prisma.service';
+import { currentUserId } from '../users/rejoin';
 import type { ReportTypeEnum } from '../safety/dto/create-report.dto';
 import { cancelFutureAppointments } from './appointment-cancel';
 import { appendGalpiLine } from './introduction.service';
@@ -311,7 +312,8 @@ export class RoomsService {
     const intro = await this.prisma.introduction.findUnique({ where: { id } });
     // 이 기능 전에 연결된 대화방은 서로 수락한 시각이 없다 — 목록에 보이는 대화방이면 신고할 수 있다
     if (!intro || (intro.userAId !== userId && intro.userBId !== userId) || (intro.status !== 'connected' && !intro.connectedAt)) throw notFound();
-    const targetUserId = intro.userAId === userId ? intro.userBId : intro.userAId;
+    // 상대가 탈퇴하고 다시 가입했으면 지금 계정에 닿게 한다
+    const targetUserId = await currentUserId(this.prisma, intro.userAId === userId ? intro.userBId : intro.userAId);
     await this.prisma.report.create({
       data: { reporterId: userId, targetUserId, reportType: input.reportType as ReportTypeEnum, description: input.description, introductionId: id, createdAt: now },
     });

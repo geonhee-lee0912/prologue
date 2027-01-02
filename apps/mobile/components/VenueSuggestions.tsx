@@ -8,7 +8,7 @@ import { api } from '../lib/api';
 import { authStorage } from '../lib/auth-storage';
 import { meetingPlaces } from '../mock/meeting-places';
 import { useAppStore } from '../state/app-store';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { COLORS, RADIUS, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
 
 export type PickedMeetingPlace = typeof meetingPlaces[number];
@@ -75,8 +75,8 @@ export function VenueSuggestions({ places, onSelect, searching }: {
 }
 
 const styles = StyleSheet.create({
-  group: { gap: 6 }, heading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  note: { ...TYPE.caption, color: COLORS.sub }, card: { borderColor: COLORS.line, borderWidth: 1, borderRadius: 14,
-    padding: SPACE.m, marginTop: 3, flexDirection: 'row', gap: SPACE.s, alignItems: 'center', backgroundColor: COLORS.bg },
-  address: { ...TYPE.notice, color: COLORS.sub }, reason: { ...TYPE.supporting, marginTop: 5, color: COLORS.ink },
+  group: { gap: SPACE.xs }, heading: { flexDirection: 'row', alignItems: 'center', gap: SPACE.s },
+  note: { ...TYPE.caption, color: COLORS.sub }, card: { borderRadius: RADIUS.l,
+    padding: SPACE.l, marginTop: SPACE.xs, flexDirection: 'row', gap: SPACE.s, alignItems: 'center', backgroundColor: COLORS.fill },
+  address: { ...TYPE.notice, color: COLORS.sub }, reason: { ...TYPE.supporting, marginTop: SPACE.xs, color: COLORS.ink },
 });

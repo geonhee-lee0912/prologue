@@ -88,6 +88,7 @@ function signupDb() {
       },
       create: async ({ data }: Row) => { db.auths.push(data); return data; },
     },
+    rejoinBlock: { findUnique: async () => null },
     userConsent: { createMany: async ({ data }: Row) => { db.consents.push(...data); return { count: data.length }; } },
   };
   prisma.$transaction = async (fn: (tx: Row) => Promise<unknown>) => fn(prisma);
@@ -104,7 +105,7 @@ function signupService(prisma: PrismaService, person: Row = {}) {
       ciHash: 'ci-1', phoneNumber: '01000000001', birthYear: YEAR - 30, gender: 'female', verifiedAt: new Date(), ...person,
     })),
   };
-  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh' };
+  const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh', issueInquiryPass: (userId: string, kind: string) => `${kind}:${userId}` };
   const kakao = { getUserInfo: async (token: string) => ({ kakaoId: `k-${token}` }) };
   const config = { get: (key: string) => (key === 'PHONE_HASH_PEPPER' ? 'test-pepper-0123456789abcdef0123456789' : undefined) };
   const apple = { getUserInfo: async (token: string) => ({ appleId: `a-${token}` }) };
@@ -167,16 +168,66 @@ describe('가입 — 재요청과 같은 사람', () => {
       .rejects.toMatchObject({ code: 'OTP_INVALID' });
   });
 
-  it('같은 사람이 다른 계정으로 오면 기존 계정으로 로그인하고 잇지 않는다', async () => {
+  /** 1번 계정으로 가입한 뒤 같은 사람이 2번 계정으로 온다. person 을 바꾸면 그 상태로 온다 */
+  async function comeBackWith(first: Row, second: Row, change: Row = {}) {
     const { db, prisma } = signupDb();
     const { service } = signupService(prisma);
-    const first = await service.startIdentity({});
-    await service.completeIdentity({ sessionId: first.sessionId, callbackToken: 't', consents: allConsents });
-    const kakao = await service.startIdentity({ provider: 'kakao', token: 'tester1' });
-    const res = await service.completeIdentity({ sessionId: kakao.sessionId, callbackToken: 't', consents: allConsents });
-    expect(res.isNewUser).toBe(false);
+    const a = await service.startIdentity(first as never);
+    await service.completeIdentity({ sessionId: a.sessionId, callbackToken: 't', consents: allConsents });
+    Object.assign(db.users[0], change);
+    const b = await service.startIdentity(second as never);
+    return { db, result: service.completeIdentity({ sessionId: b.sessionId, callbackToken: 't', consents: allConsents }) };
+  }
+
+  it.each([
+    ['카카오로 가입하고 Apple 로', { provider: 'kakao', token: 'one' }, { provider: 'apple', token: 'two' }, 'kakao'],
+    ['Apple 로 가입하고 카카오로', { provider: 'apple', token: 'one' }, { provider: 'kakao', token: 'two' }, 'apple'],
+    ['카카오로 가입하고 다른 카카오 계정으로', { provider: 'kakao', token: 'one' }, { provider: 'kakao', token: 'two' }, 'kakao'],
+  ])('%s 오면 막고 가입한 쪽을 알려 준다 — 새 계정도, 토큰도, 잇기도 없다', async (_, first, second, provider) => {
+    const { db, result } = await comeBackWith(first, second);
+    // 문의로 잇지 않는다 — 운영자가 로그인 계정을 바꿔 줄 수 없어서 (운영자 2026-12-27)
+    await expect(result).rejects.toMatchObject({ code: 'ALREADY_JOINED', details: { provider } });
+    expect(Object.keys((await result.catch(e => e)).details)).toEqual(['provider']);
+    expect(db.users).toHaveLength(1);
+    expect([db.users[0].kakaoId, db.users[0].appleId].filter(Boolean)).toHaveLength(1);
+  });
+
+  it('정지된 사람이 다른 계정으로 오면 가입한 쪽을 알려 주지 않고 정지만 알린다', async () => {
+    const { result } = await comeBackWith({ provider: 'kakao', token: 'one' }, { provider: 'apple', token: 'two' }, { status: 'suspended', suspensionReason: 'profile' });
+    const error = await result.catch((e) => e);
+    expect(error.code).toBe('ACCOUNT_SUSPENDED');
+    expect(Object.keys(error.details).sort()).toEqual(['inquiryPass', 'reason']);
+  });
+
+  it('정지된 사람이 로그인하면 사유의 갈래와 문의할 때 쓸 확인표를 준다 — 로그인 토큰은 주지 않는다', async () => {
+    const { db, prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const a = await service.startIdentity({ provider: 'kakao', token: 'one' });
+    await service.completeIdentity({ sessionId: a.sessionId, callbackToken: 't', consents: allConsents });
+    Object.assign(db.users[0], { status: 'suspended', suspensionReason: 'profile' });
+    await expect(service.loginKakao({ kakaoAccessToken: 'one' })).rejects.toMatchObject({
+      code: 'ACCOUNT_SUSPENDED', details: { reason: 'profile', inquiryPass: `account:${db.users[0].id}` },
+    });
+    // 사유를 고르기 전에 정지된 사람
+    db.users[0].suspensionReason = null;
+    await expect(service.loginKakao({ kakaoAccessToken: 'one' })).rejects.toMatchObject({ details: { reason: 'other' } });
+  });
+
+  it('카카오·Apple 없이 가입한 옛 계정은 막으면 들어올 길이 없어 그대로 로그인한다', async () => {
+    const { db, result } = await comeBackWith({}, { provider: 'kakao', token: 'two' });
+    expect((await result).isNewUser).toBe(false);
     expect(db.users).toHaveLength(1);
     expect(db.users[0].kakaoId).toBeNull();
+  });
+
+  it('같은 계정의 가입 요청이 겹치면 막지 않고 방금 만든 계정으로 로그인한다', async () => {
+    const { db, prisma } = signupDb();
+    const { service } = signupService(prisma);
+    const a = await service.startIdentity({ provider: 'kakao', token: 'one' });
+    const b = await service.startIdentity({ provider: 'kakao', token: 'one' });
+    await service.completeIdentity({ sessionId: a.sessionId, callbackToken: 't', consents: allConsents });
+    expect((await service.completeIdentity({ sessionId: b.sessionId, callbackToken: 't', consents: allConsents })).isNewUser).toBe(false);
+    expect(db.users).toHaveLength(1);
   });
 });
 

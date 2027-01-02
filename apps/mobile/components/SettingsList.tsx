@@ -1,58 +1,56 @@
 import { Ionicons } from '@expo/vector-icons';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { COLORS, SPACE } from '../theme/tokens';
 import { Text } from './AppText';
-import { Header, Screen, type IconName, Toggle } from './ui';
+import { ListHeader, ListRow, SectionBand, Switch } from './ds';
+import { Header, Screen, type IconName } from './ui';
 
-export function SettingsPage({ title, back, children }: { title: string; back: () => void; children: ReactNode }) {
-  return <Screen edges={['top', 'bottom']}>
+/** 설정 화면 — 묶음 사이에 회색 띠(디자인 시스템 구역 나눔) */
+export function SettingsPage({ title, back, children, footer }: { title: string; back: () => void; children: ReactNode; footer?: ReactNode }) {
+  const items = Children.toArray(children);
+  return <Screen edges={footer ? ['top'] : ['top', 'bottom']}>
     <Header title={title} onBack={back} />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>{children}</ScrollView>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+      {items.map((child, i) => {
+        const between = i > 0 && isValidElement(child) && child.type === SettingsGroup;
+        return <Fragment key={isValidElement(child) ? child.key ?? i : i}>{between && <SectionBand />}{child}</Fragment>;
+      })}
+    </ScrollView>
+    {footer && <View style={styles.footer}>{footer}</View>}
   </Screen>;
 }
 
+/** 설정 묶음 — 구역 머리 + 줄. 줄은 화면 끝까지 눌리고 좌우 24 */
 export function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
   return <View style={styles.group}>
-    <Text accessibilityRole="header" style={styles.groupTitle}>{title}</Text>
+    <ListHeader title={title} />
     {children}
   </View>;
 }
 
-export function SettingsRow({ icon, label, detail, onPress }: {
-  icon?: IconName; label: string; detail?: string; onPress: () => void;
+export function SettingsRow({ icon, label, detail, onPress, tone }: {
+  icon?: IconName; label: string; detail?: string; onPress: () => void; tone?: 'danger';
 }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={detail ? label + ', ' + detail : label} onPress={onPress}
-    style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    {icon && <Ionicons accessible={false} name={icon} size={20} color={COLORS.sub} />}
-    <Text style={[styles.label, { flex: 1 }]}>{label}</Text>
-    {detail && <Text style={styles.detail}>{detail}</Text>}
-    <Ionicons accessible={false} name="chevron-forward" size={15} color={COLORS.sub} />
-  </Pressable>;
+  return <ListRow onPress={onPress} detail={detail} arrow
+    left={icon && <Ionicons accessible={false} name={icon} size={22} color={COLORS.sub} />}
+    title={tone === 'danger' ? <TextTone label={label} /> : label} accessibilityLabel={detail ? `${label}, ${detail}` : label} />;
+}
+
+function TextTone({ label }: { label: string }) {
+  return <Text style={styles.danger}>{label}</Text>;
 }
 
 export function PreferenceRow({ title, hint, value, disabled, onChange }: {
   title: string; hint: string; value: boolean; disabled?: boolean; onChange: (value: boolean) => void;
 }) {
-  return <View style={styles.row}>
-    <View style={styles.copy}>
-      <Text style={styles.label}>{title}</Text>
-      <Text style={styles.hint}>{hint}</Text>
-    </View>
-    <Toggle accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange}
-      trackColor={{ true: COLORS.mark, false: COLORS.line }} />
-  </View>;
+  return <ListRow title={title} description={hint}
+    right={<Switch accessibilityLabel={title} value={value} disabled={disabled} onValueChange={onChange} />} />;
 }
 
 const styles = StyleSheet.create({
-  content: { alignSelf: 'center', width: '100%', maxWidth: 560, paddingBottom: 32 },
-  group: { paddingHorizontal: SPACE.l, paddingTop: SPACE.xl, paddingBottom: SPACE.m,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
-  groupTitle: { ...TYPE.action, color: COLORS.sub, marginBottom: SPACE.s },
-  row: { minHeight: 50, flexDirection: 'row', gap: SPACE.m, alignItems: 'center', paddingVertical: SPACE.m },
-  pressed: { backgroundColor: COLORS.fill },
-  label: { ...TYPE.body, color: COLORS.ink, flexShrink: 1 },
-  detail: { ...TYPE.supporting, color: COLORS.sub, flexShrink: 1, textAlign: 'right' },
-  copy: { flex: 1, gap: SPACE.xs },
-  hint: { ...TYPE.supporting, color: COLORS.sub },
+  content: { alignSelf: 'center', width: '100%', maxWidth: 560, paddingBottom: SPACE.xxl },
+  group: { paddingBottom: SPACE.s },
+  footer: { alignSelf: 'center', width: '100%', maxWidth: 560 },
+  danger: { color: COLORS.danger },
 });

@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { SettingsPage } from '../../components/SettingsList';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../../theme/tokens';
 
 /** 개인정보 처리방침 — 누구나 볼 수 있게 공개한다. 전문은 운영자 확인 뒤 싣는다 (HANDOFF '확인 못 한 것') */
 export default function PrivacyPolicy() {
@@ -17,7 +17,7 @@ export default function PrivacyPolicy() {
 }
 
 const styles = StyleSheet.create({
-  body: { gap: SPACE.m, padding: SPACE.l },
+  body: { gap: SPACE.m, paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.xl },
   copy: { ...TYPE.body, color: COLORS.ink },
   note: { ...TYPE.supporting, color: COLORS.sub },
 });

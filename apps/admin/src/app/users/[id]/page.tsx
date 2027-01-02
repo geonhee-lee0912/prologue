@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { adminApi } from '@/lib/api';
 import { requireSession } from '@/lib/require-session';
+import { suspensionReasonText } from '@prologue/shared';
 import { StatusForm } from './status-form';
 
 /**
@@ -104,6 +105,9 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
 
       <section className="rounded-lg border border-zinc-200 bg-white p-5">
         <h2 className="mb-4 text-sm font-medium text-brand-ink">계정 상태 변경</h2>
+        {u.status === 'suspended' && (
+          <p className="mb-4 text-sm text-zinc-700">정지 사유: {suspensionReasonText(u.suspensionReason)}</p>
+        )}
         <StatusForm userId={u.id} currentStatus={u.status} />
       </section>
     </main>

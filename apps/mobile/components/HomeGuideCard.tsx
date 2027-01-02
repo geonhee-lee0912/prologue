@@ -1,6 +1,6 @@
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
-import { RADIUS, SPACE, TYPE } from '../theme/tokens';
+import { RADIUS, SHADOW, SPACE, TYPE } from '../theme/tokens';
 import { useTheme } from '../theme/use-theme';
 import { Text } from './AppText';
 
@@ -35,11 +35,7 @@ const styles = StyleSheet.create({
     marginHorizontal: SPACE.l, marginVertical: SPACE.s,
     paddingHorizontal: SPACE.l, paddingVertical: SPACE.m,
     borderRadius: RADIUS.card, borderWidth: StyleSheet.hairlineWidth,
-    ...Platform.select({
-      ios: { shadowColor: '#191919', shadowOpacity: 0.12, shadowRadius: 9, shadowOffset: { width: 0, height: 2 } },
-      android: { elevation: 6 },
-      web: { boxShadow: '0 2px 14px rgba(25, 25, 25, 0.12)' },
-    }),
+    ...Platform.select(SHADOW.card),
   },
   labelRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   title: { marginTop: SPACE.xs },

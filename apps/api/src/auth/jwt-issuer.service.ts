@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes } from 'node:crypto';
+import { POLICY, type SignedOutInquiryKind } from '@prologue/shared';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 
 interface AccessTokenInput {
@@ -9,7 +10,7 @@ interface AccessTokenInput {
 }
 
 const ACCESS_TOKEN_TTL = '15m';
-const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const REFRESH_TOKEN_TTL_MS = POLICY.security.refreshTokenTtlDays * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class JwtIssuerService {
@@ -45,8 +46,33 @@ export class JwtIssuerService {
   }
 
   /**
+   * 로그인하지 못한 사람이 문의를 보낼 때 쓰는 확인표 — 본인 계정으로 온 것을 확인한 뒤에만 준다.
+   * 열쇠를 따로 뽑아 서명한다: 로그인 토큰으로도, Supabase 에서도 통하지 않는다
+   */
+  issueInquiryPass(userId: string, kind: SignedOutInquiryKind): string {
+    return this.jwt.sign({ sub: userId, kind }, { secret: this.inquirySecret(), algorithm: 'HS256', expiresIn: POLICY.inquiry.passMinutes * 60 });
+  }
+
+  /** 확인표를 읽는다. 시간이 지났거나 우리가 준 것이 아니면 null */
+  readInquiryPass(pass: string): { userId: string; kind: SignedOutInquiryKind } | null {
+    const secret = this.inquirySecret();
+    try {
+      const { sub, kind } = this.jwt.verify<{ sub: string; kind: SignedOutInquiryKind }>(pass, { secret, algorithms: ['HS256'] });
+      return kind === 'account' ? { userId: sub, kind } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private inquirySecret(): string {
+    const secret = this.config.get<string>('SUPABASE_JWT_SECRET');
+    if (!secret) throw new Error('SUPABASE_JWT_SECRET 환경변수가 설정되지 않았습니다.');
+    return createHmac('sha256', secret).update('inquiry-pass').digest('hex');
+  }
+
+  /**
    * Refresh token 발행: 평문은 클라이언트에만 전달, 서버는 SHA-256 만 저장.
-   * 30일 TTL. 회전 시 replacedById 로 추적.
+   * 기간은 POLICY.security.refreshTokenTtlDays. 회전 시 replacedById 로 추적.
    */
   async issueRefreshToken(userId: string): Promise<string> {
     const raw = randomBytes(32).toString('hex');

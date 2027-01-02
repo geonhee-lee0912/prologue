@@ -15,7 +15,7 @@ import { useLeadWithStory } from '../../state/use-standing';
 import { canEditOwnLetter } from '../../domain/own-letter-stories';
 import { myVerifiedLines } from '../../domain/conditions';
 import { useLetterDeadline } from '../../state/use-letter-deadline';
-import { TYPE, SPACE } from '../../theme/tokens';
+import { GUTTER, RADIUS, SPACE, TYPE } from '../../theme/tokens';
 import { useTheme } from '../../theme/use-theme';
 
 export default function LetterPreviewScreen() {
@@ -45,21 +45,21 @@ export default function LetterPreviewScreen() {
               onPress={() => router.push({ pathname: '/me/letter-stories/[id]', params: { id: letter.id } })}>
               <Ionicons name="mail-outline" size={20} color={t.sub} />
               <Text style={[TYPE.action, { flex: 1, color: t.ink }]}>{name ? name + ' 님에게 전할 내 이야기' : '이번 편지에 담을 내 이야기'}</Text>
-              <Ionicons name="chevron-forward" size={16} color={t.sub} />
+              <Ionicons name="chevron-forward" size={16} color={t.placeholder} />
             </Pressable>;
           })}
         </View>}
         {/* 상대가 보는 편지 순서는 본인이 정한다 (컨셉 v2 3.5 ②, 운영자 결정 12-05) */}
-        <PreferenceRow title="이야기 먼저 보여 주기" value={lead.on} disabled={lead.saving} onChange={lead.change}
-          hint="상대에게 가는 편지에서 두 분이 맞는 이유와 내 이야기를 사진보다 먼저 보여 줘요." />
-        {lead.failure && <Text style={[TYPE.caption, { color: t.sub }]} accessibilityLiveRegion="polite">{lead.failure}</Text>}
+        <View style={styles.bleed}><PreferenceRow title="이야기 먼저 보여 주기" value={lead.on} disabled={lead.saving} onChange={lead.change}
+          hint="상대에게 가는 편지에서 두 분이 맞는 이유와 내 이야기를 사진보다 먼저 보여 줘요." /></View>
+        {lead.failure && <Text style={[TYPE.caption, { color: t.danger }]} accessibilityLiveRegion="polite">{lead.failure}</Text>}
         <Text style={[styles.note, { color: t.sub }]}>
           대표 사진과 소개용 이름은 첫 편지에 담겨요. 서로 공개에 동의하면 아래 프로필을 볼 수 있어요.
         </Text>
         {profile ? <LetterProfileOpening profile={profile} /> : <Pressable accessibilityRole="button"
           style={[styles.storyRow, { backgroundColor: t.fill }]} onPress={() => router.push('/me/write-profile')}>
           <Text style={[TYPE.action, { flex: 1, color: t.ink }]}>내 기본 프로필 작성</Text>
-          <Ionicons name="chevron-forward" size={16} color={t.sub} />
+          <Ionicons name="chevron-forward" size={16} color={t.placeholder} />
         </Pressable>}
       </ScrollView>
     </Screen>
@@ -67,8 +67,9 @@ export default function LetterPreviewScreen() {
 }
 
 const styles = StyleSheet.create({
-  pad: { padding: SPACE.l, gap: SPACE.m },
+  pad: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l, gap: SPACE.m },
+  bleed: { marginHorizontal: -GUTTER.screen },
   section: { gap: SPACE.s, marginBottom: SPACE.m },
-  storyRow: { minHeight: 52, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.m, gap: SPACE.m },
+  storyRow: { minHeight: 56, borderRadius: RADIUS.l, flexDirection: 'row', alignItems: 'center', paddingHorizontal: SPACE.l, gap: SPACE.m },
   note: TYPE.supporting,
 });

@@ -4,11 +4,12 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from '../../components/AppText';
 import { MeetingVenueReview } from '../../components/MeetingVenueReview';
 import { SettingsPage } from '../../components/SettingsList';
+import { Result } from '../../components/ds';
 import { canReviewVenue, hasServerVisit, reviewKey } from '../../domain/venue-reviews';
 import { refreshServerRooms } from '../../lib/rooms-sync';
 import { refreshVenueVisits } from '../../lib/venue-visits';
 import { useAppStore } from '../../state/app-store';
-import { COLORS, SPACE, TYPE } from '../../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../../theme/tokens';
 
 export default function MyVenueReviews() {
   const router = useRouter();
@@ -25,13 +26,12 @@ export default function MyVenueReviews() {
         {visits.map(meeting => <View key={reviewKey(meeting)}><Text style={styles.date}>
           {new Date(meeting.date).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}</Text>
           <MeetingVenueReview meeting={meeting} /></View>)}
-      </> : <><Text style={TYPE.heading}>아직 후기를 남길 장소가 없어요</Text>
-        <Text style={styles.copy}>약속 후 갈피에게 만났다고 알려주면 이곳에서 장소 후기를 남길 수 있어요.</Text></>}
+      </> : <Result icon="location-outline" title="아직 후기를 남길 장소가 없어요" description="약속 후 갈피에게 만났다고 알려주면 이곳에서 장소 후기를 남길 수 있어요." />}
     </View>
   </SettingsPage>;
 }
 
 const styles = StyleSheet.create({
-  body: { padding: SPACE.l, gap: SPACE.m }, date: { ...TYPE.caption, color: COLORS.sub, paddingBottom: 4 },
+  body: { paddingHorizontal: GUTTER.screen, paddingVertical: SPACE.l, gap: SPACE.m }, date: { ...TYPE.caption, color: COLORS.sub, paddingBottom: SPACE.xs },
   copy: { ...TYPE.supporting, color: COLORS.sub },
 });

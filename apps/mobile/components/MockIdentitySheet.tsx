@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { MockIdentityInput } from '../lib/identity-verification';
-import { COLORS, SPACE, TYPE } from '../theme/tokens';
+import { COLORS, GUTTER, SPACE, TYPE } from '../theme/tokens';
 import { Text } from './AppText';
 import { Choices, Field, Input } from './ProfileFields';
-import { Button, Header, Screen } from './ui';
+import { BottomCTA, Button } from './ds';
+import { Header, Screen } from './ui';
 
 const GENDERS = { 여성: 'female', 남성: 'male' } as const;
 
@@ -25,7 +26,7 @@ export function MockIdentitySheet({ busy, error, onBack, onDone }: {
   const year = Number(birthYear);
   const ready = !!name.trim() && /^\d{4}$/.test(birthYear) && year > 1900 && !!gender;
   return (
-    <Screen edges={['top', 'bottom']}>
+    <Screen edges={['top']}>
       <View style={styles.screen}>
         <Header title="모의 본인인증 (개발용)" onBack={onBack} />
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -38,11 +39,10 @@ export function MockIdentitySheet({ busy, error, onBack, onDone }: {
             <Choices columns={2} options={Object.keys(GENDERS)} selected={gender} onSelect={option => setGender(option as keyof typeof GENDERS)} />
           </Field>
         </ScrollView>
-        {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
-        <View style={styles.footer}>
-          <Button label={error ? '다시 시도' : '인증 끝내기'} disabled={!ready || busy}
+        <BottomCTA above={error ?? undefined}>
+          <Button label={error ? '다시 시도' : '인증 끝내기'} disabled={!ready} loading={busy}
             onPress={() => gender && onDone({ name: name.trim(), birthYear: year, gender: GENDERS[gender] })} />
-        </View>
+        </BottomCTA>
       </View>
     </Screen>
   );
@@ -50,8 +50,6 @@ export function MockIdentitySheet({ busy, error, onBack, onDone }: {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', maxWidth: 520, alignSelf: 'center' },
-  body: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, paddingBottom: SPACE.xl, gap: SPACE.l },
+  body: { paddingHorizontal: GUTTER.screen, paddingTop: SPACE.s, paddingBottom: SPACE.xl, gap: SPACE.l },
   note: { ...TYPE.supporting, color: COLORS.sub },
-  footer: { paddingHorizontal: SPACE.xl, paddingBottom: SPACE.l },
-  error: { ...TYPE.supporting, color: COLORS.ink, paddingHorizontal: SPACE.xl, paddingBottom: SPACE.s },
 });

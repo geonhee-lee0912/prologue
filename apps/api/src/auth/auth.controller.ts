@@ -47,7 +47,7 @@ export class AuthController {
     description:
       'PASS 콜백을 받은 후 (또는 mock 모드의 사용자 입력값으로) 본인 인증을 완료한다. ' +
       '동일 CI 의 기존 사용자가 있으면 로그인, 없으면 신규 가입 (User + UserAuth + UserConsent) 처리. ' +
-      '응답으로 accessToken (15분), refreshToken (30일), 다음 단계 (B02_FACE_VERIFICATION / D01_HOME) 를 반환.',
+      '응답으로 accessToken (15분), refreshToken (90일), 다음 단계 (B02_FACE_VERIFICATION / D01_HOME) 를 반환.',
   })
   async completeIdentity(@Body() dto: CompleteIdentityDto): Promise<AuthResponse> {
     return this.authService.completeIdentity(dto);
