@@ -149,7 +149,7 @@ export default {
       rules: [
         { text: '필수는 이용약관, 개인정보, 민감정보입니다. 셋에 모두 동의해야 본인인증으로 갑니다. 서버도 한 번 더 확인합니다.', status: 'done', from: `${SIGNUP} 6.2` },
         { text: '광고 알림은 선택입니다. 동의하지 않은 것도 기록으로 남깁니다.', status: 'done', from: `${SIGNUP} 6.2` },
-        { text: '약관과 동의서의 정식 문장은 아직 없습니다. 지금 받은 동의는 "초안"이라고 표시해 남깁니다.', status: 'todo', when: '출시 전 법률 검토', from: 'BACKLOG 12' },
+        { text: '약관과 동의서의 정식 문장은 아직 없습니다. 내용 검토와 확정은 나중에 변호사 검토를 받아 합니다. 그 전까지 받은 동의는 "초안"이라고 표시해 남깁니다.', status: 'todo', when: '변호사 검토 뒤', from: 'BACKLOG 12, 운영자 2027-01-02' },
       ],
       states: [
         { id: 'none', name: '동의 전', shot: { setup: after(checked([])), go: CONSENT, expect: '본인인증으로 계속' }, note: '버튼이 꺼져 있습니다. 미리 체크해 두지 않습니다.' },
