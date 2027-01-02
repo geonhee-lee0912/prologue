@@ -26,7 +26,8 @@ async function blockRejoin(tx: Tx, userId: string, since: Date): Promise<void> {
 /** 탈퇴 — 로그인 계정과 번호를 놓아 바로 다시 가입할 수 있게 한다. 이미 탈퇴했으면 false */
 export async function withdrawUser(tx: Tx, userId: string, now: Date): Promise<boolean> {
   // 번호 칸은 비울 수 없어 다시 쓰일 수 없는 값으로 바꾼다
-  const data = { status: 'withdrawn', suspensionReason: null, withdrawnAt: now, kakaoId: null, appleId: null, phoneHash: `withdrawn:${userId}` } as const;
+  // 생년월일은 나이 계산에만 쓰던 것이라 탈퇴하면 지운다 (운영자 2027-01-02)
+  const data = { status: 'withdrawn', suspensionReason: null, withdrawnAt: now, kakaoId: null, appleId: null, phoneHash: `withdrawn:${userId}`, birthDate: null } as const;
   // 운영자의 정지와 겹쳐도 정지 사실을 놓치지 않게 정지된 경우부터 본다
   const suspended = (await tx.user.updateMany({ where: { id: userId, status: 'suspended' }, data })).count > 0;
   if (!suspended && !(await tx.user.updateMany({ where: { id: userId, status: { in: ['pending', 'active'] } }, data })).count) return false;

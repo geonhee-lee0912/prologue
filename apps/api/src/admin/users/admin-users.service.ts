@@ -7,11 +7,13 @@ import { suspendUser } from '../../users/rejoin';
 import { requireSuspensionReason } from '../suspension-reason';
 import type { SetUserStatusDto } from './dto/set-status.dto';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
+import { ageOf } from '../../users/age';
 
 export interface AdminUserListItem {
   id: string;
   gender: string;
-  birthYear: number;
+  /** 만 나이 — 생년월일은 운영 도구에도 보내지 않는다 */
+  age: number;
   region1: string;
   region2: string | null;
   status: string;
@@ -122,7 +124,7 @@ export class AdminUsersService {
       items: rows.map((u) => ({
         id: u.id,
         gender: u.gender,
-        birthYear: u.birthYear,
+        age: ageOf(u),
         region1: u.region1,
         region2: u.region2,
         status: u.status,
@@ -160,7 +162,7 @@ export class AdminUsersService {
     return {
       id: u.id,
       gender: u.gender,
-      birthYear: u.birthYear,
+      age: ageOf(u),
       region1: u.region1,
       region2: u.region2,
       status: u.status,

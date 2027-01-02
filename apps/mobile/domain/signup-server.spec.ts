@@ -5,7 +5,7 @@ import { callbackFor } from '../lib/identity-verification';
 import { finishIdentity, signupConsents, startSignup, type SignupDeps } from '../lib/signup-server';
 
 const auth = (isNewUser = true): AuthResponse => ({ accessToken: 'a', refreshToken: 'r', isNewUser, identityVerified: true, nextStep: isNewUser ? 'basic_profile' : 'completed' });
-const input = { name: '지은', birthYear: 1995, gender: 'female' as const };
+const input = { name: '지은', birthDate: '1995-05-17', gender: 'female' as const };
 
 function deps(over: Partial<SignupDeps['api']> = {}) {
   const calls: { complete: unknown[][]; tokens: string[][]; identity: unknown[]; order: string[] } = { complete: [], tokens: [], identity: [], order: [] };
@@ -131,11 +131,11 @@ describe('가입을 서버에 잇기 (가입 연결 설계 6.2)', () => {
     expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'failed' });
   });
 
-  it('성공하면 토큰을 저장하고 성별·출생연도를 넘긴다', async () => {
+  it('성공하면 토큰을 저장하고 성별·생년월일을 넘긴다', async () => {
     const { d, calls } = deps();
     expect(await finishIdentity(d, { sessionId: 's', input, checked: [] })).toEqual({ kind: 'ok', isNewUser: true });
     expect(calls.tokens).toEqual([['a', 'r']]);
-    expect(calls.identity).toEqual([{ gender: 'female', birthYear: 1995 }]);
+    expect(calls.identity).toEqual([{ gender: 'female', birthDate: '1995-05-17' }]);
   });
 
   it('기존 사용자(isNewUser:false)면 그 사실을 돌려준다', async () => {

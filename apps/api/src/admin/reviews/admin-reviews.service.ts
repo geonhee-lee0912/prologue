@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SupabaseService } from '../../supabase/supabase.service';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
 import type { ReviewDecisionDto } from './dto/review-decision.dto';
+import { AGE_FIELDS, ageOf, withAge } from '../../users/age';
 
 const PHOTOS_BUCKET = 'photos';
 const SIGNED_URL_TTL_SEC = 60 * 30;
@@ -17,12 +18,12 @@ export interface PendingPhotoView {
   moderationFlags: string[];
   signedUrl: string | null;
   createdAt: Date;
-  user: { gender: string; birthYear: number; region1: string };
+  user: { gender: string; age: number; region1: string };
 }
 
 export interface PendingEmploymentView {
   userId: string;
-  user: { gender: string; birthYear: number; region1: string; region2: string | null; status: string };
+  user: { gender: string; age: number; region1: string; region2: string | null; status: string };
   profileJobCategory: string | null;
   employmentVerificationStatus: string;
   updatedAt: Date;
@@ -49,7 +50,7 @@ export class AdminReviewsService {
       where: { reviewStatus: 'pending', deletedAt: null },
       orderBy: { createdAt: 'asc' },
       take: 100,
-      include: { user: { select: { gender: true, birthYear: true, region1: true } } },
+      include: { user: { select: { gender: true, ...AGE_FIELDS, region1: true } } },
     });
     const items: PendingPhotoView[] = [];
     for (const p of photos) {
@@ -62,7 +63,7 @@ export class AdminReviewsService {
         moderationFlags: p.moderationFlags,
         signedUrl,
         createdAt: p.createdAt,
-        user: p.user,
+        user: withAge(p.user),
       });
     }
     return items;
@@ -119,7 +120,7 @@ export class AdminReviewsService {
         user: {
           select: {
             gender: true,
-            birthYear: true,
+            ...AGE_FIELDS,
             region1: true,
             region2: true,
             status: true,
@@ -132,7 +133,7 @@ export class AdminReviewsService {
       userId: a.userId,
       user: {
         gender: a.user.gender,
-        birthYear: a.user.birthYear,
+        age: ageOf(a.user),
         region1: a.user.region1,
         region2: a.user.region2,
         status: a.user.status,

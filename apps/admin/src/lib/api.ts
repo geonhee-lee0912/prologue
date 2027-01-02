@@ -226,14 +226,14 @@ export interface PendingPhotoView {
   moderationFlags: string[];
   signedUrl: string | null;
   createdAt: string;
-  user: { gender: string; birthYear: number; region1: string };
+  user: { gender: string; age: number; region1: string };
 }
 
 export interface PendingEmploymentView {
   userId: string;
   user: {
     gender: string;
-    birthYear: number;
+    age: number;
     region1: string;
     region2: string | null;
     status: string;
@@ -254,8 +254,8 @@ export interface ReportListItem {
   reportType: string;
   status: string;
   createdAt: string;
-  reporter: { id: string; gender: string; birthYear: number };
-  targetUser: { id: string; gender: string; birthYear: number; status: string };
+  reporter: { id: string; gender: string; age: number };
+  targetUser: { id: string; gender: string; age: number; status: string };
 }
 
 // === FR-K01/K02 사용자 ===
@@ -263,7 +263,7 @@ export interface ReportListItem {
 export interface AdminUserListItem {
   id: string;
   gender: string;
-  birthYear: number;
+  age: number;
   region1: string;
   region2: string | null;
   status: string;
@@ -317,7 +317,7 @@ export interface ReportDetail {
   reporter: {
     id: string;
     gender: string;
-    birthYear: number;
+    age: number;
     region1: string;
     region2: string | null;
     status: string;
@@ -325,7 +325,7 @@ export interface ReportDetail {
   targetUser: {
     id: string;
     gender: string;
-    birthYear: number;
+    age: number;
     region1: string;
     region2: string | null;
     status: string;

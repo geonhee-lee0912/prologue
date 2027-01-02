@@ -20,7 +20,8 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 // ── 가짜 응답: 지금 서버가 실제로 채우는 칸만 채운다 (옛 칸은 서버처럼 비워 둔다)
 const at = s => new Date(`2026-12-${s}+09:00`).toISOString();
-const who = (id, gender, birthYear, region1, status = 'active') => ({ id, gender, birthYear, region1, region2: null, status });
+/** 운영 도구는 만 나이만 받는다 — 예시 나이는 찍는 날(2026-12-23) 기준 */
+const who = (id, gender, birthYear, region1, status = 'active') => ({ id, gender, age: 2026 - birthYear - 1, region1, region2: null, status });
 const A = who('ex-01', 'female', 1995, '서울 마포구'), B = who('ex-02', 'male', 1993, '서울 성동구');
 const report = (id, reportType, status, day, target = B) => ({ id, reportType, status, createdAt: at(day), reporter: A, targetUser: target });
 const reports = [report('r1', 'rude_message', 'pending', '23T14:10'), report('r2', 'scam_or_money_request', 'pending', '22T21:35', who('ex-03', 'male', 1990, '경기 성남시'))];

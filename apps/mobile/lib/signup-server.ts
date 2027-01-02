@@ -11,7 +11,7 @@ import type { SocialCredential, SocialProvider } from './social-auth';
 export type SignupDeps = {
   api: Pick<typeof api, 'loginKakao' | 'loginApple' | 'identityComplete'>;
   setTokens: (accessToken: string, refreshToken: string) => Promise<void>;
-  setIdentityResult: (result: { gender: 'male' | 'female'; birthYear: number }) => void;
+  setIdentityResult: (result: { gender: 'male' | 'female'; birthDate: string }) => void;
   /** 이 기기에 남은 앞 계정의 프로필·사진 ID 를 비운다 — 같은 기기에서 다른 계정으로 들어갈 때 섞이지 않게 */
   resetAccount: () => void;
 };
@@ -66,7 +66,7 @@ export async function finishIdentity(
     const res = await deps.api.identityComplete(sessionId, callbackFor(input), signupConsents(checked));
     deps.resetAccount();
     await deps.setTokens(res.accessToken, res.refreshToken);
-    deps.setIdentityResult({ gender: input.gender, birthYear: input.birthYear });
+    deps.setIdentityResult({ gender: input.gender, birthDate: input.birthDate });
     return { kind: 'ok', isNewUser: res.isNewUser };
   } catch (e) {
     if (!(e instanceof ApiError)) return { kind: 'network' };

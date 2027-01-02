@@ -22,7 +22,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
         </Link>
         <h1 className="mt-2 font-mono text-base text-zinc-500">{u.id}</h1>
         <p className="mt-1 text-2xl font-semibold text-brand-ink">
-          {age(u.birthYear)}세 / {genderLabel(u.gender)}{' '}
+          {u.age}세 / {genderLabel(u.gender)}{' '}
           <span className="ml-2 text-base font-normal text-zinc-500">
             {[u.region1, u.region2].filter(Boolean).join(' ') || '-'}
           </span>
@@ -156,10 +156,6 @@ function StatusBadge({ status }: { status: string }) {
 
 function genderLabel(g: string): string {
   return g === 'male' ? '남' : g === 'female' ? '여' : '-';
-}
-
-function age(birthYear: number): number {
-  return new Date().getFullYear() - birthYear;
 }
 
 function faceLabel(s: string): string {

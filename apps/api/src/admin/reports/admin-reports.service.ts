@@ -7,14 +7,15 @@ import { suspendUser } from '../../users/rejoin';
 import { requireSuspensionReason } from '../suspension-reason';
 import type { CurrentAdminData } from '../auth/admin-payload.types';
 import type { ResolveReportAction, ResolveReportDto } from './dto/resolve-report.dto';
+import { AGE_FIELDS, withAge } from '../../users/age';
 
 export interface ReportListItem {
   id: string;
   reportType: string;
   status: string;
   createdAt: Date;
-  reporter: { id: string; gender: string; birthYear: number };
-  targetUser: { id: string; gender: string; birthYear: number; status: string };
+  reporter: { id: string; gender: string; age: number };
+  targetUser: { id: string; gender: string; age: number; status: string };
 }
 
 export interface ReportDetailView {
@@ -28,7 +29,7 @@ export interface ReportDetailView {
   reporter: {
     id: string;
     gender: string;
-    birthYear: number;
+    age: number;
     region1: string;
     region2: string | null;
     status: string;
@@ -36,7 +37,7 @@ export interface ReportDetailView {
   targetUser: {
     id: string;
     gender: string;
-    birthYear: number;
+    age: number;
     region1: string;
     region2: string | null;
     status: string;
@@ -73,8 +74,8 @@ export class AdminReportsService {
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {
-          reporter: { select: { id: true, gender: true, birthYear: true } },
-          targetUser: { select: { id: true, gender: true, birthYear: true, status: true } },
+          reporter: { select: { id: true, gender: true, ...AGE_FIELDS } },
+          targetUser: { select: { id: true, gender: true, ...AGE_FIELDS, status: true } },
         },
       }),
       this.prisma.report.count({ where }),
@@ -86,8 +87,8 @@ export class AdminReportsService {
         reportType: r.reportType,
         status: r.status,
         createdAt: r.createdAt,
-        reporter: r.reporter,
-        targetUser: r.targetUser,
+        reporter: withAge(r.reporter),
+        targetUser: withAge(r.targetUser),
       })),
       total,
     };
@@ -97,12 +98,12 @@ export class AdminReportsService {
     const report = await this.prisma.report.findUnique({
       where: { id: reportId },
       include: {
-        reporter: { select: { id: true, gender: true, birthYear: true, region1: true, region2: true, status: true } },
+        reporter: { select: { id: true, gender: true, ...AGE_FIELDS, region1: true, region2: true, status: true } },
         targetUser: {
           select: {
             id: true,
             gender: true,
-            birthYear: true,
+            ...AGE_FIELDS,
             region1: true,
             region2: true,
             status: true,
@@ -163,8 +164,8 @@ export class AdminReportsService {
       resolutionNote: report.resolutionNote,
       createdAt: report.createdAt,
       resolvedAt: report.resolvedAt,
-      reporter: report.reporter,
-      targetUser: { ...report.targetUser, pastReportCount },
+      reporter: withAge(report.reporter),
+      targetUser: { ...withAge(report.targetUser), pastReportCount },
       conversation,
       reportedMessage,
     };

@@ -31,7 +31,7 @@ import { currentUserId } from '../users/rejoin';
 import { ConductService } from './conduct.service';
 import { appendGalpiLine, clearClosedText } from './introduction.service';
 import { signLetterPhoto, verifyLetterPhoto } from './letter-photo-token';
-import { ageAt } from './rules';
+import { AGE_FIELDS, ageOf } from '../users/age';
 
 const HOUR_MS = 3_600_000;
 /** 닫힌 편지를 "닫혔어요"로 보여 주는 시간 — 그 뒤에는 목록에서 사라진다 (편지함 금지) */
@@ -304,7 +304,7 @@ export class LettersService {
     const [user, photos, facts] = await Promise.all([
       this.prisma.user.findUnique({
         where: { id: side.userId },
-        select: { birthYear: true, region1: true, leadWithStory: true, profile: { select: { displayName: true } }, auth: { select: { identityVerified: true } } },
+        select: { ...AGE_FIELDS, region1: true, leadWithStory: true, profile: { select: { displayName: true } }, auth: { select: { identityVerified: true } } },
       }),
       this.visiblePhotos(side.userId),
       this.prisma.profileFact.findMany({ where: { userId: side.userId }, select: { key: true, value: true, letterAllowed: true } }),
@@ -314,7 +314,7 @@ export class LettersService {
     const kinds = PROFILE_ITEMS as Record<string, { kind: string }>;
     return {
       name: user?.profile?.displayName ?? '',
-      age: user ? ageAt(user.birthYear, now) : 0,
+      age: user ? ageOf(user, now) : 0,
       area: user?.region1 ?? '',
       // 저장소 서명 주소에는 사용자 내부 ID 로 시작하는 경로가 들어간다 — 편지 사진 표로만 준다 (앱이 API 주소를 붙인다)
       photoUrls: photos.map((_, n) => `letter-photos/${signLetterPhoto(this.photoSecret(), {

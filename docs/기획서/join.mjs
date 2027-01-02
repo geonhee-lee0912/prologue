@@ -27,20 +27,19 @@ const saved = () => {
 };
 const conditions = value => `() => window.app.set({ conditions: ${JSON.stringify(value)} })`;
 const VERIFIED = { level: 2, at: '2026-12-10T10:00:00+09:00' };
-/** 본인인증에서 이미 카카오로 가입한 사람으로 확인된 것처럼 — 개발용 인증 화면의 이름과 태어난 해도 채운다 */
 /** 정지된 계정으로 로그인한 것처럼 */
 const suspendedLogin = () => {
   const { api, ApiError } = window.app.find('lib/api.ts');
   api.loginKakao = async () => { throw new ApiError('ACCOUNT_SUSPENDED', '', 403, { reason: 'conversation', inquiryPass: 'example' }); };
 };
-/** 개발용 인증 화면의 이름과 태어난 해를 채운다 */
+/** 개발용 인증 화면의 이름과 생년월일을 채운다 — 태어난 해로는 {account.minAge}세지만 생일이 하루 남은 사람 */
 const fillIdentity = () => {
   const timer = setInterval(() => {
     const inputs = [...document.querySelectorAll('input')];
     if (inputs.length < 2) return;
     clearInterval(timer);
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    ['서준', '2009'].forEach((value, i) => { set.call(inputs[i], value); inputs[i].dispatchEvent(new Event('input', { bubbles: true })); });
+    ['서준', '20071224'].forEach((value, i) => { set.call(inputs[i], value); inputs[i].dispatchEvent(new Event('input', { bubbles: true })); });
   }, 100);
 };
 /** 본인인증에서 정지된 채 탈퇴한 사람으로 확인된 것처럼 — 탈퇴한 사람은 사유를 남기지 않아 '그 밖'이다 */
@@ -69,6 +68,7 @@ const notReady = () => {
     globalThis.__DEV__ = false;
   }, 100);
 };
+/** 본인인증에서 이미 카카오로 가입한 사람으로 확인된 것처럼 — 개발용 인증 화면의 이름과 생년월일도 채운다 */
 const joinedBefore = () => {
   const { api, ApiError } = window.app.find('lib/api.ts');
   api.loginApple = async () => { throw new ApiError('APPLE_NOT_REGISTERED', '', 401); };
@@ -79,7 +79,7 @@ const joinedBefore = () => {
     if (inputs.length < 2) return;
     clearInterval(timer);
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    ['서준', '1993'].forEach((value, i) => { set.call(inputs[i], value); inputs[i].dispatchEvent(new Event('input', { bubbles: true })); });
+    ['서준', '19930517'].forEach((value, i) => { set.call(inputs[i], value); inputs[i].dispatchEvent(new Event('input', { bubbles: true })); });
   }, 100);
 };
 const PICK = ['카카오로 계속하기', '테스트 계정 1', '본인인증으로 계속'];
@@ -185,9 +185,10 @@ export default {
       id: 'identity', title: '본인인증', path: '약관 동의 › 본인인증',
       about: '성인인지, 이미 가입한 사람인지 확인합니다. 왜 하고 무엇을 남기는지 먼저 알립니다.',
       rules: [
-        { text: '이름과 생년월일은 확인에만 쓰고 남기지 않습니다. 태어난 해와 성별, 알아볼 수 없게 바꾼 휴대폰 번호만 남깁니다.', status: 'done', from: `${RULES} 10.1` },
+        { text: '이름은 확인에만 쓰고 남기지 않습니다. 생년월일은 만 나이를 세는 데만 쓰고, 다른 사용자와 운영 도구에는 나이 숫자만 보입니다. 탈퇴하면 지웁니다. 그 밖에는 성별과 알아볼 수 없게 바꾼 휴대폰 번호만 남깁니다.', status: 'done', from: `${RULES} 10.1, 운영자 2027-01-02` },
+        { text: '나이는 어디서나 만 나이입니다. 편지와 내 프로필, 운영 도구 모두 한국 날짜로 생일이 지났는지까지 셉니다. 생년월일 칸이 생기기 전에 가입한 사람은 태어난 해로 셉니다.', status: 'done', from: '운영자 2027-01-02' },
         { text: '계정은 본인인증을 마쳐야 생깁니다. 그 전에 그만두면 계정도 동의 기록도 생기지 않습니다.', status: 'done', from: '코드 확인' },
-        { text: '실제 본인인증 업체와의 연결은 남았습니다. 지금은 개발용 화면에 이름·태어난 해·성별을 적습니다.', status: 'todo', when: '업체 계약 뒤', from: 'BACKLOG 12' },
+        { text: '실제 본인인증 업체와의 연결은 남았습니다. 지금은 개발용 화면에 이름·생년월일·성별을 적습니다.', status: 'todo', when: '업체 계약 뒤', from: 'BACKLOG 12' },
       ],
       states: [
         { id: 'guide', name: '안내', shot: { setup: after(checked(['terms', 'privacy', 'sensitive'])), go: CONSENT, tap: ['본인인증으로 계속'], expect: '왜 하나요' }, note: '업체 화면으로 가기 전에 보여 줍니다.' },
@@ -201,7 +202,7 @@ export default {
           ] },
         { id: 'not-ready', name: '인증 준비 중', shot: { setup: after(newcomer, notReady), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기'], expect: '본인인증 준비 중' }, note: '업체를 연결하기 전에 실제 앱을 열면 "본인인증 준비 중"이라는 알림만 나오고 가입할 수 없습니다.' },
         { id: 'underage', name: '가입할 수 없는 나이', shot: { setup: after(newcomer, underage, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '가입할 수 없어요' }, note: '"가입할 수 없어요. 만 {account.minAge}세 이상만 가입할 수 있어요."라고 알리고 약관 화면으로 돌아갑니다.',
-          rules: [{ text: '안내는 "만 {account.minAge}세"인데 서버는 태어난 해만 셉니다. 올해 생일이 지나지 않은 만 18세도 통과합니다.', status: 'ask', from: '코드 확인' }] },
+          rules: [{ text: '만 나이로 셉니다. 한국 날짜로 생일이 지났는지까지 보고, 태어난 해로는 {account.minAge}세여도 생일 전이면 막습니다. 사진은 생일을 하루 앞둔 사람입니다.', status: 'done', from: '운영자 2027-01-02' }] },
         { id: 'rejoin-blocked', name: '정지로 막힘', shot: { setup: after(newcomer, blockedRejoin, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '이용이 정지된 계정이에요' }, note: '이용이 정지된 채 탈퇴하고 {privacy.rejoinBlockYears}년이 지나지 않은 사람입니다. 계정 고르기 화면으로 돌아가, 정지된 사람이 로그인할 때와 같은 확인창이 뜹니다. "문의하기"를 누르면 정지 사유가 "이용 약속을 지키지 않았어요."로만 보입니다.' },
         { id: 'rejoin-held', name: '신고 확인 중', shot: { setup: after(newcomer, heldRejoin, fillIdentity), go: '/a03-login?mode=signup', tap: [...PICK, '본인인증 하기', '남성', '인증 끝내기'], expect: '아직 다시 가입할 수 없어요' }, note: '탈퇴할 때 확인 중인 신고가 있던 사람입니다. 정지로 막힌 때와 같이 계정 고르기 화면으로 돌아가 "아직 다시 가입할 수 없어요"라고 알립니다. 보통 {privacy.rejoinHoldNoticeDays}일 안에 끝난다는 것, 결과에 따라 다시 가입하기 어려울 수도 있다는 것, 며칠 뒤 다시 시도하라는 것을 함께 적습니다. 신고라는 말은 쓰지 않고, 문의하기 버튼도 없습니다.',
           rules: [
@@ -329,10 +330,6 @@ export default {
       now: '프로필에 직접 적은 회사명과 연봉은 공개를 켜면 인증 없이 편지에 실립니다. 조건 정보에서 인증하면 단계와 인증한 달이 실리게 되어 있어, 같은 것을 두 곳에서 다르게 말합니다.',
       options: ['인증한 것만 싣고 직접 적는 칸은 빼기', '둘 다 싣고 "직접 적음"과 "인증"을 구분해 보이기'],
       pick: '인증한 것만 싣기. 연봉을 부풀려 적는 일을 막고, 조건을 한 곳에서만 다룹니다. 학교와 주거는 인증할 방법이 없으니 "직접 적음"으로 둡니다.', from: 'BACKLOG 12, 컨셉 v2 5.6·6' },
-    { no: 2, first: true, q: '나이 제한을 생일로 셀까요, 태어난 해로 셀까요?', screen: 'identity', state: 'underage',
-      now: '화면은 "만 {account.minAge}세 이상"이라고 말하지만 서버는 태어난 해만 봅니다. 올해 생일이 지나지 않은 만 18세가 가입할 수 있습니다.',
-      options: ['생일까지 보기', '태어난 해로 보고 안내 문장을 바꾸기'],
-      pick: '생일까지 보기. 안내한 말과 같고, 본인인증 때 생년월일을 확인한 뒤 버리면 되어 남기는 정보가 늘지 않습니다.', from: '코드 확인' },
     { no: 33, q: '사진에서 외모 취향을 배우는 일을 언제, 어떻게 할까요?', screen: 'write-profile', state: 'edit', on: ['letter'],
       now: '사진은 아직 짝을 고르는 데 쓰지 않습니다. 쓰려면 사진 분석 동의를 따로 받고 사진을 밖의 AI 업체에 보내야 합니다. 후보로 본 업체가 소개팅에 쓰는 것을 허락하는지도 확인하지 못했습니다.',
       options: ['출시 뒤로 미루고, 넘긴 이유를 말로만 배우기', '업체 조건을 확인해 출시 전에 넣기'],

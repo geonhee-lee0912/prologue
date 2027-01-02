@@ -30,7 +30,7 @@ import { blockIntroduction, hasSafetyReport } from '../domain/connection-safety'
 import { createShopSlice, type ShopSlice } from './shop-slice';
 import { emptyShop, paidUntil } from '../domain/shop';
 import { reviewKey, savePreviewVenueReview, type OwnVenueReviews } from '../domain/venue-reviews';
-import { type AppointmentDto, isNewsReaction, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type IntroductionStandingDto, type LetterDto, type LettersDto, type NewsReaction, type OwnVenueVisit, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
+import { type AppointmentDto, isNewsReaction, manAge, type ConditionKind, type GalpiInputState, type GalpiMemoryDto, type IntroductionStandingDto, type LetterDto, type LettersDto, type NewsReaction, type OwnVenueVisit, type PersonMessageDto, type RoomDto, type RoomsDto, type VenueFeedbackInput } from '@prologue/shared';
 import { answerQuickReplyLocally, markQuickReply } from '../domain/galpi-quick-reply';
 import { finishCheck, setFilter, setVisible, startCheck } from '../domain/conditions';
 
@@ -75,8 +75,8 @@ export interface AppStore extends AppState, ShopSlice {
   confirmSignupConsent: (advertisingPushConsent: boolean) => void;
   saveReligionChoice: (value: string | null) => void;
   resetSignupConsent: () => void;
-  /** 본인인증 결과의 성별·출생연도를 내 프로필에 둔다 (가입 연결 설계 6.2) */
-  setIdentityResult: (result: { gender: 'male' | 'female'; birthYear: number }) => void;
+  /** 본인인증 결과의 성별과 만 나이를 내 프로필에 둔다 (가입 연결 설계 6.2). 생년월일은 앱에 남기지 않는다 */
+  setIdentityResult: (result: { gender: 'male' | 'female'; birthDate: string }) => void;
   /** 가입 동의 화면에서 체크한 문서 — 약관 상세의 "동의하고 돌아가기"도 여기에 체크한다 */
   signupChecked: SignupDocument[];
   setSignupChecked: (ids: SignupDocument[]) => void;
@@ -116,7 +116,7 @@ export interface AppStore extends AppState, ShopSlice {
   /** 계정이 바뀔 때 — 앞 계정의 프로필·사진 ID·대화를 비우고 앱을 처음 연 상태로 */
   resetAccountData: () => void;
   /** 서버에 저장된 기본 프로필을 내 프로필로 둔다 — 다른 기기·다시 로그인할 때 */
-  loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>, identity?: { gender: 'male' | 'female' | null; birthYear: number | null }) => void;
+  loadServerProfile: (profile: SignupProfile, photoIds: Record<string, string>, identity?: { gender: 'male' | 'female' | null; age: number | null }) => void;
   saveIntroductionCriteria: (input: IntroductionCriteria) => void;
   loadScenario: (key: ScenarioKey) => void;
   beginSession: () => void;
@@ -401,7 +401,7 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   loadServerProfile: (input, photoIds, identity) => set((s) => {
     if (!isBasicProfileComplete(input)) return s;
     const known = { ...(identity?.gender ? { gender: identity.gender } : {}),
-      ...(identity?.birthYear ? { age: new Date().getFullYear() - identity.birthYear } : {}) };
+      ...(identity?.age != null ? { age: identity.age } : {}) };
     const criteria = criteriaFrom(input);
     const profile = { ...input, ...criteria };
     return {
@@ -507,8 +507,8 @@ export const useAppStore = create<AppStore>()((set, get, api) => ({
   setAdvertisingPushConsent: consent => set({ advertisingPushConsent: consent }),
   confirmSignupConsent: (advertisingPushConsent) => set({ chatConsent: true, advertisingPushConsent }),
   resetSignupConsent: () => set({ chatConsent: false, advertisingPushConsent: false, signupChecked: [] }),
-  // 생일은 받지 않으므로 나이는 올해 − 출생연도 (서버의 나이 기준과 같다)
-  setIdentityResult: ({ gender, birthYear }) => set(s => ({ me: { ...s.me, gender, age: new Date().getFullYear() - birthYear } })),
+  // 만 나이 — 서버와 같은 계산 (운영자 2027-01-02)
+  setIdentityResult: ({ gender, birthDate }) => set(s => ({ me: { ...s.me, gender, age: manAge(birthDate, new Date()) } })),
   signupChecked: [],
   setSignupChecked: ids => set({ signupChecked: ids }),
   saveReligionChoice: (value) => set((s) => {

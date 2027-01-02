@@ -105,7 +105,7 @@ export default async function UsersListPage({
               <tr key={u.id}>
                 <td className="px-3 py-3 text-zinc-600">{formatDate(u.createdAt)}</td>
                 <td className="px-3 py-3">
-                  {age(u.birthYear)}세 / {genderLabel(u.gender)}
+                  {u.age}세 / {genderLabel(u.gender)}
                 </td>
                 <td className="px-3 py-3 text-zinc-600">
                   {[u.region1, u.region2].filter(Boolean).join(' ') || '-'}
@@ -256,10 +256,6 @@ function Pagination({
 
 function genderLabel(g: string): string {
   return g === 'male' ? '남' : g === 'female' ? '여' : '-';
-}
-
-function age(birthYear: number): number {
-  return new Date().getFullYear() - birthYear;
 }
 
 function formatDate(iso: string): string {

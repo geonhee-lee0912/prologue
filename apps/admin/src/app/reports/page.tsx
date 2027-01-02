@@ -76,10 +76,10 @@ export default async function ReportsListPage({
                 <td className="px-4 py-3 text-zinc-600">{formatDate(r.createdAt)}</td>
                 <td className="px-4 py-3">{reportTypeLabel(r.reportType)}</td>
                 <td className="px-4 py-3 text-zinc-600">
-                  {age(r.reporter.birthYear)}세 / {genderLabel(r.reporter.gender)}
+                  {r.reporter.age}세 / {genderLabel(r.reporter.gender)}
                 </td>
                 <td className="px-4 py-3 text-zinc-600">
-                  {age(r.targetUser.birthYear)}세 / {genderLabel(r.targetUser.gender)}
+                  {r.targetUser.age}세 / {genderLabel(r.targetUser.gender)}
                   {r.targetUser.status === 'suspended' && (
                     <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 text-xs text-red-600">
                       정지됨
@@ -193,10 +193,6 @@ function reportTypeLabel(t: string): string {
 
 function genderLabel(g: string): string {
   return g === 'male' ? '남' : g === 'female' ? '여' : '-';
-}
-
-function age(birthYear: number): number {
-  return new Date().getFullYear() - birthYear;
 }
 
 function formatDate(iso: string): string {

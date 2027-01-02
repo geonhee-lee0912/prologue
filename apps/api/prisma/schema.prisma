@@ -64,6 +64,8 @@ model User {
   loginProvider       LoginProvider  @map("login_provider")
   gender              Gender
   birthYear           Int            @map("birth_year")
+  // 생년월일 — 만 나이 계산에만 쓴다. 다른 사용자에게는 나이 숫자만 보인다. 탈퇴하면 지운다 (운영자 2027-01-02). 이 칸이 생기기 전 가입한 사람은 비어 있다
+  birthDate           DateTime?      @map("birth_date") @db.Date
   targetGender        Gender         @map("target_gender")
   region1             String // 주 생활권 — 기본 프로필의 생활권 글 그대로 (가입 연결 설계 5.1)
   region2             String? // 시/군/구

@@ -12,7 +12,7 @@ describe('모의 본인인증 (가입 연결 설계 6.3)', () => {
   });
 
   it('모의 인증 결과는 서버가 읽는 JSON — 번호는 이름에서', () => {
-    expect(JSON.parse(callbackFor({ name: '지은', birthYear: 1995, gender: 'female' })))
-      .toEqual({ phoneNumber: mockPhoneFor('지은'), name: '지은', birthYear: 1995, gender: 'female' });
+    expect(JSON.parse(callbackFor({ name: '지은', birthDate: '1995-05-17', gender: 'female' })))
+      .toEqual({ phoneNumber: mockPhoneFor('지은'), name: '지은', birthYear: 1995, birthDate: '1995-05-17', gender: 'female' });
   });
 });

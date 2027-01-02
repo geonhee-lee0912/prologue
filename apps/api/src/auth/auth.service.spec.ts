@@ -102,7 +102,7 @@ function signupService(prisma: PrismaService, person: Row = {}) {
   const identity = {
     startVerification: async () => ({ sessionId: `s${++n}`, redirectUrl: 'mock' }),
     completeVerification: vi.fn(async () => ({
-      ciHash: 'ci-1', phoneNumber: '01000000001', birthYear: YEAR - 30, gender: 'female', verifiedAt: new Date(), ...person,
+      ciHash: 'ci-1', phoneNumber: '01000000001', birthYear: YEAR - 30, birthDate: `${YEAR - 30}-06-15`, gender: 'female', verifiedAt: new Date(), ...person,
     })),
   };
   const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh', issueInquiryPass: (userId: string, kind: string) => `${kind}:${userId}` };
@@ -144,6 +144,38 @@ describe('가입 — 동의는 서버가 확인한다', () => {
     const { sessionId } = await service.startIdentity({});
     await expect(service.completeIdentity({ sessionId, callbackToken: 't', consents: [...allConsents, consent('profile_religion')] }))
       .rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+  });
+});
+
+describe('가입 — 만 나이 (운영자 2027-01-02)', () => {
+  async function joinOn(today: string, birthDate: string) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${today}+09:00`));
+    try {
+      const { db, prisma } = signupDb();
+      const { service } = signupService(prisma, { birthYear: Number(birthDate.slice(0, 4)), birthDate });
+      const { sessionId } = await service.startIdentity({});
+      return { db, result: await service.completeIdentity({ sessionId, callbackToken: 't', consents: allConsents }).catch((e: unknown) => e) };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('만 19세 생일 전날은 가입할 수 없다 — 태어난 해로는 19세여도', async () => {
+    const { db, result } = await joinOn('2027-01-02T23:59:00', '2008-01-03');
+    expect(result).toMatchObject({ code: 'AGE_NOT_ELIGIBLE' });
+    expect(db.users).toHaveLength(0);
+  });
+
+  it('만 19세 생일 당일부터 가입되고 생년월일을 남긴다', async () => {
+    const { db, result } = await joinOn('2027-01-03T00:01:00', '2008-01-03');
+    expect(result).toMatchObject({ isNewUser: true });
+    expect(db.users[0].birthDate).toEqual(new Date('2008-01-03T00:00:00Z'));
+  });
+
+  it('달력에 없는 생년월일은 받지 않는다', async () => {
+    const { result } = await joinOn('2027-01-03T12:00:00', '2000-02-30');
+    expect(result).toMatchObject({ code: 'AGE_NOT_ELIGIBLE' });
   });
 });
 

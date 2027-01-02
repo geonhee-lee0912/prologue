@@ -187,9 +187,11 @@ describe('기본 프로필 저장', () => {
     expect(got).toMatchObject({ smoking: '비흡연', introductionName: '하루', photos: ['https://x/p1'], photoIds: ['p1'] });
   });
 
-  it('GET 은 본인인증의 성별·출생연도를 함께 준다 — 새 기기에서 나이·성별을 되살린다', async () => {
+  it('GET 은 본인인증의 성별과 만 나이를 함께 준다 — 새 기기에서 나이·성별을 되살린다. 생년월일은 보내지 않는다', async () => {
     const got = await service(fakeDb().prisma).get('u1');
-    expect(got.identity).toEqual({ gender: 'female', birthYear: 1995 });
+    // 생년월일 칸이 비어 있던 사람은 태어난 해로 센다
+    const thisYear = new Date(Date.now() + 9 * 3600_000).getUTCFullYear();
+    expect(got.identity).toEqual({ gender: 'female', age: thisYear - 1995 });
   });
 
   it('소개 기준만 저장 — 사실 칸은 안 건드린다', async () => {

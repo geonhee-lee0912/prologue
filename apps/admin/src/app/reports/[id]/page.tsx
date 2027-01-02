@@ -135,7 +135,7 @@ function UserCard({
   user: {
     id: string;
     gender: string;
-    birthYear: number;
+    age: number;
     region1: string;
     region2: string | null;
     status: string;
@@ -146,7 +146,7 @@ function UserCard({
     <div className="rounded-lg border border-zinc-200 bg-white p-4">
       <h2 className="mb-3 text-xs font-medium uppercase tracking-wide text-zinc-500">{title}</h2>
       <Row label="ID" value={user.id} mono />
-      <Row label="나이/성별" value={`${age(user.birthYear)}세 / ${genderLabel(user.gender)}`} />
+      <Row label="나이/성별" value={`${user.age}세 / ${genderLabel(user.gender)}`} />
       <Row label="지역" value={[user.region1, user.region2].filter(Boolean).join(' ') || '-'} />
       <Row
         label="계정 상태"
@@ -209,10 +209,6 @@ function statusLabel(s: string): string {
 
 function genderLabel(g: string): string {
   return g === 'male' ? '남' : g === 'female' ? '여' : '-';
-}
-
-function age(birthYear: number): number {
-  return new Date().getFullYear() - birthYear;
 }
 
 function formatDateTime(iso: string): string {

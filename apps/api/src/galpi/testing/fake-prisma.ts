@@ -27,6 +27,8 @@ export interface FakeUserInput {
   gender?: 'male' | 'female';
   targetGender?: 'male' | 'female';
   birthYear?: number;
+  /** 생년월일 (User.birthDate). 기본은 비어 있어 태어난 해로 센다 */
+  birthDate?: Date | null;
   targetAgeMin?: number | null;
   targetAgeMax?: number | null;
   region1?: string;
@@ -320,6 +322,7 @@ export class FakePrisma {
       gender: input.gender ?? 'female',
       targetGender: input.targetGender ?? 'male',
       birthYear: input.birthYear ?? 1995,
+      birthDate: input.birthDate ?? null,
       targetAgeMin: input.targetAgeMin ?? null,
       targetAgeMax: input.targetAgeMax ?? null,
       region1: input.region1 ?? '서울',

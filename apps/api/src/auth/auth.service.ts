@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import {
   ErrorCode,
   IDENTITY_VERIFICATION_PROVIDER,
+  isBirthDate,
   isSignupConsentType,
+  manAge,
+  POLICY,
   SIGNUP_REQUIRED_CONSENTS,
   type OnboardingStep,
   SMS_PROVIDER,
@@ -342,7 +345,7 @@ export class AuthService {
     } else {
       // 신규 사용자: 가입 흐름
       this.requireConsents(dto.consents);
-      this.requireMinimumAge(result.birthYear);
+      this.requireMinimumAge(result.birthDate);
 
       const pepper = this.requirePepper();
       const phoneHash = hashPhone(result.phoneNumber, pepper);
@@ -371,6 +374,8 @@ export class AuthService {
             loginProvider: session.kakaoId ? 'kakao' : session.appleId ? 'apple' : 'phone',
             gender: result.gender,
             birthYear: result.birthYear,
+            // 만 나이 계산에만 쓴다. 다른 사용자에게는 나이 숫자만 보인다 (운영자 2027-01-02)
+            birthDate: new Date(`${result.birthDate}T00:00:00Z`),
             // 목표 성별 / 지역은 기본 프로필 저장 때 갱신된다. 기본값 설정.
             targetGender: result.gender === 'male' ? 'female' : 'male',
             region1: '미설정',
@@ -446,13 +451,12 @@ export class AuthService {
     }
   }
 
-  private requireMinimumAge(birthYear: number): void {
-    // 만 19세 이상 — 단순 출생연도 기준
-    const cutoffYear = new Date().getFullYear() - 19;
-    if (birthYear > cutoffYear) {
+  private requireMinimumAge(birthDate: string): void {
+    // 만 나이 — 한국 날짜로 생일이 지났는지까지 본다 (운영자 2027-01-02)
+    if (!isBirthDate(birthDate) || manAge(birthDate, new Date()) < POLICY.account.minAge) {
       throw new AppException(
         ErrorCode.AGE_NOT_ELIGIBLE,
-        '만 19세 이상만 가입할 수 있습니다.',
+        `만 ${POLICY.account.minAge}세 이상만 가입할 수 있습니다.`,
         HttpStatus.FORBIDDEN,
       );
     }

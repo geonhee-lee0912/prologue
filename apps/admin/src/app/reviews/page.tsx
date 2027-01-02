@@ -59,7 +59,7 @@ export default async function ReviewsPage() {
                 )}
                 <div className="mb-3 space-y-1 text-xs text-zinc-600">
                   <p>
-                    {p.user.gender === 'male' ? '남' : '여'} · {age(p.user.birthYear)}세 ·{' '}
+                    {p.user.gender === 'male' ? '남' : '여'} · {p.user.age}세 ·{' '}
                     {p.user.region1}
                   </p>
                   <p>
@@ -102,7 +102,7 @@ export default async function ReviewsPage() {
                 <div className="text-sm">
                   <p className="font-mono text-xs text-zinc-500">{e.userId}</p>
                   <p className="mt-1 text-zinc-800">
-                    {e.user.gender === 'male' ? '남' : '여'} · {age(e.user.birthYear)}세 ·{' '}
+                    {e.user.gender === 'male' ? '남' : '여'} · {e.user.age}세 ·{' '}
                     {[e.user.region1, e.user.region2].filter(Boolean).join(' ') || '-'}
                   </p>
                   <p className="mt-1 text-zinc-600">
@@ -126,10 +126,6 @@ export default async function ReviewsPage() {
       </section>
     </main>
   );
-}
-
-function age(birthYear: number): number {
-  return new Date().getFullYear() - birthYear;
 }
 
 function formatDate(iso: string): string {

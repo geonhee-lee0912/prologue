@@ -28,7 +28,7 @@ export class CompleteIdentityDto {
   @ApiProperty({
     description:
       'PASS 콜백 토큰. mock 모드에서는 JSON 직렬화된 사용자 입력 ' +
-      '(예: \'{"phoneNumber":"+821012345678","name":"홍길동","birthYear":1992,"gender":"male"}\').',
+      '(예: \'{"phoneNumber":"+821012345678","name":"홍길동","birthDate":"1992-05-17","gender":"male"}\').',
   })
   @IsString()
   callbackToken!: string;

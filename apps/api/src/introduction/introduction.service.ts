@@ -13,7 +13,8 @@ import { lapsedOutcome, restoredConnectedAt } from './room-rules';
 import { historyOf, loadConduct, noShowPaused, slowedOf } from './conduct-facts';
 import { longWaitSince, undelivered } from './conduct-rules';
 import { ConductService } from './conduct.service';
-import { ageAt, canReceive, kstDayStart, type Member, mutualFit, queueOrder } from './rules';
+import { AGE_FIELDS, ageOf } from '../users/age';
+import { canReceive, kstDayStart, type Member, mutualFit, queueOrder } from './rules';
 import { cancelFutureAppointments } from './appointment-cancel';
 
 const HOUR_MS = 3_600_000;
@@ -273,7 +274,7 @@ export class IntroductionService {
     const users = await this.prisma.user.findMany({
       where: { status: 'active', introductionsPaused: false },
       select: {
-        id: true, gender: true, targetGender: true, birthYear: true, targetAgeMin: true, targetAgeMax: true, meetingAreas: true, membershipType: true,
+        id: true, gender: true, targetGender: true, ...AGE_FIELDS, targetAgeMin: true, targetAgeMax: true, meetingAreas: true, membershipType: true,
         auth: { select: { identityVerified: true } },
         profile: { select: { displayName: true } },
         consents: { where: { consentType: 'sensitive_info' }, orderBy: { agreedAt: 'desc' }, take: 1, select: { consentType: true, agreed: true } },
@@ -298,7 +299,7 @@ export class IntroductionService {
         id: u.id,
         gender: u.gender as 'male' | 'female',
         targetGender: u.targetGender as 'male' | 'female',
-        age: ageAt(u.birthYear, now),
+        age: ageOf(u, now),
         targetAgeMin: u.targetAgeMin,
         targetAgeMax: u.targetAgeMax,
         meetingAreas: u.meetingAreas,

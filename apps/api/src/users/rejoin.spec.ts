@@ -32,7 +32,7 @@ function setup(over: Record<string, unknown> = {}) {
   let n = 0;
   const identity = {
     startVerification: async () => ({ sessionId: `s${++n}`, redirectUrl: 'mock' }),
-    completeVerification: async () => ({ ciHash: 'ci-1', phoneNumber: PHONE, birthYear: 1990, gender: 'male', verifiedAt: new Date() }),
+    completeVerification: async () => ({ ciHash: 'ci-1', phoneNumber: PHONE, birthYear: 1990, birthDate: '1990-03-01', gender: 'male', verifiedAt: new Date() }),
   };
   const jwt = { issueAccessToken: ({ sub }: { sub: string }) => `access:${sub}`, issueRefreshToken: async () => 'refresh', issueInquiryPass: (userId: string, kind: string) => `${kind}:${userId}` };
   const auth = new AuthService(identity as never, {} as never, new SessionStoreService(), {} as never, prisma, jwt as never,
@@ -51,8 +51,10 @@ const report = (db: FakePrisma, data: Record<string, unknown>) => db.report.crea
 describe('탈퇴한 사람의 재가입 (운영자 결정 2026-12-25)', () => {
   it('탈퇴하면 같은 카카오 계정·번호·본인인증으로 바로 새 계정을 만든다 — 옛 계정과 이어 둔다', async () => {
     const { db, auth, users, join, newest } = setup();
+    db.users[0].birthDate = new Date('1990-03-01T00:00:00Z');
     await users.withdraw('old');
-    expect(db.users[0]).toMatchObject({ status: 'withdrawn', kakaoId: null, appleId: null });
+    // 생년월일은 나이 계산에만 쓰던 것이라 지운다 (운영자 2027-01-02)
+    expect(db.users[0]).toMatchObject({ status: 'withdrawn', kakaoId: null, appleId: null, birthDate: null });
     expect(db.users[0].phoneHash).not.toBe(hashPhone(PHONE, PEPPER));
     await expect(auth.loginKakao({ kakaoAccessToken: 't' })).rejects.toMatchObject({ code: 'KAKAO_NOT_REGISTERED' });
     expect(await join()).toMatchObject({ isNewUser: true });
