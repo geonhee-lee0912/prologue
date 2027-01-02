@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Prologue",
+    "name": "프롤로그",
     "slug": "prologue",
     "version": "0.0.1",
     "orientation": "portrait",
@@ -9,10 +9,10 @@
     "scheme": "prologue",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.prologue.dev"
+      "bundleIdentifier": "com.braveshine.prologue"
     },
     "android": {
-      "package": "app.prologue.dev",
+      "package": "com.braveshine.prologue",
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/app-icon-android-foreground.png",
         "backgroundImage": "./assets/brand/app-icon-android-background.png",

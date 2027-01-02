@@ -6,10 +6,10 @@
 ## 지금 상태
 - 운영자(2027-01-02): Apple App ID 두 개(Sign in with Apple), 카카오 앱 두 개를 만들었다고 함. 번들 ID 는 추천안(`com.braveshine.prologue` / `com.braveshine.prologue.dev`)으로 가정 — 운영자 확인 전
 - 끝남: 서버의 Apple 신원 토큰 실제 확인(`apps/api/src/auth/apple-identity.service.ts`). Apple 공개키로 서명·발급자·받는 앱(`APPLE_AUDIENCES`)·만료를 본다. 공개키는 1시간 보관, 모르는 키면 한 번 다시 받음
-- 진행 중: 앱을 출시용·개발용으로 나누는 설정
+- 끝남: 앱 나누기(`apps/mobile/app.config.ts`, `eas.json`). 출시용 '프롤로그' `com.braveshine.prologue` scheme `prologue`, 개발용 '프롤로그 개발' `…prologue.dev` scheme `prologue-dev`·DEV 아이콘. 빌드할 때 `APP_VARIANT=production` 일 때만 출시용, 로컬 실행은 개발용. Expo 는 설정 파일에서 다른 .ts 를 못 불러와 한 파일에 둠
+- 어느 서버에 붙는지(`EXPO_PUBLIC_API_BASE_URL`)는 아직 빌드 설정에 넣지 않았다 — 개발 서버·운영 서버 주소가 정해지면 EAS 환경 변수로 넣는다
 
 ## 다음 할 일
-- [어디서든] 앱 설정 나누기(이름·번들 ID·아이콘·연결 서버)
 - [어디서든] 앱의 카카오·Apple 실제 로그인 — 새 패키지가 필요해 운영자 확인 뒤
 - [로컬에서] `apps/api/.env` 에 카카오 개발용 REST API 키, `APPLE_IDENTITY_PROVIDER=real`·`APPLE_AUDIENCES` 를 넣고 실제 휴대폰으로 로그인 확인
 

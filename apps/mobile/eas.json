@@ -1,0 +1,20 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "env": { "APP_VARIANT": "development", "EXPO_PUBLIC_ENV": "development" },
+      "autoIncrement": true
+    },
+    "production": {
+      "env": { "APP_VARIANT": "production", "EXPO_PUBLIC_ENV": "production" },
+      "autoIncrement": true
+    }
+  },
+  "submit": {
+    "development": {},
+    "production": {}
+  }
+}
