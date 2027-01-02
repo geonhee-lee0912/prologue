@@ -152,5 +152,6 @@ const styles = StyleSheet.create({
   fade: { position: 'absolute', left: 0, right: 0, top: -37, height: 37 },
   fadeStep: { flex: 1, backgroundColor: COLORS.bg },
   accessory: { ...TYPE.supporting, color: COLORS.sub, textAlign: 'center' },
-  keyboardSingle: { flexDirection: 'row' },
+  /** 세로로 두어 전체 폭 버튼이 옆으로 늘어나게 한다 — 가로로 두면 글자 폭만큼 줄어든다 */
+  keyboardSingle: { alignItems: 'stretch' },
 });
